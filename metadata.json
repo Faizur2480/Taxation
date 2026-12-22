@@ -1,0 +1,8 @@
+{
+  "name": "Version2- Proto Platform",
+  "description": "Multi-tenant enterprise SaaS platform providing deterministic tax calculation, risk intelligence, compliance, digital tax twin, and evidence graphs across GCC jurisdictions.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,1817 @@
+import { Router, Request, Response, NextFunction } from 'express';
+import crypto from 'crypto';
+import {
+  SqlitePlatformStore,
+  E2ERole,
+  ROLE_PERMISSIONS_MAP,
+  decimalToMinor,
+  minorToDecimalString,
+  currencyDecimals,
+  hashPasswordScrypt,
+  verifyPasswordScrypt,
+  sha256Hex,
+  computeMerkleRoot,
+  generateBase32Secret,
+  verifyTotpCode,
+} from '../../persistence/SqlitePlatformStore';
+import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceService';
+import { registerEnterpriseRoutes } from './enterprise.router';
+import { OidcSsoAdapter } from '../../common/auth/OidcSsoAdapter';
+import { getCachedRs256SigningKeys } from '../../common/auth/jwt-key-manager';
+import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
+
+interface E2EAuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  tenantId: string;
+  role: E2ERole;
+  permissions: string[];
+  tokenHash: string;
+}
+
+interface E2ERequest extends Request {
+  e2eUser?: E2EAuthUser;
+}
+
+const DUMMY_SCRYPT_HASH = hashPasswordScrypt('timing-equalization-placeholder-never-valid');
+
+function timingSafeSecretEqual(supplied: string, expected: string): boolean {
+  const a = crypto.createHash('sha256').update(supplied, 'utf8').digest();
+  const b = crypto.createHash('sha256').update(expected, 'utf8').digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+function getConfiguredBootstrapSecret(): string | null {
+  const secret = process.env.BOOTSTRAP_SECRET?.trim() || '';
+  return secret.length >= 16 ? secret : null;
+}
+
+function b64url(input: Buffer | string): string {
+  return Buffer.from(input)
+    .toString('base64')
+    .replace(/=/g, '')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_');
+}
+
+function signRs256Jwt(payload: Record<string, any>, expiresInSec = 3600): string {
+  const { privateKey, keyId } = getCachedRs256SigningKeys();
+  const now = Math.floor(Date.now() / 1000);
+  const fullPayload = { ...payload, iat: now, exp: now + expiresInSec, iss: 'gcc-tax-e2e', aud: 'gcc-tax-api' };
+  const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT', kid: keyId }));
+  const body = b64url(JSON.stringify(fullPayload));
+  const signer = crypto.createSign('RSA-SHA256');
+  signer.update(`${header}.${body}`);
+  const sig = b64url(signer.sign(privateKey));
+  return `${header}.${body}.${sig}`;
+}
+
+function verifyRs256Jwt(token: string): Record<string, any> | null {
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+    const [headerB64, bodyB64, sigB64] = parts;
+    const header = JSON.parse(Buffer.from(headerB64, 'base64url').toString('utf8'));
+    if (header.alg !== 'RS256') return null;
+    const { publicKey } = getCachedRs256SigningKeys();
+    const verifier = crypto.createVerify('RSA-SHA256');
+    verifier.update(`${headerB64}.${bodyB64}`);
+    const ok = verifier.verify(publicKey, Buffer.from(sigB64, 'base64url'));
+    if (!ok) return null;
+    const payload = JSON.parse(Buffer.from(bodyB64, 'base64url').toString('utf8'));
+    const now = Math.floor(Date.now() / 1000);
+    if (typeof payload.exp !== 'number' || payload.exp < now) return null;
+    if (payload.iss !== 'gcc-tax-e2e' || payload.aud !== 'gcc-tax-api') return null;
+    return payload;
+  } catch {
+    return null;
+  }
+}
+
+function validateMagicBytes(buffer: Buffer, declaredMime: string): boolean {
+  if (buffer.length < 4) return false;
+  if (declaredMime === 'application/pdf') {
+    return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+  }
+  if (declaredMime === 'image/png') {
+    return buffer[0] === 0x89 && buffer[1] === 0x50 && buffer[2] === 0x4e && buffer[3] === 0x47;
+  }
+  if (declaredMime === 'image/jpeg') {
+    return buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff;
+  }
+  if (declaredMime === 'application/xml' || declaredMime === 'text/xml') {
+    const head = buffer.subarray(0, 200).toString('utf8').trimStart();
+    return head.startsWith('<?xml') || head.startsWith('<Invoice') || head.startsWith('<ubl:Invoice') || head.startsWith('<');
+  }
+  if (declaredMime === 'text/plain') {
+    // Reject binary NUL bytes in plain-text invoices
+    return !buffer.subarray(0, Math.min(buffer.length, 1024)).includes(0x00);
+  }
+  return false;
+}
+
+function csvCell(value: unknown): string {
+  const s = String(value ?? '');
+  const neutralized = /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return `"${neutralized.replace(/"/g, '""')}"`;
+}
+
+function handleError(res: Response, err: any) {
+  const statusCode = Number(err?.statusCode || 500);
+  const code = err?.code || (statusCode >= 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR');
+  const message = statusCode >= 500 && !err?.code ? 'Unexpected server error' : String(err?.message || 'Request failed');
+  res.status(statusCode).json({ success: false, error: { code, message, statusCode } });
+}
+
+export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
+  const store = customStore || SqlitePlatformStore.getInstance();
+  const router = Router();
+
+  const loginRateLimit = createAuthRateLimiter({
+    scope: 'e2e-login',
+    maxPerIp: 60,
+    maxPerIpAndAccount: 10,
+    maxPerAccount: 25,
+    windowMs: 15 * 60 * 1000,
+    maxEntries: 10_000,
+  });
+  const bootstrapRateLimit = createAuthRateLimiter({
+    scope: 'e2e-bootstrap',
+    maxPerIp: 10,
+    windowMs: 15 * 60 * 1000,
+    maxEntries: 2_000,
+  });
+  const refreshRateLimit = createAuthRateLimiter({
+    scope: 'e2e-refresh',
+    maxPerIp: 30,
+    windowMs: 60 * 1000,
+    maxEntries: 5_000,
+  });
+
+  // Middleware: Require valid RS256 Bearer session backed by e2e_sessions
+  const requireE2EAuth = (req: E2ERequest, res: Response, next: NextFunction) => {
+    const auth = req.headers.authorization;
+    if (!auth || !auth.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Bearer access token required.' } });
+    }
+    const token = auth.slice(7).trim();
+    const payload = verifyRs256Jwt(token);
+    if (!payload) {
+      return res.status(401).json({ success: false, error: { code: 'INVALID_TOKEN', message: 'Invalid or expired RS256 token.' } });
+    }
+    const tokenHash = sha256Hex(token);
+    const session = store.db
+      .prepare(`SELECT * FROM e2e_sessions WHERE token_hash = ? AND is_revoked = 0`)
+      .get(tokenHash) as any;
+
+    if (!session || session.expires_at < new Date().toISOString()) {
+      return res.status(401).json({ success: false, error: { code: 'SESSION_REVOKED', message: 'Session is revoked or expired.' } });
+    }
+
+    const user = store.db
+      .prepare(`SELECT id, email, full_name, is_active FROM e2e_users WHERE id = ?`)
+      .get(session.user_id) as any;
+
+    if (!user || !user.is_active) {
+      return res.status(401).json({ success: false, error: { code: 'USER_INACTIVE', message: 'User account is inactive.' } });
+    }
+
+    const role = session.role_code as E2ERole;
+    req.e2eUser = {
+      id: user.id,
+      email: user.email,
+      fullName: user.full_name,
+      tenantId: session.tenant_id,
+      role,
+      permissions: ROLE_PERMISSIONS_MAP[role] || [],
+      tokenHash,
+    };
+    next();
+  };
+
+  const requirePerm = (perm: string) => (req: E2ERequest, res: Response, next: NextFunction) => {
+    if (!req.e2eUser) {
+      return res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Authentication required.' } });
+    }
+    if (!req.e2eUser.permissions.includes(perm)) {
+      store.appendAudit(req.e2eUser.tenantId, req.e2eUser.id, req.e2eUser.role, 'AUTHZ_DENIED', 'ROUTE', req.path, { requiredPermission: perm });
+      return res.status(403).json({
+        success: false,
+        error: { code: 'PERMISSION_DENIED', message: `Role '${req.e2eUser.role}' lacks required permission '${perm}'.` },
+      });
+    }
+    next();
+  };
+
+  // =========================================================================
+  // PUBLIC AUTH & FIRST-RUN BOOTSTRAP
+  // =========================================================================
+  // Minimal public initialization status — never exposes emails, names, roles, or tenants.
+  router.get('/auth/status', (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        bootstrapClaimed: store.isBootstrapClaimed(),
+        bootstrapEnabled: Boolean(getConfiguredBootstrapSecret()),
+        persistenceEngine: 'SQLITE_ACID_WAL',
+        jwtAlgorithm: 'RS256',
+        passwordHash: 'SCRYPT_PER_USER_SALT',
+        geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+      },
+    });
+  });
+
+  // One-time bootstrap strictly gated by server-side BOOTSTRAP_SECRET (>= 16 chars)
+  router.post('/auth/bootstrap', bootstrapRateLimit, (req, res) => {
+    try {
+      const configuredSecret = getConfiguredBootstrapSecret();
+      if (!configuredSecret) {
+        throw {
+          statusCode: 503,
+          code: 'BOOTSTRAP_DISABLED',
+          message: 'Workspace bootstrap is disabled until BOOTSTRAP_SECRET is configured on the server.',
+        };
+      }
+      if (store.isBootstrapClaimed()) {
+        throw {
+          statusCode: 409,
+          code: 'BOOTSTRAP_ALREADY_CLAIMED',
+          message: 'Workspace bootstrap has already been completed.',
+        };
+      }
+      const headerSecret = typeof req.headers['x-bootstrap-secret'] === 'string' ? req.headers['x-bootstrap-secret'].trim() : '';
+      const bodySecret = typeof req.body?.bootstrapSecret === 'string' ? req.body.bootstrapSecret.trim() : '';
+      const suppliedSecret = headerSecret || bodySecret;
+
+      if (!suppliedSecret || !timingSafeSecretEqual(suppliedSecret, configuredSecret)) {
+        throw {
+          statusCode: 403,
+          code: 'INVALID_BOOTSTRAP_SECRET',
+          message: 'Bootstrap authorization failed.',
+        };
+      }
+
+      const password = String(req.body?.password || '');
+      store.claimBootstrapPassword(password);
+      res.status(200).json({
+        success: true,
+        data: {
+          claimed: true,
+          message: 'Workspace initialized successfully.',
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/auth/login', loginRateLimit, (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      const password = String(req.body?.password || '');
+      const mfaCode = req.body?.mfaCode ? String(req.body.mfaCode) : undefined;
+
+      if (!email || !password) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Email and password are required.' };
+      }
+
+      if (!store.isBootstrapClaimed()) {
+        throw { statusCode: 409, code: 'BOOTSTRAP_REQUIRED', message: 'Workspace initialization is required before sign-in.' };
+      }
+
+      const user = store.db.prepare(`SELECT * FROM e2e_users WHERE LOWER(email) = ?`).get(email) as any;
+      if (!user || !user.is_active || !user.password_hash) {
+        verifyPasswordScrypt(password, DUMMY_SCRYPT_HASH);
+        throw { statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
+      }
+
+      if (!verifyPasswordScrypt(password, user.password_hash)) {
+        const memAny = store.db.prepare(`SELECT tenant_id, role_code FROM e2e_memberships WHERE user_id = ? LIMIT 1`).get(user.id) as any;
+        if (memAny) store.appendAudit(memAny.tenant_id, user.id, memAny.role_code, 'AUTH_LOGIN_FAILED', 'USER', user.id, {});
+        throw { statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
+      }
+
+      const mem = store.db
+        .prepare(`SELECT * FROM e2e_memberships WHERE user_id = ? AND is_active = 1 LIMIT 1`)
+        .get(user.id) as any;
+      if (!mem) {
+        throw { statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
+      }
+
+      if (user.mfa_enabled) {
+        if (!user.mfa_secret) {
+          return res.json({
+            success: true,
+            data: { requiresMfaEnrollment: true, userId: user.id, email: user.email },
+          });
+        }
+        if (!mfaCode || !verifyTotpCode(user.mfa_secret, mfaCode)) {
+          return res.status(401).json({
+            success: false,
+            error: { code: 'MFA_REQUIRED', message: 'Valid 6-digit TOTP MFA code required.' },
+          });
+        }
+      }
+
+      const role = mem.role_code as E2ERole;
+      const accessToken = signRs256Jwt({
+        sub: user.id,
+        email: user.email,
+        tenantId: mem.tenant_id,
+        role,
+        jti: crypto.randomUUID(),
+      });
+      const tokenHash = sha256Hex(accessToken);
+      const refreshToken = crypto.randomBytes(40).toString('base64url');
+      const refreshHash = sha256Hex(refreshToken);
+      const familyId = `fam-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 3600 * 1000).toISOString();
+      const refreshExpiresAt = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+
+      store.db
+        .prepare(`INSERT INTO e2e_sessions (id, tenant_id, user_id, token_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
+        .run(`ses-${crypto.randomUUID()}`, mem.tenant_id, user.id, tokenHash, role, now, expiresAt);
+
+      store.db
+        .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`)
+        .run(`rft-${crypto.randomUUID()}`, mem.tenant_id, user.id, familyId, refreshHash, role, now, refreshExpiresAt);
+
+      store.appendAudit(mem.tenant_id, user.id, role, 'AUTH_LOGIN_SUCCESS', 'SESSION', tokenHash.slice(0, 12), { email });
+
+      res.json({
+        success: true,
+        data: {
+          accessToken,
+          refreshToken,
+          tokenType: 'Bearer',
+          expiresAt,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.full_name,
+            tenantId: mem.tenant_id,
+            role,
+            mfaEnabled: Boolean(user.mfa_enabled),
+            permissions: ROLE_PERMISSIONS_MAP[role] || [],
+          },
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Public Refresh Token Rotation with Family Reuse Detection
+  router.post('/auth/refresh', refreshRateLimit, (req, res) => {
+    try {
+      const supplied = String(req.body?.refreshToken || '').trim();
+      if (!supplied) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'refreshToken is required.' };
+      const oldHash = sha256Hex(supplied);
+      const rec = store.db.prepare(`SELECT * FROM e2e_refresh_tokens WHERE token_hash = ?`).get(oldHash) as any;
+      if (!rec) throw { statusCode: 401, code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token not recognized.' };
+
+      if (rec.is_revoked || rec.replaced_by_hash) {
+        // Reuse detected! Revoke entire token family immediately.
+        store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE family_id = ?`).run(rec.family_id);
+        store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(rec.user_id, rec.tenant_id);
+        store.appendAudit(rec.tenant_id, rec.user_id, rec.role_code, 'REFRESH_TOKEN_REUSE_DETECTED', 'SESSION', rec.family_id, { revokedFamily: true });
+        throw { statusCode: 401, code: 'REFRESH_TOKEN_REUSED', message: 'Refresh token reuse detected. All sessions in this family have been revoked.' };
+      }
+
+      if (rec.expires_at < new Date().toISOString()) {
+        throw { statusCode: 401, code: 'REFRESH_TOKEN_EXPIRED', message: 'Refresh token expired. Sign in again.' };
+      }
+
+      const user = store.db.prepare(`SELECT * FROM e2e_users WHERE id = ? AND is_active = 1`).get(rec.user_id) as any;
+      if (!user) throw { statusCode: 401, code: 'USER_INACTIVE', message: 'User account inactive.' };
+
+      const role = rec.role_code as E2ERole;
+      const newAccess = signRs256Jwt({ sub: user.id, email: user.email, tenantId: rec.tenant_id, role, jti: crypto.randomUUID() });
+      const newAccessHash = sha256Hex(newAccess);
+      const newRefresh = crypto.randomBytes(40).toString('base64url');
+      const newRefreshHash = sha256Hex(newRefresh);
+      const now = new Date().toISOString();
+      const accessExp = new Date(Date.now() + 3600 * 1000).toISOString();
+      const refreshExp = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString();
+
+      store.runInTransaction(() => {
+        store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1, replaced_by_hash = ? WHERE id = ?`).run(newRefreshHash, rec.id);
+        store.db
+          .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`)
+          .run(`rft-${crypto.randomUUID()}`, rec.tenant_id, user.id, rec.family_id, newRefreshHash, role, now, refreshExp);
+        store.db
+          .prepare(`INSERT INTO e2e_sessions (id, tenant_id, user_id, token_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
+          .run(`ses-${crypto.randomUUID()}`, rec.tenant_id, user.id, newAccessHash, role, now, accessExp);
+      });
+
+      store.appendAudit(rec.tenant_id, user.id, role, 'AUTH_TOKEN_ROTATED', 'SESSION', rec.family_id, {});
+      res.json({ success: true, data: { accessToken: newAccess, refreshToken: newRefresh, tokenType: 'Bearer', expiresAt: accessExp } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Public OIDC / SSO readiness status (no secrets exposed)
+  router.get('/auth/oidc/status', (_req, res) => {
+    res.json({ success: true, data: OidcSsoAdapter.getStatus() });
+  });
+
+  // Protected routes below
+  router.use(requireE2EAuth);
+
+  router.post('/auth/logout', (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE token_hash = ?`).run(u.tokenHash);
+    store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_LOGOUT', 'SESSION', u.tokenHash.slice(0, 12), {});
+    res.json({ success: true, data: { loggedOut: true } });
+  });
+
+  router.post('/auth/logout-all', (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(u.id, u.tenantId);
+    store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(u.id, u.tenantId);
+    store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_LOGOUT_ALL_SESSIONS', 'USER', u.id, {});
+    res.json({ success: true, data: { allSessionsRevoked: true } });
+  });
+
+  router.get('/auth/me', (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const tenant = store.db.prepare(`SELECT id, tenant_code, tenant_name, data_residency_region, retention_years FROM e2e_tenants WHERE id = ?`).get(u.tenantId);
+    const assignments = store.db
+      .prepare(`SELECT role_code, jurisdiction_code, scope_type, scope_id, status, starts_at, expires_at FROM e2e_role_assignments WHERE tenant_id = ? AND user_id = ?`)
+      .all(u.tenantId, u.id);
+    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments } });
+  });
+
+  router.post('/auth/mfa/enroll', (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const secret = generateBase32Secret(20);
+      store.db.prepare(`UPDATE e2e_users SET mfa_secret = ?, mfa_enabled = 1 WHERE id = ?`).run(secret, u.id);
+      store.appendAudit(u.tenantId, u.id, u.role, 'MFA_ENROLLED', 'USER', u.id, { method: 'TOTP_RFC6238' });
+      const otpauthUri = `otpauth://totp/GCCTax:${encodeURIComponent(u.email)}?secret=${secret}&issuer=GCCTax`;
+      res.json({ success: true, data: { secret, otpauthUri } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 1 — CLIENT ONBOARDING (TENANTS)
+  // =========================================================================
+  router.get('/tenants', requirePerm('company.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db
+      .prepare(`SELECT * FROM e2e_tenants WHERE id = ?`)
+      .all(u.tenantId);
+    res.json({ success: true, data: rows });
+  });
+
+  router.post('/tenants', requirePerm('admin.tenant.manage'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const tenantCode = String(req.body?.tenantCode || '').trim().toUpperCase();
+      const tenantName = String(req.body?.tenantName || '').trim();
+      const tenantType = String(req.body?.tenantType || 'ENTERPRISE_CLIENT');
+      const region = String(req.body?.dataResidencyRegion || 'me-central-1');
+      const retentionYears = Math.max(5, Number(req.body?.retentionYears || 10));
+      const adminEmail = String(req.body?.adminEmail || '').trim().toLowerCase();
+      const adminName = String(req.body?.adminName || 'Client Admin').trim();
+      const adminPassword = String(req.body?.adminPassword || '');
+
+      if (!tenantCode || !tenantName) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'tenantCode and tenantName are required.' };
+      }
+
+      const dup = store.db.prepare(`SELECT id FROM e2e_tenants WHERE tenant_code = ?`).get(tenantCode);
+      if (dup) throw { statusCode: 409, code: 'TENANT_CODE_EXISTS', message: `Tenant code '${tenantCode}' already exists.` };
+
+      const id = `tnt-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`INSERT INTO e2e_tenants (id, tenant_code, tenant_name, tenant_type, data_residency_region, retention_years, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`)
+        .run(id, tenantCode, tenantName, tenantType, region, retentionYears, now);
+
+      let adminUserId: string | null = null;
+      if (adminEmail) {
+        if (adminPassword.length < 8) {
+          throw { statusCode: 400, code: 'WEAK_PASSWORD', message: 'adminPassword must be at least 8 characters.' };
+        }
+        adminUserId = `usr-${crypto.randomUUID()}`;
+        store.db
+          .prepare(`INSERT INTO e2e_users (id, email, full_name, password_hash, mfa_enabled, is_active, created_at) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+          .run(adminUserId, adminEmail, adminName, hashPasswordScrypt(adminPassword), now);
+        store.db
+          .prepare(`INSERT INTO e2e_memberships (id, tenant_id, user_id, role_code, is_active, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 1, ?)`)
+          .run(`mem-${crypto.randomUUID()}`, id, adminUserId, now);
+        store.db
+          .prepare(`INSERT INTO e2e_role_assignments (id, tenant_id, user_id, role_code, jurisdiction_code, scope_type, status, starts_at, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 'ALL', 'ALL_TENANT', 'ACTIVE', ?, ?)`)
+          .run(`asg-${crypto.randomUUID()}`, id, adminUserId, now, now);
+      }
+
+      store.appendAudit(id, u.id, u.role, 'TENANT_CREATED', 'TENANT', id, { tenantCode, tenantName, retentionYears, adminUserId });
+      res.status(201).json({ success: true, data: { id, tenantCode, tenantName, dataResidencyRegion: region, retentionYears, adminUserId } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 2 — COMPANY & LEGAL ENTITY SETUP
+  // =========================================================================
+  router.get('/entities', requirePerm('entity.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db
+      .prepare(`SELECT e.*, c.name_en AS company_name FROM e2e_legal_entities e JOIN e2e_companies c ON c.id = e.company_id WHERE e.tenant_id = ? ORDER BY e.created_at ASC`)
+      .all(u.tenantId) as any[];
+    // Filter strictly by ethical-wall entity scope
+    const visible = rows.filter((e) => {
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, e.id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
+  });
+
+  router.post('/companies', requirePerm('company.create'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const companyCode = String(req.body?.companyCode || '').trim().toUpperCase();
+      const nameEn = String(req.body?.nameEn || '').trim();
+      const nameAr = String(req.body?.nameAr || '').trim() || null;
+      const baseCurrency = String(req.body?.baseCurrency || 'AED').toUpperCase();
+      if (!companyCode || !nameEn) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'companyCode and nameEn are required.' };
+
+      const id = `cmp-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`INSERT INTO e2e_companies (id, tenant_id, company_code, name_en, name_ar, base_currency, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+        .run(id, u.tenantId, companyCode, nameEn, nameAr, baseCurrency, now);
+      store.appendAudit(u.tenantId, u.id, u.role, 'COMPANY_CREATED', 'COMPANY', id, { companyCode, nameEn, baseCurrency });
+      res.status(201).json({ success: true, data: { id, companyCode, nameEn, nameAr, baseCurrency } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/entities', requirePerm('entity.create'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      let companyId = String(req.body?.companyId || '').trim();
+      if (!companyId) {
+        const defaultCmp = store.db.prepare(`SELECT id FROM e2e_companies WHERE tenant_id = ? LIMIT 1`).get(u.tenantId) as any;
+        if (!defaultCmp) {
+          companyId = `cmp-${crypto.randomUUID()}`;
+          store.db
+            .prepare(`INSERT INTO e2e_companies (id, tenant_id, company_code, name_en, base_currency, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+            .run(companyId, u.tenantId, 'DEFAULT-GRP', 'Default Corporate Group', String(req.body?.baseCurrency || 'AED').toUpperCase(), new Date().toISOString());
+        } else {
+          companyId = defaultCmp.id;
+        }
+      }
+      const countryCode = String(req.body?.countryCode || 'AE').toUpperCase();
+      const legalNameEn = String(req.body?.legalNameEn || '').trim();
+      const crNumber = String(req.body?.crNumber || '').trim();
+      const taxNumber = String(req.body?.taxNumber || '').trim() || null;
+      const defaultCurrencyMap: Record<string, string> = { AE: 'AED', SA: 'SAR', QA: 'QAR', BH: 'BHD', OM: 'OMR', KW: 'KWD' };
+      const baseCurrency = String(req.body?.baseCurrency || defaultCurrencyMap[countryCode] || 'AED').toUpperCase();
+      const certStatus = countryCode === 'AE' || countryCode === 'SA' ? 'CERTIFIED_LAUNCH' : 'NON_CERTIFIED_SME_PENDING';
+
+      if (!legalNameEn || !crNumber) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'legalNameEn and crNumber are required.' };
+
+      const id = `ent-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_legal_entities (id, tenant_id, company_id, country_code, legal_name_en, cr_number, tax_number, base_currency, certification_status, status, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`
+        )
+        .run(id, u.tenantId, companyId, countryCode, legalNameEn, crNumber, taxNumber, baseCurrency, certStatus, now);
+
+      store.seedEntityCoaAndPeriods(u.tenantId, id, baseCurrency);
+      store.appendAudit(u.tenantId, u.id, u.role, 'LEGAL_ENTITY_CREATED', 'LEGAL_ENTITY', id, { countryCode, legalNameEn, crNumber, baseCurrency, certStatus });
+      res.status(201).json({ success: true, data: { id, companyId, countryCode, legalNameEn, crNumber, taxNumber, baseCurrency, certificationStatus: certStatus } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/entities/:entityId/accounts', requirePerm('entity.read'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      store.assertEntityAccess(u.tenantId, u.id, req.params.entityId);
+      const rows = store.db.prepare(`SELECT * FROM e2e_accounts WHERE tenant_id = ? AND legal_entity_id = ? ORDER BY code ASC`).all(u.tenantId, req.params.entityId);
+      res.json({ success: true, data: rows });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/entities/:entityId/periods', requirePerm('entity.read'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      store.assertEntityAccess(u.tenantId, u.id, req.params.entityId);
+      const rows = store.db.prepare(`SELECT * FROM e2e_accounting_periods WHERE tenant_id = ? AND legal_entity_id = ? ORDER BY start_date ASC`).all(u.tenantId, req.params.entityId);
+      res.json({ success: true, data: rows });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 3 — DOCUMENT UPLOAD & REAL DISK VAULT
+  // =========================================================================
+  router.get('/documents', requirePerm('document.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db.prepare(`SELECT id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes, sha256_hash, ocr_status, malware_status, encrypted, uploaded_by, created_at FROM e2e_documents WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
+    const visible = rows.filter((d) => {
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, d.legal_entity_id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
+  });
+
+  router.post('/documents/upload', requirePerm('document.upload'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const legalEntityId = String(req.body?.legalEntityId || '').trim();
+      const documentType = String(req.body?.documentType || 'INVOICE').toUpperCase();
+      const fileName = String(req.body?.fileName || 'invoice.txt').replace(/[^a-zA-Z0-9._-]/g, '_');
+      const mimeType = String(req.body?.mimeType || 'application/pdf').toLowerCase();
+      const contentBase64 = String(req.body?.contentBase64 || '');
+
+      store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
+
+      const allowedMimes = new Set(['application/pdf', 'image/png', 'image/jpeg', 'application/xml', 'text/xml', 'text/plain']);
+      if (!allowedMimes.has(mimeType)) {
+        throw { statusCode: 400, code: 'UNSUPPORTED_FILE_TYPE', message: `Unsupported MIME type '${mimeType}'. Allowed: PDF, PNG, JPEG, XML, TXT.` };
+      }
+
+      if (!contentBase64) {
+        throw { statusCode: 400, code: 'EMPTY_FILE', message: 'File content (contentBase64) is required.' };
+      }
+
+      const buffer = Buffer.from(contentBase64, 'base64');
+      if (buffer.length === 0) throw { statusCode: 400, code: 'EMPTY_FILE', message: 'Decoded file is empty.' };
+      if (buffer.length > 15 * 1024 * 1024) throw { statusCode: 400, code: 'FILE_TOO_LARGE', message: 'File exceeds 15 MB limit.' };
+
+      if (!validateMagicBytes(buffer, mimeType)) {
+        throw { statusCode: 400, code: 'FILE_SIGNATURE_MISMATCH', message: `File binary header does not match declared MIME type '${mimeType}'.` };
+      }
+
+      const sha256 = sha256Hex(buffer);
+      const dup = store.db.prepare(`SELECT id FROM e2e_documents WHERE tenant_id = ? AND sha256_hash = ?`).get(u.tenantId, sha256) as any;
+      if (dup) {
+        store.appendAudit(u.tenantId, u.id, u.role, 'DOCUMENT_DUPLICATE_BLOCKED', 'DOCUMENT', dup.id, { sha256 });
+        throw { statusCode: 409, code: 'DUPLICATE_DOCUMENT_HASH', message: `Identical document already exists (id=${dup.id}, sha256=${sha256.slice(0, 12)}...).` };
+      }
+
+      const id = `doc-${crypto.randomUUID()}`;
+      const storageKey = `tenants/${u.tenantId}/entities/${legalEntityId}/${id}-${fileName}`;
+      const vaultMeta = store.saveVaultFile(storageKey, buffer);
+      const retentionUntil = new Date(Date.now() + 10 * 365 * 86_400_000).toISOString().slice(0, 10);
+
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_documents (
+             id, tenant_id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes,
+             sha256_hash, storage_key, ocr_status, malware_status, uploaded_by, created_at,
+             version, retention_until, legal_hold, encrypted, encryption_iv, encryption_tag
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'VERIFIED_SIGNATURE', ?, ?, 1, ?, 0, ?, ?, ?)`
+        )
+        .run(
+          id, u.tenantId, legalEntityId, documentType, fileName, mimeType, buffer.length,
+          sha256, storageKey, u.id, now,
+          retentionUntil, vaultMeta.encrypted ? 1 : 0, vaultMeta.iv, vaultMeta.tag
+        );
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_document_versions (id, tenant_id, document_id, version_number, file_name, sha256_hash, storage_key, encrypted, encryption_iv, encryption_tag, uploaded_by, created_at)
+           VALUES (?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(`docv-${crypto.randomUUID()}`, u.tenantId, id, fileName, sha256, storageKey, vaultMeta.encrypted ? 1 : 0, vaultMeta.iv, vaultMeta.tag, u.id, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'DOCUMENT_UPLOADED', 'DOCUMENT', id, { fileName, mimeType, size: buffer.length, sha256, encrypted: vaultMeta.encrypted, retentionUntil });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          id,
+          legalEntityId,
+          documentType,
+          fileName,
+          mimeType,
+          fileSizeBytes: buffer.length,
+          sha256Hash: sha256,
+          ocrStatus: 'PENDING',
+          encryptedAtRest: vaultMeta.encrypted,
+          retentionUntil,
+          version: 1,
+          uploadedBy: u.id,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/documents/:id/download', requirePerm('document.read'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const doc = store.db.prepare(`SELECT * FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!doc) throw { statusCode: 404, code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, doc.legal_entity_id);
+      const bytes = store.readVaultFile(doc.storage_key, { encrypted: doc.encrypted, iv: doc.encryption_iv, tag: doc.encryption_tag });
+      store.appendAudit(u.tenantId, u.id, u.role, 'DOCUMENT_DOWNLOADED', 'DOCUMENT', doc.id, { sha256: doc.sha256_hash });
+      res.setHeader('Content-Type', doc.mime_type);
+      res.setHeader('Content-Disposition', `attachment; filename="${doc.file_name}"`);
+      res.setHeader('X-Content-SHA256', doc.sha256_hash);
+      res.send(bytes);
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 4 — REAL OCR / ZATCA XML EXTRACTION
+  // =========================================================================
+  router.get('/invoices', requirePerm('invoice.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db.prepare(`SELECT * FROM e2e_invoices WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
+    res.json({ success: true, data: rows });
+  });
+
+  router.post('/documents/:id/ocr', requirePerm('invoice.create'), async (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const doc = store.db.prepare(`SELECT * FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!doc) throw { statusCode: 404, code: 'DOCUMENT_NOT_FOUND', message: 'Document not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, doc.legal_entity_id);
+
+      const bytes = store.readVaultFile(doc.storage_key, { encrypted: doc.encrypted, iv: doc.encryption_iv, tag: doc.encryption_tag });
+      const extracted = await GeminiIntelligenceService.extractInvoiceDocument({
+        fileBuffer: bytes,
+        mimeType: doc.mime_type,
+        jurisdictionHint: entity.country_code,
+      });
+
+      const invoiceId = `inv-${crypto.randomUUID()}`;
+      const netMinor = decimalToMinor(extracted.netAmount, extracted.currency);
+      const taxMinor = decimalToMinor(extracted.taxAmount, extracted.currency);
+      const grossMinor = decimalToMinor(extracted.grossAmount, extracted.currency);
+      const status = !extracted.arithmeticValid || extracted.minConfidence < 0.88 ? 'NEEDS_REVIEW' : 'EXTRACTED';
+      const now = new Date().toISOString();
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_invoices (
+            id, tenant_id, legal_entity_id, document_id, provider, model_id,
+            supplier_name, supplier_tax_number, supplier_country, customer_name, customer_tax_number,
+            invoice_number, invoice_date, due_date, currency, net_minor, tax_minor, gross_minor,
+            zatca_uuid, field_confidences_json, min_confidence, arithmetic_valid, warnings_json,
+            original_ocr_json, status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          invoiceId, u.tenantId, doc.legal_entity_id, doc.id, extracted.provider, extracted.modelId,
+          extracted.supplierName, extracted.supplierTaxNumber, extracted.supplierCountry, extracted.customerName, extracted.customerTaxNumber,
+          extracted.invoiceNumber, extracted.invoiceDate, extracted.dueDate, extracted.currency, netMinor, taxMinor, grossMinor,
+          extracted.zatcaUuid || null, JSON.stringify(extracted.fieldConfidences), extracted.minConfidence,
+          extracted.arithmeticValid ? 1 : 0, JSON.stringify(extracted.warnings), JSON.stringify(extracted), status, now
+        );
+
+      store.db.prepare(`UPDATE e2e_documents SET ocr_status = ? WHERE id = ? AND tenant_id = ?`).run(
+        status === 'NEEDS_REVIEW' ? 'NEEDS_REVIEW' : 'COMPLETED', doc.id, u.tenantId
+      );
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_ai_logs (id, tenant_id, user_id, operation_type, model_id, prompt_sha256, firewall_decision, min_confidence, latency_ms, created_at)
+           VALUES (?, ?, ?, 'OCR_EXTRACTION', ?, ?, 'ALLOWED', ?, ?, ?)`
+        )
+        .run(`ail-${crypto.randomUUID()}`, u.tenantId, u.id, extracted.modelId, doc.sha256_hash, extracted.minConfidence, extracted.latencyMs, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'OCR_COMPLETED', 'INVOICE', invoiceId, {
+        documentId: doc.id,
+        provider: extracted.provider,
+        modelId: extracted.modelId,
+        arithmeticValid: extracted.arithmeticValid,
+        minConfidence: extracted.minConfidence,
+        warnings: extracted.warnings,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          id: invoiceId,
+          documentId: doc.id,
+          legalEntityId: doc.legal_entity_id,
+          status,
+          ...extracted,
+          netAmountDecimal: minorToDecimalString(netMinor, extracted.currency),
+          taxAmountDecimal: minorToDecimalString(taxMinor, extracted.currency),
+          grossAmountDecimal: minorToDecimalString(grossMinor, extracted.currency),
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 5 — LIVE AI CLASSIFICATION & HUMAN CONFIRMATION
+  // =========================================================================
+  router.get('/transactions', requirePerm('transaction.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db.prepare(`SELECT * FROM e2e_transactions WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
+    const visible = rows.filter((t) => {
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, t.legal_entity_id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
+  });
+
+  router.post('/invoices/:id/create-transaction', requirePerm('transaction.create'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const inv = store.db.prepare(`SELECT * FROM e2e_invoices WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!inv) throw { statusCode: 404, code: 'INVOICE_NOT_FOUND', message: 'Invoice not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, inv.legal_entity_id);
+
+      const direction = String(req.body?.direction || 'INBOUND').toUpperCase() === 'OUTBOUND' ? 'OUTBOUND' : 'INBOUND';
+      const isCrossBorder = String(inv.supplier_country).toUpperCase() !== String(entity.country_code).toUpperCase();
+      const taxTreatment = String(
+        req.body?.taxTreatment || (isCrossBorder && direction === 'INBOUND' ? 'REVERSE_CHARGE' : 'STANDARD')
+      ).toUpperCase();
+      const category = String(req.body?.category || 'GENERAL_GOODS_SERVICES').toUpperCase();
+      const expenseAccountCode = String(req.body?.expenseAccountCode || (direction === 'OUTBOUND' ? '4000' : '6200'));
+
+      const txId = `tx-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_transactions (
+            id, tenant_id, legal_entity_id, document_id, invoice_id, reference, transaction_date,
+            direction, counterparty_name, counterparty_country, category, tax_treatment,
+            expense_account_code, currency, net_minor, tax_minor, gross_minor,
+            ai_proposal_json, classification_confirmed, status, risk_level, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, 'DRAFT', 'LOW', ?, ?, ?)`
+        )
+        .run(
+          txId, u.tenantId, inv.legal_entity_id, inv.document_id, inv.id, inv.invoice_number, inv.invoice_date,
+          direction, inv.supplier_name, inv.supplier_country, category, taxTreatment,
+          expenseAccountCode, inv.currency, inv.net_minor, inv.tax_minor, inv.gross_minor,
+          u.id, now, now
+        );
+
+      const doc = store.db.prepare(`SELECT sha256_hash FROM e2e_documents WHERE id = ?`).get(inv.document_id) as any;
+      store.linkEvidence(u.tenantId, txId, 'DOCUMENT', inv.document_id, 'INVOICE', inv.id, doc?.sha256_hash || '');
+      store.linkEvidence(u.tenantId, txId, 'INVOICE', inv.id, 'TRANSACTION', txId, sha256Hex(`${direction}:${taxTreatment}:${category}`));
+      store.appendAudit(u.tenantId, u.id, u.role, 'MANUAL_CLASSIFICATION_CREATED', 'TRANSACTION', txId, {
+        invoiceId: inv.id, direction, category, taxTreatment, expenseAccountCode,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: { transactionId: txId, status: 'DRAFT', classificationConfirmed: true, source: 'MANUAL_ACCOUNTANT' },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/invoices/:id/classify', requirePerm('tax.precheck'), async (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const inv = store.db.prepare(`SELECT * FROM e2e_invoices WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!inv) throw { statusCode: 404, code: 'INVOICE_NOT_FOUND', message: 'Invoice not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, inv.legal_entity_id);
+
+      const original = JSON.parse(inv.original_ocr_json || '{}');
+      const description = String(req.body?.description || original.lineItems?.[0]?.description || `Invoice ${inv.invoice_number} from ${inv.supplier_name}`);
+      const userContext = req.body?.userContext ? String(req.body.userContext) : undefined;
+
+      const netAmt = Number(minorToDecimalString(inv.net_minor, inv.currency));
+      const taxAmt = Number(minorToDecimalString(inv.tax_minor, inv.currency));
+      const grossAmt = Number(minorToDecimalString(inv.gross_minor, inv.currency));
+
+      const proposal = await GeminiIntelligenceService.classifyTransactionWithCitations({
+        entityJurisdiction: entity.country_code,
+        entityCurrency: entity.base_currency,
+        invoiceNumber: inv.invoice_number,
+        supplierName: inv.supplier_name,
+        supplierCountry: inv.supplier_country,
+        description,
+        netAmount: netAmt,
+        taxAmount: taxAmt,
+        grossAmount: grossAmt,
+        currency: inv.currency,
+        userContext,
+      });
+
+      const txId = `tx-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_transactions (
+            id, tenant_id, legal_entity_id, document_id, invoice_id, reference, transaction_date,
+            direction, counterparty_name, counterparty_country, category, tax_treatment,
+            expense_account_code, currency, net_minor, tax_minor, gross_minor,
+            ai_proposal_json, classification_confirmed, status, risk_level, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'DRAFT', 'LOW', ?, ?, ?)`
+        )
+        .run(
+          txId, u.tenantId, inv.legal_entity_id, inv.document_id, inv.id, inv.invoice_number, inv.invoice_date,
+          proposal.direction, inv.supplier_name, inv.supplier_country, proposal.suggestedCategory, proposal.taxTreatment,
+          proposal.expenseOrRevenueAccountCode, inv.currency, inv.net_minor, inv.tax_minor, inv.gross_minor,
+          JSON.stringify(proposal), u.id, now, now
+        );
+
+      const doc = store.db.prepare(`SELECT sha256_hash FROM e2e_documents WHERE id = ?`).get(inv.document_id) as any;
+      store.linkEvidence(u.tenantId, txId, 'DOCUMENT', inv.document_id, 'INVOICE', inv.id, doc?.sha256_hash || '');
+      store.linkEvidence(u.tenantId, txId, 'INVOICE', inv.id, 'TRANSACTION', txId, proposal.promptSha256);
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_ai_logs (id, tenant_id, user_id, operation_type, model_id, prompt_sha256, firewall_decision, min_confidence, latency_ms, created_at)
+           VALUES (?, ?, ?, 'CLASSIFICATION', ?, ?, ?, ?, ?, ?)`
+        )
+        .run(`ail-${crypto.randomUUID()}`, u.tenantId, u.id, proposal.modelId, proposal.promptSha256, proposal.firewallDecision, proposal.minConfidence, proposal.latencyMs, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'AI_CLASSIFICATION_GENERATED', 'TRANSACTION', txId, {
+        invoiceId: inv.id,
+        modelId: proposal.modelId,
+        taxTreatment: proposal.taxTreatment,
+        minConfidence: proposal.minConfidence,
+      });
+
+      res.status(201).json({ success: true, data: { transactionId: txId, status: 'DRAFT', requiresHumanConfirmation: true, proposal } });
+    } catch (err: any) {
+      if (err?.code === 'PROMPT_POLICY_BLOCKED' && req.e2eUser) {
+        store.appendAudit(req.e2eUser.tenantId, req.e2eUser.id, req.e2eUser.role, 'AI_FIREWALL_BLOCKED', 'INVOICE', req.params.id, { reason: err.message });
+      }
+      handleError(res, err);
+    }
+  });
+
+  router.post('/transactions/:id/confirm-classification', requirePerm('transaction.update'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+      if (tx.status === 'APPROVED' || tx.status === 'POSTED') {
+        throw { statusCode: 409, code: 'TRANSACTION_LOCKED', message: 'Cannot modify locked transaction.' };
+      }
+
+      const direction = req.body?.direction || tx.direction;
+      const category = req.body?.category || tx.category;
+      const taxTreatment = req.body?.taxTreatment || tx.tax_treatment;
+      const expenseAccountCode = req.body?.expenseAccountCode || tx.expense_account_code;
+      const overridden = direction !== tx.direction || category !== tx.category || taxTreatment !== tx.tax_treatment || expenseAccountCode !== tx.expense_account_code;
+
+      store.db
+        .prepare(
+          `UPDATE e2e_transactions SET direction = ?, category = ?, tax_treatment = ?, expense_account_code = ?, classification_confirmed = 1, updated_at = ?
+           WHERE id = ? AND tenant_id = ?`
+        )
+        .run(direction, category, taxTreatment, expenseAccountCode, new Date().toISOString(), tx.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, overridden ? 'AI_PROPOSAL_OVERRIDDEN' : 'AI_PROPOSAL_ACCEPTED', 'TRANSACTION', tx.id, {
+        before: { direction: tx.direction, category: tx.category, taxTreatment: tx.tax_treatment, expenseAccountCode: tx.expense_account_code },
+        after: { direction, category, taxTreatment, expenseAccountCode },
+      });
+
+      res.json({ success: true, data: { transactionId: tx.id, classificationConfirmed: true, overridden, direction, category, taxTreatment, expenseAccountCode } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 7 — DETERMINISTIC VAT & TAX CALCULATION (PUBLISHED RULES)
+  // =========================================================================
+  router.post('/transactions/:id/calculate-vat', requirePerm('tax.calculate'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+
+      const jCode = String(entity.country_code).toUpperCase();
+      const isCrossBorder = String(tx.counterparty_country).toUpperCase() !== jCode;
+      const isRcm = tx.tax_treatment === 'REVERSE_CHARGE' || (isCrossBorder && tx.direction === 'INBOUND' && (jCode === 'AE' || jCode === 'SA') && tx.tax_treatment !== 'EXEMPT' && tx.tax_treatment !== 'ZERO_RATED');
+
+      let vatRate = 0;
+      let rulePackVersion = 'GENERIC_NON_CERTIFIED';
+      let ruleId = `${jCode}-GENERIC-01`;
+      let citation = 'Pending licensed SME confirmation';
+      const certStatus = jCode === 'AE' || jCode === 'SA' ? 'CERTIFIED_LAUNCH' : 'NON_CERTIFIED_SME_PENDING';
+
+      if (jCode === 'AE') {
+        rulePackVersion = 'AE_FTA_v2026.2';
+        if (tx.tax_treatment === 'ZERO_RATED') {
+          vatRate = 0;
+          ruleId = 'AE-FTA-VAT-ZERO-01';
+          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 45';
+        } else if (tx.tax_treatment === 'EXEMPT' || tx.tax_treatment === 'OUT_OF_SCOPE') {
+          vatRate = 0;
+          ruleId = 'AE-FTA-VAT-EXEMPT-01';
+          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 46';
+        } else if (isRcm) {
+          vatRate = 5;
+          ruleId = 'AE-FTA-VAT-RCM-01';
+          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 48';
+        } else {
+          vatRate = 5;
+          ruleId = 'AE-FTA-VAT-STD-01';
+          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 3';
+        }
+      } else if (jCode === 'SA') {
+        rulePackVersion = 'SA_ZATCA_v2026.1';
+        if (tx.tax_treatment === 'ZERO_RATED') {
+          vatRate = 0;
+          ruleId = 'SA-ZATCA-VAT-ZERO-01';
+          citation = 'KSA Unified VAT Implementing Regulations, Art. 32';
+        } else if (tx.tax_treatment === 'EXEMPT' || tx.tax_treatment === 'OUT_OF_SCOPE') {
+          vatRate = 0;
+          ruleId = 'SA-ZATCA-VAT-EXEMPT-01';
+          citation = 'KSA Unified VAT Implementing Regulations, Art. 29';
+        } else if (isRcm) {
+          vatRate = 15;
+          ruleId = 'SA-ZATCA-VAT-IMPORT-01';
+          citation = 'KSA Unified VAT Implementing Regulations, Art. 47';
+        } else {
+          vatRate = 15;
+          ruleId = 'SA-ZATCA-VAT-STD15-01';
+          citation = 'KSA Unified VAT Implementing Regulations, Art. 25';
+        }
+      } else if (jCode === 'BH') {
+        vatRate = 10;
+        rulePackVersion = 'BH_NBR_v2026.1';
+        ruleId = 'BH-NBR-VAT-STD10-01';
+        citation = 'Bahrain Decree-Law No. 48 of 2018';
+      } else if (jCode === 'OM') {
+        vatRate = 5;
+        rulePackVersion = 'OM_OTA_v2026.1';
+        ruleId = 'OM-OTA-VAT-STD05-01';
+        citation = 'Oman Royal Decree No. 121/2020';
+      }
+
+      // Exact integer minor-unit math (half-up rounding)
+      const taxableMinor = Number(tx.net_minor);
+      const vatMinor = Math.round((taxableMinor * Math.round(vatRate * 100)) / 10000);
+      const rcmOutputMinor = isRcm ? vatMinor : 0;
+      const rcmInputMinor = isRcm ? vatMinor : 0;
+
+      // Cross-border KSA WHT
+      let whtRate = 0;
+      if (jCode === 'SA' && isCrossBorder && tx.direction === 'INBOUND') {
+        if (tx.category === 'MANAGEMENT_FEES') whtRate = 20;
+        else if (tx.category === 'ROYALTIES_IP') whtRate = 15;
+        else if (tx.category === 'TECHNICAL_SERVICES') whtRate = 5;
+      }
+      const whtMinor = Math.round((taxableMinor * Math.round(whtRate * 100)) / 10000);
+
+      // Supplier cash payable: domestic adds VAT; RCM does NOT inflate supplier payable; WHT deducts at source.
+      const netPayableMinor = isRcm ? taxableMinor - whtMinor : taxableMinor + vatMinor - whtMinor;
+
+      const calcId = `calc-${crypto.randomUUID()}`;
+      const breakdown = {
+        jurisdiction: jCode,
+        rulePackVersion,
+        ruleId,
+        statutoryCitation: citation,
+        certificationStatus: certStatus,
+        taxableBase: minorToDecimalString(taxableMinor, tx.currency),
+        vatRate,
+        vatAmount: minorToDecimalString(vatMinor, tx.currency),
+        isReverseCharge: isRcm,
+        rcmOutputVat: minorToDecimalString(rcmOutputMinor, tx.currency),
+        rcmInputVat: minorToDecimalString(rcmInputMinor, tx.currency),
+        whtRate,
+        whtAmount: minorToDecimalString(whtMinor, tx.currency),
+        netPayableToSupplier: minorToDecimalString(netPayableMinor, tx.currency),
+        currency: tx.currency,
+      };
+      const calcHash = sha256Hex(JSON.stringify(breakdown));
+      const now = new Date().toISOString();
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_tax_calculations (
+            id, tenant_id, legal_entity_id, transaction_id, rule_pack_version, rule_id, statutory_citation,
+            certification_status, currency, taxable_base_minor, vat_rate, vat_minor, is_reverse_charge,
+            rcm_output_minor, rcm_input_minor, wht_rate, wht_minor, net_payable_minor, calculation_hash,
+            breakdown_json, calculated_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          calcId, u.tenantId, tx.legal_entity_id, tx.id, rulePackVersion, ruleId, citation,
+          certStatus, tx.currency, taxableMinor, vatRate, vatMinor, isRcm ? 1 : 0,
+          rcmOutputMinor, rcmInputMinor, whtRate, whtMinor, netPayableMinor, calcHash,
+          JSON.stringify(breakdown), u.id, now
+        );
+
+      store.db.prepare(`UPDATE e2e_transactions SET status = 'PRECHECKED', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, tx.id, u.tenantId);
+      store.linkEvidence(u.tenantId, tx.id, 'TRANSACTION', tx.id, 'TAX_CALCULATION', calcId, calcHash);
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_CALCULATION_EXECUTED', 'TAX_CALCULATION', calcId, { ruleId, rulePackVersion, vatAmount: breakdown.vatAmount, isRcm, whtAmount: breakdown.whtAmount, calcHash });
+
+      res.status(201).json({ success: true, data: { id: calcId, calculationHash: calcHash, ...breakdown } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 6 — DECIMAL-SAFE DOUBLE-ENTRY DRAFT JOURNAL
+  // =========================================================================
+  router.post('/transactions/:id/draft-journal', requirePerm('accounting.je.draft'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const idemKey = String(req.headers['idempotency-key'] || '').trim();
+      const idemScope = `draft-journal:${req.params.id}`;
+      if (idemKey) {
+        const existing = store.db
+          .prepare(`SELECT response_status, response_json FROM e2e_idempotency_keys WHERE tenant_id = ? AND scope = ? AND idempotency_key = ?`)
+          .get(u.tenantId, idemScope, idemKey) as { response_status: number; response_json: string } | undefined;
+        if (existing) {
+          res.setHeader('X-Idempotent-Replay', 'true');
+          return res.status(existing.response_status).json(JSON.parse(existing.response_json));
+        }
+      }
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+
+      if (tx.currency !== entity.base_currency && !req.body?.fxRate) {
+        throw { statusCode: 400, code: 'MISSING_FX_RATE', message: `Transaction currency '${tx.currency}' differs from entity currency '${entity.base_currency}'. Explicit fxRate required.` };
+      }
+
+      const period = store.db
+        .prepare(
+          `SELECT * FROM e2e_accounting_periods
+           WHERE tenant_id = ? AND legal_entity_id = ? AND start_date <= ? AND end_date >= ? LIMIT 1`
+        )
+        .get(u.tenantId, tx.legal_entity_id, tx.transaction_date, tx.transaction_date) as any;
+
+      const fallbackPeriod = period || (store.db.prepare(`SELECT * FROM e2e_accounting_periods WHERE tenant_id = ? AND legal_entity_id = ? AND status = 'OPEN' ORDER BY start_date DESC LIMIT 1`).get(u.tenantId, tx.legal_entity_id) as any);
+      if (!fallbackPeriod) throw { statusCode: 409, code: 'NO_OPEN_PERIOD', message: 'No open accounting period found for legal entity.' };
+      if (fallbackPeriod.status !== 'OPEN') throw { statusCode: 409, code: 'PERIOD_CLOSED', message: `Accounting period '${fallbackPeriod.period_code}' is ${fallbackPeriod.status}.` };
+
+      const calc = store.db
+        .prepare(`SELECT * FROM e2e_tax_calculations WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`)
+        .get(tx.id, u.tenantId) as any;
+
+      const netMinor = Number(tx.net_minor);
+      const vatMinor = calc ? Number(calc.vat_minor) : Number(tx.tax_minor);
+      const isRcm = calc ? Boolean(calc.is_reverse_charge) : tx.tax_treatment === 'REVERSE_CHARGE';
+      const whtMinor = calc ? Number(calc.wht_minor) : 0;
+
+      const accLookup = (code: string) => {
+        const row = store.db
+          .prepare(`SELECT * FROM e2e_accounts WHERE tenant_id = ? AND legal_entity_id = ? AND code = ?`)
+          .get(u.tenantId, tx.legal_entity_id, code) as any;
+        if (!row) throw { statusCode: 400, code: 'ACCOUNT_NOT_FOUND', message: `Account code '${code}' not found for entity.` };
+        return row;
+      };
+
+      const lines: Array<{ account: any; desc: string; debitMinor: number; creditMinor: number; taxCode: string }> = [];
+
+      if (Array.isArray(req.body?.customLines) && req.body.customLines.length >= 2) {
+        for (const cl of req.body.customLines) {
+          const acc = accLookup(String(cl.accountCode));
+          lines.push({
+            account: acc,
+            desc: String(cl.description || tx.reference),
+            debitMinor: decimalToMinor(cl.debit || 0, tx.currency),
+            creditMinor: decimalToMinor(cl.credit || 0, tx.currency),
+            taxCode: String(cl.taxCode || tx.tax_treatment),
+          });
+        }
+      } else if (tx.direction === 'OUTBOUND') {
+        const ar = accLookup('1100');
+        const rev = accLookup('4000');
+        const outVat = accLookup('2100');
+        lines.push({ account: ar, desc: `AR – ${tx.counterparty_name}`, debitMinor: netMinor + vatMinor, creditMinor: 0, taxCode: tx.tax_treatment });
+        lines.push({ account: rev, desc: `Revenue – ${tx.reference}`, debitMinor: 0, creditMinor: netMinor, taxCode: tx.tax_treatment });
+        if (vatMinor > 0) {
+          lines.push({ account: outVat, desc: `Output VAT (${entity.country_code})`, debitMinor: 0, creditMinor: vatMinor, taxCode: 'OUTPUT_VAT' });
+        }
+      } else {
+        const exp = accLookup(tx.expense_account_code || '6100');
+        const ap = accLookup('2000');
+        lines.push({ account: exp, desc: `Expense – ${tx.counterparty_name} (${tx.reference})`, debitMinor: netMinor, creditMinor: 0, taxCode: tx.tax_treatment });
+        if (isRcm && vatMinor > 0) {
+          const inVat = accLookup('1200');
+          const outVat = accLookup('2100');
+          lines.push({ account: inVat, desc: `RCM Input VAT Recoverable`, debitMinor: vatMinor, creditMinor: 0, taxCode: 'RCM_INPUT' });
+          lines.push({ account: outVat, desc: `RCM Output VAT Self-Accounted`, debitMinor: 0, creditMinor: vatMinor, taxCode: 'RCM_OUTPUT' });
+        } else if (vatMinor > 0) {
+          const inVat = accLookup('1200');
+          lines.push({ account: inVat, desc: `Input VAT Recoverable`, debitMinor: vatMinor, creditMinor: 0, taxCode: 'INPUT_VAT' });
+        }
+        if (whtMinor > 0) {
+          const wht = accLookup('2150');
+          lines.push({ account: wht, desc: `WHT Payable at Source`, debitMinor: 0, creditMinor: whtMinor, taxCode: 'WHT' });
+        }
+        const apCredit = isRcm ? netMinor - whtMinor : netMinor + vatMinor - whtMinor;
+        lines.push({ account: ap, desc: `AP – ${tx.counterparty_name}`, debitMinor: 0, creditMinor: apCredit, taxCode: 'AP' });
+      }
+
+      const totalDebitMinor = lines.reduce((s, l) => s + l.debitMinor, 0);
+      const totalCreditMinor = lines.reduce((s, l) => s + l.creditMinor, 0);
+      if (totalDebitMinor <= 0 || totalDebitMinor !== totalCreditMinor) {
+        throw {
+          statusCode: 400,
+          code: 'UNBALANCED_ENTRY',
+          message: `Journal entry unbalanced: DR=${minorToDecimalString(totalDebitMinor, tx.currency)} != CR=${minorToDecimalString(totalCreditMinor, tx.currency)}`,
+        };
+      }
+
+      const jeId = `je-${crypto.randomUUID()}`;
+      const seq = ((store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_journal_entries WHERE tenant_id = ?`).get(u.tenantId) as any)?.cnt || 0) + 1;
+      const entryNumber = `JE-2026-${String(seq).padStart(5, '0')}`;
+      const now = new Date().toISOString();
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_journal_entries (
+            id, tenant_id, legal_entity_id, period_id, transaction_id, entry_number, entry_date,
+            currency, fx_rate, description, status, total_debit_minor, total_credit_minor, created_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?, ?)`
+        )
+        .run(jeId, u.tenantId, tx.legal_entity_id, fallbackPeriod.id, tx.id, entryNumber, tx.transaction_date, tx.currency, String(req.body?.fxRate || '1.0'), `Draft JE for ${tx.reference} (${tx.counterparty_name})`, totalDebitMinor, totalCreditMinor, u.id, now);
+
+      const insLine = store.db.prepare(
+        `INSERT INTO e2e_journal_lines (id, tenant_id, journal_entry_id, account_id, account_code, account_name, line_number, description, debit_minor, credit_minor, tax_code)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      lines.forEach((l, i) => {
+        insLine.run(`jel-${crypto.randomUUID()}`, u.tenantId, jeId, l.account.id, l.account.code, l.account.name_en, i + 1, l.desc, l.debitMinor, l.creditMinor, l.taxCode);
+      });
+
+      store.linkEvidence(u.tenantId, tx.id, 'TRANSACTION', tx.id, 'JOURNAL_ENTRY', jeId, sha256Hex(`${entryNumber}:${totalDebitMinor}`));
+      store.appendAudit(u.tenantId, u.id, u.role, 'JE_DRAFT_CREATED', 'JOURNAL_ENTRY', jeId, { entryNumber, isRcm, totalDebit: minorToDecimalString(totalDebitMinor, tx.currency), totalCredit: minorToDecimalString(totalCreditMinor, tx.currency) });
+
+      const payload = {
+        success: true,
+        data: {
+          id: jeId,
+          entryNumber,
+          periodCode: fallbackPeriod.period_code,
+          status: 'DRAFT',
+          currency: tx.currency,
+          isReverseChargeEntry: isRcm,
+          totalDebit: minorToDecimalString(totalDebitMinor, tx.currency),
+          totalCredit: minorToDecimalString(totalCreditMinor, tx.currency),
+          createdBy: u.id,
+          lines: lines.map((l, idx) => ({
+            lineNumber: idx + 1,
+            accountCode: l.account.code,
+            accountName: l.account.name_en,
+            description: l.desc,
+            debit: minorToDecimalString(l.debitMinor, tx.currency),
+            credit: minorToDecimalString(l.creditMinor, tx.currency),
+            taxCode: l.taxCode,
+          })),
+        },
+      };
+      if (idemKey) {
+        store.db
+          .prepare(`INSERT OR IGNORE INTO e2e_idempotency_keys (id, tenant_id, scope, idempotency_key, response_status, response_json, created_at) VALUES (?, ?, ?, ?, 201, ?, ?)`)
+          .run(`idem-${crypto.randomUUID()}`, u.tenantId, idemScope, idemKey, JSON.stringify(payload), now);
+      }
+      res.status(201).json(payload);
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 8 — DETERMINISTIC COMPLIANCE & RISK EVALUATION
+  // =========================================================================
+  router.post('/transactions/:id/evaluate-risk', requirePerm('risk.evaluate'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+
+      // Clear previous OPEN automated flags for idempotency
+      store.db.prepare(`DELETE FROM e2e_tax_risks WHERE transaction_id = ? AND tenant_id = ? AND status = 'OPEN'`).run(tx.id, u.tenantId);
+
+      const newRisks: Array<{ category: string; severity: string; title: string; description: string; penaltyMinor: number }> = [];
+      const doc = tx.document_id ? (store.db.prepare(`SELECT * FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(tx.document_id, u.tenantId) as any) : null;
+      const inv = tx.invoice_id ? (store.db.prepare(`SELECT * FROM e2e_invoices WHERE id = ? AND tenant_id = ?`).get(tx.invoice_id, u.tenantId) as any) : null;
+      const calc = store.db.prepare(`SELECT * FROM e2e_tax_calculations WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`).get(tx.id, u.tenantId) as any;
+
+      if (!doc) {
+        newRisks.push({ category: 'MISSING_EVIDENCE', severity: 'CRITICAL', title: 'Missing supporting invoice document', description: 'No vaulted invoice artifact linked to transaction.', penaltyMinor: Math.round(Number(tx.net_minor) * 0.05) });
+      }
+      if (inv && !inv.arithmetic_valid) {
+        newRisks.push({ category: 'INVOICE_INTEGRITY', severity: 'CRITICAL', title: 'OCR arithmetic mismatch', description: 'Extracted net + tax does not equal gross amount.', penaltyMinor: Math.round(Number(tx.tax_minor) * 0.2) });
+      }
+      if (inv && inv.min_confidence < 0.88) {
+        newRisks.push({ category: 'OCR_CONFIDENCE', severity: 'MEDIUM', title: 'Low OCR field confidence (<0.88)', description: 'Verify extracted fields manually before posting.', penaltyMinor: 0 });
+      }
+      if (tx.ai_proposal_json) {
+        const ai = JSON.parse(tx.ai_proposal_json);
+        if (ai.minConfidence < 0.88) {
+          newRisks.push({ category: 'UNVERIFIED_AI_CITATION', severity: 'HIGH', title: 'Unverified AI statutory citation (<0.88)', description: 'AI cited source below 0.88 confidence threshold; consultant verification required.', penaltyMinor: 0 });
+        }
+      }
+      if (entity.country_code === 'AE' && inv?.supplier_country === 'AE' && (!inv.supplier_tax_number || !/^\d{15}$/.test(inv.supplier_tax_number))) {
+        newRisks.push({ category: 'TRN_VALIDATION', severity: 'HIGH', title: 'Invalid or missing UAE TRN (15 digits)', description: 'Domestic UAE tax invoices require a valid 15-digit FTA TRN.', penaltyMinor: 500000 });
+      }
+      if (entity.country_code === 'SA' && inv?.supplier_country === 'SA' && (!inv.supplier_tax_number || !/^3\d{13}3$/.test(inv.supplier_tax_number))) {
+        newRisks.push({ category: 'TRN_VALIDATION', severity: 'HIGH', title: 'Invalid or missing KSA VAT ID (15 digits, 3...3)', description: 'ZATCA requires a 15-digit VAT number starting and ending with 3.', penaltyMinor: 500000 });
+      }
+      if (calc?.is_reverse_charge) {
+        newRisks.push({ category: 'RCM_COMPLIANCE', severity: 'MEDIUM', title: 'Cross-border Reverse Charge Mechanism triggered', description: 'Verify self-accounting VAT entry and service import documentation.', penaltyMinor: 0 });
+      }
+      if (entity.certification_status !== 'CERTIFIED_LAUNCH') {
+        newRisks.push({ category: 'NON_CERTIFIED_JURISDICTION', severity: 'HIGH', title: 'Non-certified jurisdiction rule pack', description: 'Licensed GCC tax SME sign-off required prior to statutory filing.', penaltyMinor: 0 });
+      }
+
+      const now = new Date().toISOString();
+      const insRisk = store.db.prepare(
+        `INSERT INTO e2e_tax_risks (id, tenant_id, legal_entity_id, transaction_id, risk_category, severity, title, description, penalty_exposure_minor, currency, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)`
+      );
+      const inserted = newRisks.map((r) => {
+        const id = `rsk-${crypto.randomUUID()}`;
+        insRisk.run(id, u.tenantId, tx.legal_entity_id, tx.id, r.category, r.severity, r.title, r.description, r.penaltyMinor, tx.currency, now);
+        store.linkEvidence(u.tenantId, tx.id, 'TAX_CALCULATION', calc?.id || tx.id, 'RISK', id, sha256Hex(`${r.category}:${r.severity}`));
+        return { id, ...r, penaltyExposure: minorToDecimalString(r.penaltyMinor, tx.currency), status: 'OPEN' };
+      });
+
+      const severities = inserted.map((r) => r.severity);
+      const aggLevel = severities.includes('CRITICAL') ? 'CRITICAL' : severities.includes('HIGH') ? 'HIGH' : severities.includes('MEDIUM') ? 'MEDIUM' : 'LOW';
+      store.db.prepare(`UPDATE e2e_transactions SET risk_level = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`).run(aggLevel, now, tx.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'RISK_EVALUATION_EXECUTED', 'TRANSACTION', tx.id, { riskLevel: aggLevel, riskCount: inserted.length });
+
+      res.json({ success: true, data: { transactionId: tx.id, riskLevel: aggLevel, risks: inserted, blockingCriticalCount: inserted.filter((r) => r.severity === 'CRITICAL').length } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/risks/:id/resolve', requirePerm('risk.resolve'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const risk = store.db.prepare(`SELECT * FROM e2e_tax_risks WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!risk) throw { statusCode: 404, code: 'RISK_NOT_FOUND', message: 'Risk not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, risk.legal_entity_id);
+      const note = String(req.body?.resolutionNote || '').trim();
+      if (!note) throw { statusCode: 400, code: 'NOTES_REQUIRED', message: 'Resolution note is required.' };
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`UPDATE e2e_tax_risks SET status = 'RESOLVED', resolution_note = ?, resolved_by = ?, resolved_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(note, u.id, now, risk.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'RISK_RESOLVED', 'RISK', risk.id, { note });
+      res.json({ success: true, data: { id: risk.id, status: 'RESOLVED', resolutionNote: note, resolvedBy: u.id } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 9 — APPROVAL WORKFLOW, ETHICAL WALLS & STRICT SoD
+  // =========================================================================
+  router.get('/workflows', requirePerm('workflow.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db
+      .prepare(
+        `SELECT w.*, t.reference, t.counterparty_name, t.currency, t.net_minor, t.risk_level, t.created_by AS tx_created_by, j.entry_number, j.status AS je_status
+         FROM e2e_workflows w
+         JOIN e2e_transactions t ON t.id = w.transaction_id
+         LEFT JOIN e2e_journal_entries j ON j.id = w.journal_entry_id
+         WHERE w.tenant_id = ?
+         ORDER BY w.created_at DESC`
+      )
+      .all(u.tenantId) as any[];
+    const visible = rows.filter((w) => {
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, w.legal_entity_id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
+  });
+
+  router.post('/transactions/:id/submit-approval', requirePerm('approval.create'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+
+      const je = store.db.prepare(`SELECT * FROM e2e_journal_entries WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`).get(tx.id, u.tenantId) as any;
+      if (!je) throw { statusCode: 400, code: 'DRAFT_JE_REQUIRED', message: 'Create a balanced draft journal entry before submitting for approval.' };
+
+      const wfId = `wf-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`INSERT INTO e2e_workflows (id, tenant_id, legal_entity_id, transaction_id, journal_entry_id, submitted_by, status, submitted_notes, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 'PENDING_APPROVAL', ?, ?, ?)`)
+        .run(wfId, u.tenantId, tx.legal_entity_id, tx.id, je.id, u.id, String(req.body?.notes || 'Submitted for independent consultant review.'), now, now);
+      store.db.prepare(`UPDATE e2e_journal_entries SET status = 'PENDING_APPROVAL' WHERE id = ? AND tenant_id = ?`).run(je.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'WORKFLOW_SUBMITTED', 'WORKFLOW', wfId, { transactionId: tx.id, journalEntryId: je.id });
+      res.status(201).json({ success: true, data: { id: wfId, transactionId: tx.id, journalEntryId: je.id, status: 'PENDING_APPROVAL', submittedBy: u.id } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/workflows/:id/decision', requirePerm('approval.approve'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const wf = store.db.prepare(`SELECT * FROM e2e_workflows WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!wf) throw { statusCode: 404, code: 'WORKFLOW_NOT_FOUND', message: 'Workflow not found.' };
+
+      // 1. Ethical Wall check
+      store.assertEntityAccess(u.tenantId, u.id, wf.legal_entity_id);
+
+      if (wf.status !== 'PENDING_APPROVAL') {
+        throw { statusCode: 409, code: 'INVALID_WORKFLOW_STATE', message: `Workflow is already '${wf.status}'.` };
+      }
+
+      const tx = store.db.prepare(`SELECT * FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(wf.transaction_id, u.tenantId) as any;
+      const je = wf.journal_entry_id ? (store.db.prepare(`SELECT * FROM e2e_journal_entries WHERE id = ? AND tenant_id = ?`).get(wf.journal_entry_id, u.tenantId) as any) : null;
+
+      // 2. STRICT SERVER-SIDE SEGREGATION OF DUTIES
+      if (u.id === wf.submitted_by || u.id === tx?.created_by || (je && u.id === je.created_by)) {
+        store.appendAudit(u.tenantId, u.id, u.role, 'SOD_VIOLATION_BLOCKED', 'WORKFLOW', wf.id, { userId: u.id });
+        throw {
+          statusCode: 403,
+          code: 'SOD_VIOLATION',
+          message: 'Segregation of Duties violation: preparer/submitter cannot approve their own transaction or journal entry.',
+        };
+      }
+
+      const decision = String(req.body?.decision || '').toUpperCase();
+      const notes = String(req.body?.notes || '').trim();
+      const waiverReason = req.body?.waiverReason ? String(req.body.waiverReason).trim() : null;
+
+      if (!['APPROVED', 'REJECTED', 'CHANGES_REQUESTED'].includes(decision)) {
+        throw { statusCode: 400, code: 'INVALID_DECISION', message: 'Decision must be APPROVED, REJECTED, or CHANGES_REQUESTED.' };
+      }
+      if (!notes) {
+        throw { statusCode: 400, code: 'NOTES_REQUIRED', message: 'Decision notes are required.' };
+      }
+
+      // 3. Critical risk gate
+      if (decision === 'APPROVED') {
+        const openCrit = store.db
+          .prepare(`SELECT COUNT(*) AS cnt FROM e2e_tax_risks WHERE transaction_id = ? AND tenant_id = ? AND severity = 'CRITICAL' AND status = 'OPEN'`)
+          .get(wf.transaction_id, u.tenantId) as { cnt: number };
+        if (openCrit.cnt > 0) {
+          const canWaive = u.role === 'TAX_DIRECTOR' || u.role === 'CFO' || u.role === 'SUPER_ADMIN';
+          if (!canWaive || !waiverReason) {
+            throw {
+              statusCode: 409,
+              code: 'UNRESOLVED_CRITICAL_RISK',
+              message: `${openCrit.cnt} unresolved CRITICAL risk(s). Resolve risks or provide written waiver (TAX_DIRECTOR/CFO only).`,
+            };
+          }
+        }
+      }
+
+      const now = new Date().toISOString();
+      const appId = `apr-${crypto.randomUUID()}`;
+      store.db.exec('BEGIN IMMEDIATE;');
+      try {
+        store.db
+          .prepare(`INSERT INTO e2e_approvals (id, tenant_id, workflow_id, decided_by, decider_role, decision, notes, waiver_reason, decided_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(appId, u.tenantId, wf.id, u.id, u.role, decision, notes, waiverReason, now);
+        store.db.prepare(`UPDATE e2e_workflows SET status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`).run(decision, now, wf.id, u.tenantId);
+
+        if (decision === 'APPROVED') {
+          store.db.prepare(`UPDATE e2e_transactions SET status = 'POSTED', approved_by = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`).run(u.id, now, wf.transaction_id, u.tenantId);
+          if (je) {
+            store.db.prepare(`UPDATE e2e_journal_entries SET status = 'POSTED', approved_by = ?, posted_by = ?, posted_at = ? WHERE id = ? AND tenant_id = ?`).run(u.id, u.id, now, je.id, u.tenantId);
+          }
+        } else {
+          store.db.prepare(`UPDATE e2e_transactions SET status = 'DRAFT', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, wf.transaction_id, u.tenantId);
+          if (je) {
+            store.db.prepare(`UPDATE e2e_journal_entries SET status = 'DRAFT' WHERE id = ? AND tenant_id = ?`).run(je.id, u.tenantId);
+          }
+        }
+        store.db.exec('COMMIT;');
+      } catch (txErr) {
+        store.db.exec('ROLLBACK;');
+        throw txErr;
+      }
+
+      store.linkEvidence(u.tenantId, wf.transaction_id, 'WORKFLOW', wf.id, 'APPROVAL', appId, sha256Hex(`${decision}:${u.id}:${now}`));
+      const auditRec = store.appendAudit(u.tenantId, u.id, u.role, `WORKFLOW_${decision}`, 'WORKFLOW', wf.id, { approvalId: appId, journalEntryId: je?.id, notes, waiverReason });
+
+      res.json({
+        success: true,
+        data: {
+          approvalId: appId,
+          workflowId: wf.id,
+          decision,
+          decidedBy: u.id,
+          deciderRole: u.role,
+          journalEntryStatus: decision === 'APPROVED' ? 'POSTED' : 'DRAFT',
+          auditHash: auditRec.entryHash,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // STEP 10 — REAL PERSISTED FINANCIAL & VAT REPORTING
+  // =========================================================================
+  router.get('/reports', requirePerm('report.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db.prepare(`SELECT * FROM e2e_reports WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
+    res.json({ success: true, data: rows });
+  });
+
+  router.post('/reports/generate', requirePerm('report.generate'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const legalEntityId = String(req.body?.legalEntityId || '').trim();
+      const reportType = String(req.body?.reportType || 'TRIAL_BALANCE').toUpperCase();
+      const format = String(req.body?.format || 'CSV').toUpperCase() === 'JSON' ? 'JSON' : 'CSV';
+
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
+      const cur = entity.base_currency;
+
+      const postedLines = store.db
+        .prepare(
+          `SELECT jl.account_code, jl.account_name, a.account_type, a.normal_balance,
+                  SUM(jl.debit_minor) AS debit_minor, SUM(jl.credit_minor) AS credit_minor
+           FROM e2e_journal_lines jl
+           JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id
+           JOIN e2e_accounts a ON a.id = jl.account_id
+           WHERE je.tenant_id = ? AND je.legal_entity_id = ? AND je.status = 'POSTED' AND je.currency = ?
+           GROUP BY jl.account_code, jl.account_name, a.account_type, a.normal_balance
+           ORDER BY jl.account_code ASC`
+        )
+        .all(u.tenantId, legalEntityId, cur) as any[];
+
+      const postedTxCount = (store.db
+        .prepare(`SELECT COUNT(*) AS cnt FROM e2e_transactions WHERE tenant_id = ? AND legal_entity_id = ? AND status = 'POSTED'`)
+        .get(u.tenantId, legalEntityId) as { cnt: number }).cnt;
+
+      const evidenceHashes = (store.db
+        .prepare(`SELECT node_hash FROM e2e_evidence_links el JOIN e2e_transactions t ON t.id = el.transaction_id WHERE el.tenant_id = ? AND t.legal_entity_id = ? ORDER BY el.created_at ASC`)
+        .all(u.tenantId, legalEntityId) as Array<{ node_hash: string }>).map((r) => r.node_hash);
+
+      const merkleRoot = computeMerkleRoot(evidenceHashes);
+      let summary: Record<string, any> = {};
+      let csvRows: string[] = [];
+
+      if (reportType === 'TRIAL_BALANCE') {
+        const totalDr = postedLines.reduce((s, r) => s + Number(r.debit_minor), 0);
+        const totalCr = postedLines.reduce((s, r) => s + Number(r.credit_minor), 0);
+        if (totalDr !== totalCr) {
+          throw { statusCode: 500, code: 'ACCOUNTING_INVARIANT_FAILED', message: 'Trial balance DR != CR.' };
+        }
+        const rows = postedLines.map((r) => ({
+          accountCode: r.account_code,
+          accountName: r.account_name,
+          accountType: r.account_type,
+          debit: minorToDecimalString(Number(r.debit_minor), cur),
+          credit: minorToDecimalString(Number(r.credit_minor), cur),
+        }));
+        summary = { currency: cur, isBalanced: true, totalDebit: minorToDecimalString(totalDr, cur), totalCredit: minorToDecimalString(totalCr, cur), rows };
+        csvRows = [['Account Code', 'Account Name', 'Type', `Debit (${cur})`, `Credit (${cur})`].map(csvCell).join(',')];
+        for (const row of rows) {
+          csvRows.push([row.accountCode, row.accountName, row.accountType, row.debit, row.credit].map(csvCell).join(','));
+        }
+        csvRows.push(['TOTAL', '', '', summary.totalDebit, summary.totalCredit].map(csvCell).join(','));
+      } else if (reportType === 'PROFIT_AND_LOSS') {
+        let revMinor = 0;
+        let expMinor = 0;
+        const rows: any[] = [];
+        for (const r of postedLines) {
+          if (r.account_type === 'REVENUE') {
+            const amt = Number(r.credit_minor) - Number(r.debit_minor);
+            revMinor += amt;
+            rows.push({ accountCode: r.account_code, accountName: r.account_name, section: 'REVENUE', amount: minorToDecimalString(amt, cur) });
+          } else if (r.account_type === 'EXPENSE') {
+            const amt = Number(r.debit_minor) - Number(r.credit_minor);
+            expMinor += amt;
+            rows.push({ accountCode: r.account_code, accountName: r.account_name, section: 'EXPENSE', amount: minorToDecimalString(amt, cur) });
+          }
+        }
+        summary = { currency: cur, totalRevenue: minorToDecimalString(revMinor, cur), totalExpense: minorToDecimalString(expMinor, cur), netIncome: minorToDecimalString(revMinor - expMinor, cur), rows };
+        csvRows = [['Account Code', 'Account Name', 'Section', `Amount (${cur})`].map(csvCell).join(',')];
+        for (const row of rows) csvRows.push([row.accountCode, row.accountName, row.section, row.amount].map(csvCell).join(','));
+        csvRows.push(['NET_INCOME', 'Net Income / (Loss)', '', summary.netIncome].map(csvCell).join(','));
+      } else if (reportType === 'BALANCE_SHEET') {
+        let assets = 0, liabilities = 0, equity = 0, rev = 0, exp = 0;
+        for (const r of postedLines) {
+          if (r.account_type === 'ASSET') assets += Number(r.debit_minor) - Number(r.credit_minor);
+          else if (r.account_type === 'LIABILITY') liabilities += Number(r.credit_minor) - Number(r.debit_minor);
+          else if (r.account_type === 'EQUITY') equity += Number(r.credit_minor) - Number(r.debit_minor);
+          else if (r.account_type === 'REVENUE') rev += Number(r.credit_minor) - Number(r.debit_minor);
+          else if (r.account_type === 'EXPENSE') exp += Number(r.debit_minor) - Number(r.credit_minor);
+        }
+        const netIncome = rev - exp;
+        const eqTotal = equity + netIncome;
+        summary = {
+          currency: cur,
+          assets: minorToDecimalString(assets, cur),
+          liabilities: minorToDecimalString(liabilities, cur),
+          equity: minorToDecimalString(equity, cur),
+          currentPeriodNetIncome: minorToDecimalString(netIncome, cur),
+          liabilitiesAndEquity: minorToDecimalString(liabilities + eqTotal, cur),
+          isBalanced: assets === liabilities + eqTotal,
+        };
+        csvRows = [
+          ['Line', `Amount (${cur})`].map(csvCell).join(','),
+          ['Total Assets', summary.assets].map(csvCell).join(','),
+          ['Total Liabilities', summary.liabilities].map(csvCell).join(','),
+          ['Equity + Net Income', summary.liabilitiesAndEquity].map(csvCell).join(','),
+        ];
+      } else if (reportType === 'VAT_RETURN_DRAFT') {
+        const calcs = store.db
+          .prepare(
+            `SELECT tc.*, t.direction, t.tax_treatment
+             FROM e2e_tax_calculations tc
+             JOIN e2e_transactions t ON t.id = tc.transaction_id
+             WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'`
+          )
+          .all(u.tenantId, legalEntityId) as any[];
+
+        let stdSalesBase = 0, stdOutputVat = 0, zeroRatedBase = 0, rcmBase = 0, rcmOut = 0, rcmIn = 0, domInBase = 0, domInVat = 0, whtTotal = 0;
+        for (const c of calcs) {
+          if (c.direction === 'OUTBOUND') {
+            if (c.tax_treatment === 'ZERO_RATED') zeroRatedBase += Number(c.taxable_base_minor);
+            else { stdSalesBase += Number(c.taxable_base_minor); stdOutputVat += Number(c.vat_minor); }
+          } else if (c.is_reverse_charge) {
+            rcmBase += Number(c.taxable_base_minor);
+            rcmOut += Number(c.rcm_output_minor);
+            rcmIn += Number(c.rcm_input_minor);
+          } else {
+            domInBase += Number(c.taxable_base_minor);
+            domInVat += Number(c.vat_minor);
+          }
+          whtTotal += Number(c.wht_minor);
+        }
+        const totalOutput = stdOutputVat + rcmOut;
+        const totalInput = domInVat + rcmIn;
+        const netVat = totalOutput - totalInput;
+        summary = {
+          jurisdiction: entity.country_code,
+          currency: cur,
+          certificationStatus: entity.certification_status,
+          postedCalculationCount: calcs.length,
+          box1StandardRatedSupplies: minorToDecimalString(stdSalesBase, cur),
+          box1OutputVat: minorToDecimalString(stdOutputVat, cur),
+          box2ZeroRatedSupplies: minorToDecimalString(zeroRatedBase, cur),
+          box3ReverseChargeBase: minorToDecimalString(rcmBase, cur),
+          box3RcmOutputVat: minorToDecimalString(rcmOut, cur),
+          box4DomesticRecoverableInputBase: minorToDecimalString(domInBase, cur),
+          box4DomesticInputVat: minorToDecimalString(domInVat, cur),
+          box5RcmRecoverableInputVat: minorToDecimalString(rcmIn, cur),
+          totalOutputVat: minorToDecimalString(totalOutput, cur),
+          totalRecoverableInputVat: minorToDecimalString(totalInput, cur),
+          netVatPayableOrRefundable: minorToDecimalString(netVat, cur),
+          whtPayableSummary: minorToDecimalString(whtTotal, cur),
+        };
+        csvRows = [
+          ['VAT Return Box', `Amount (${cur})`].map(csvCell).join(','),
+          ['Box 1 - Standard Rated Supplies Base', summary.box1StandardRatedSupplies].map(csvCell).join(','),
+          ['Box 1 - Standard Output VAT', summary.box1OutputVat].map(csvCell).join(','),
+          ['Box 2 - Zero-Rated Supplies Base', summary.box2ZeroRatedSupplies].map(csvCell).join(','),
+          ['Box 3 - Reverse Charge Base', summary.box3ReverseChargeBase].map(csvCell).join(','),
+          ['Box 3 - RCM Output VAT', summary.box3RcmOutputVat].map(csvCell).join(','),
+          ['Box 4 - Domestic Input Base', summary.box4DomesticRecoverableInputBase].map(csvCell).join(','),
+          ['Box 4 - Domestic Recoverable Input VAT', summary.box4DomesticInputVat].map(csvCell).join(','),
+          ['Box 5 - RCM Recoverable Input VAT', summary.box5RcmRecoverableInputVat].map(csvCell).join(','),
+          ['Total Output VAT', summary.totalOutputVat].map(csvCell).join(','),
+          ['Total Recoverable Input VAT', summary.totalRecoverableInputVat].map(csvCell).join(','),
+          ['Net VAT Payable / (Refundable)', summary.netVatPayableOrRefundable].map(csvCell).join(','),
+          ['WHT Payable Summary', summary.whtPayableSummary].map(csvCell).join(','),
+        ];
+      } else {
+        // EVIDENCE_PACK
+        summary = { entityId: legalEntityId, currency: cur, postedTransactionCount: postedTxCount, evidenceNodeCount: evidenceHashes.length, merkleRoot, hashes: evidenceHashes };
+        csvRows = [['Evidence Node Hash'].map(csvCell).join(','), ...evidenceHashes.map((h) => csvCell(h))];
+      }
+
+      const reportId = `rpt-${crypto.randomUUID()}`;
+      const ext = format === 'JSON' ? 'json' : 'csv';
+      const artifactBytes = Buffer.from(
+        format === 'JSON' ? JSON.stringify({ reportId, reportType, entity: entity.legal_name_en, merkleRoot, summary }, null, 2) : csvRows.join('\n'),
+        'utf8'
+      );
+      const artifactSha256 = sha256Hex(artifactBytes);
+      const storageKey = `tenants/${u.tenantId}/reports/${reportId}.${ext}`;
+      const rptVault = store.saveVaultFile(storageKey, artifactBytes);
+
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_reports (id, tenant_id, legal_entity_id, report_type, format, storage_key, sha256_hash, merkle_root, source_transaction_count, summary_json, generated_by, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(reportId, u.tenantId, legalEntityId, reportType, format, storageKey, artifactSha256, merkleRoot, postedTxCount, JSON.stringify({ ...summary, _vaultEnc: rptVault.encrypted ? { iv: rptVault.iv, tag: rptVault.tag } : null }), u.id, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'REPORT_GENERATED', 'REPORT', reportId, { reportType, format, sha256Hash: artifactSha256, merkleRoot, postedTxCount, encryptedAtRest: rptVault.encrypted });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          id: reportId,
+          reportType,
+          format,
+          sha256Hash: artifactSha256,
+          merkleRoot,
+          sourceTransactionCount: postedTxCount,
+          byteSize: artifactBytes.length,
+          encryptedAtRest: rptVault.encrypted,
+          summary,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/reports/:id/download', requirePerm('report.export'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const rpt = store.db.prepare(`SELECT * FROM e2e_reports WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!rpt) throw { statusCode: 404, code: 'REPORT_NOT_FOUND', message: 'Report not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, rpt.legal_entity_id);
+      let parsedSummary: Record<string, any>;
+      try {
+        parsedSummary = JSON.parse(rpt.summary_json || '{}');
+      } catch {
+        throw { statusCode: 500, code: 'VAULT_DECRYPT_ERROR', message: 'Report encryption metadata is corrupted or unreadable.' };
+      }
+      const vaultEnc = parsedSummary?._vaultEnc;
+      const bytes = store.readVaultFile(rpt.storage_key, vaultEnc ? { encrypted: true, iv: vaultEnc.iv, tag: vaultEnc.tag } : undefined);
+      store.appendAudit(u.tenantId, u.id, u.role, 'REPORT_EXPORTED', 'REPORT', rpt.id, { sha256: rpt.sha256_hash });
+      res.setHeader('Content-Type', rpt.format === 'JSON' ? 'application/json' : 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${rpt.report_type.toLowerCase()}-${rpt.id.slice(0, 8)}.${rpt.format.toLowerCase()}"`);
+      res.setHeader('X-Content-SHA256', rpt.sha256_hash);
+      res.setHeader('X-Merkle-Root', rpt.merkle_root);
+      res.send(bytes);
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // EVIDENCE GRAPH & IMMUTABLE AUDIT CHAIN
+  // =========================================================================
+  router.get('/evidence/:transactionId', requirePerm('audit.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const tx = store.db.prepare(`SELECT legal_entity_id FROM e2e_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.transactionId, u.tenantId) as any;
+    if (!tx) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Transaction not found.' } });
+    try {
+      store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
+    } catch (err) {
+      return handleError(res, err);
+    }
+    const links = store.db.prepare(`SELECT * FROM e2e_evidence_links WHERE tenant_id = ? AND transaction_id = ? ORDER BY created_at ASC`).all(u.tenantId, req.params.transactionId);
+    res.json({ success: true, data: links });
+  });
+
+  router.get('/audit', requirePerm('audit.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db.prepare(`SELECT * FROM e2e_audit_logs WHERE tenant_id = ? ORDER BY seq_no DESC LIMIT 200`).all(u.tenantId);
+    res.json({ success: true, data: rows });
+  });
+
+  router.get('/audit/verify', requirePerm('audit.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const result = store.verifyAuditChain(u.tenantId);
+    res.json({ success: true, data: result });
+  });
+
+  // Register Wave C-F enterprise routes (tax rules, FX, reversals, locking, reconciliation, compliance, legal hold, RAG, backup)
+  registerEnterpriseRoutes(router, store, requirePerm);
+
+  // Exposed for automated test inspection only via explicit reference
+  void currencyDecimals;
+  return router;
+}

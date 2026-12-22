@@ -1,0 +1,1298 @@
+# **GCC TaxTech Platform — Proof of Concept (POC) Implementation Master Plan**
+
+
+
+Programme planning
+
+Hybrid AI-assisted development
+
+Six-country architecture
+
+
+
+## **1. Executive strategy**
+
+The first objective is not to build the entire GCC TaxTech platform.
+
+It is to build a **working, demonstrable and technically validated Proof of Concept (POC)** that proves the most important architectural, financial, regulatory and AI capabilities before committing to full-scale development.
+
+The POC must demonstrate that the platform can:
+
+1. Operate as a secure multi-tenant SaaS application.
+2. Manage multiple clients and companies.
+3. Support all six GCC jurisdictions through a common architecture.
+4. Process financial documents using AI.
+5. Perform accounting and tax calculations.
+6. Identify compliance risks.
+7. Execute consultancy workflows.
+8. Provide AI Digital Employees.
+9. Maintain regulatory traceability and audit history.
+10. Scale into the complete enterprise platform.
+
+**My recommendation:** Build one complete end-to-end consultancy use case, supported by all six jurisdiction configurations, rather than building shallow demonstrations of every module.
+
+The POC should have two distinct levels of validation:
+
+- **Functional depth:** One complete, professionally validated consultancy workflow using a selected jurisdiction.
+- **Architectural breadth:** All six countries represented through independent tax-engine packages, regulatory configurations and country-specific test scenarios.
+
+This gives us something that can actually work, rather than just look impressive.
+
+# **2. POC objectives and success definition**
+
+## **2.1 Primary objectives**
+
+| Objective               | POC validation                              |
+| ----------------------- | ------------------------------------------- |
+| Multi-tenancy           | Separate organizations and isolated data    |
+| Multi-country           | Six independent jurisdiction packages       |
+| Client management       | Complete client and company lifecycle       |
+| Document AI             | Extract invoice and financial information   |
+| Accounting              | Generate balanced draft journal entries     |
+| Tax engine              | Calculate selected tax scenarios            |
+| Regulatory intelligence | Link tax rules to authoritative sources     |
+| AI assistants           | Execute controlled business tasks           |
+| Workflow                | Complete consultancy service lifecycle      |
+| Predictive compliance   | Detect selected financial discrepancies     |
+| Executive intelligence  | Provide actionable operational insights     |
+| Security                | Demonstrate tenant and permission isolation |
+
+## **2.2 Proposed POC acceptance targets**
+
+These are engineering targets to validate, not claims of achieved performance.
+
+| Measurement                                    | Proposed target                    |
+| ---------------------------------------------- | ---------------------------------- |
+| Countries architecturally supported            | 6                                  |
+| Independently configured jurisdiction packages | 6                                  |
+| Complete end-to-end workflow                   | 1                                  |
+| Core tax scenarios validated per country       | At least 10                        |
+| Document extraction accuracy                   | At least 95% on a defined test set |
+| Accounting journal balance                     | 100% of valid generated entries    |
+| Cross-tenant isolation tests                   | 100% pass                          |
+| AI actions with execution logs                 | 100%                               |
+| Sensitive actions without approval             | 0                                  |
+| Regulatory rules with traceable sources        | 100% of active POC rules           |
+
+Tax accuracy must be measured against professionally approved reference cases. A high extraction score does not imply a tax calculation is correct.
+
+# **3. POC scope — what we will build**
+
+The POC will consist of 12 coordinated components.
+
+# **POC product architecture**
+
+**Executive AI Command Center**
+
+Operational visibility · Business intelligence · Alerts
+
+01
+
+**Tenant & Access**
+
+02
+
+**Client Management**
+
+03
+
+**Company Management**
+
+04
+
+**Document Intelligence**
+
+05
+
+**Accounting Engine**
+
+06
+
+**Tax Engine**
+
+07
+
+**Regulatory Hub**
+
+08
+
+**AI Employees**
+
+09
+
+**Workflow Engine**
+
+10
+
+**Risk Engine**
+
+11
+
+**Compliance Calendar**
+
+12
+
+**Reporting & Analytics**
+
+**Six-Country Regulatory Layer**
+
+Qatar · UAE · Saudi Arabia · Kuwait · Bahrain · Oman
+
+## **3.1 Functional scope matrix**
+
+| Module         | POC implementation                                 |
+| -------------- | -------------------------------------------------- |
+| Authentication | Login, MFA-ready architecture, roles               |
+| Multi-tenancy  | Tenant creation and data isolation                 |
+| Clients        | Registration, profiles and onboarding              |
+| Companies      | Registration, branches and jurisdiction            |
+| Documents      | Upload, OCR, classification and extraction         |
+| Accounting     | Chart of accounts, journals and trial balance      |
+| Tax            | VAT and selected corporate tax scenarios           |
+| Regulatory     | Source-linked rule repository                      |
+| AI             | Five specialized assistants                        |
+| Workflow       | Configurable approval and task management          |
+| Risk           | Missing invoices, duplicates and tax discrepancies |
+| Dashboard      | KPIs, deadlines, workload and risk indicators      |
+| Reporting      | Tax and financial summaries                        |
+
+## **3.2 What should remain outside the initial POC**
+
+To prevent scope explosion, do not initially build:
+
+- Full production government filing integrations.
+- Complete banking integrations.
+- Full payroll processing.
+- All statutory tax returns for every country.
+- Full audit engagement management.
+- Complete mobile applications.
+- Enterprise-scale data warehouse.
+- Every possible AI agent.
+- Full autonomous tax filing.
+
+These should be designed for in the architecture, but implemented in subsequent product releases.
+
+# **4. Strategic POC execution phases**
+
+I recommend a **12-week POC programme**, divided into eight phases with formal approval gates.
+
+The programme is designed around a solo founder using AI-assisted engineering, managed cloud services and specialist professional validation.
+
+# **12-week execution roadmap**
+
+Indicative duration · Two-week engineering sprints with overlapping research and validation
+
+**Phase 0 — Initiation & scope definition**
+
+Week 1
+
+**Phase 1 — Architecture & design**
+
+Weeks 1–2
+
+**Phase 2 — SaaS foundation**
+
+Weeks 3–4
+
+**Phase 3 — Core business operations**
+
+Weeks 4–6
+
+**Phase 4 — Accounting & six-country tax architecture**
+
+Weeks 6–8
+
+**Phase 5 — AI and workflow intelligence**
+
+Weeks 8–10
+
+**Phase 6 — Integration and validation**
+
+Weeks 10–11
+
+**Phase 7 — Demonstration and acceptance**
+
+Week 12
+
+## **Phase 0 — Programme initiation and scope definition**
+
+
+
+Week 1
+
+Foundation
+
+
+
+**Objective:** Establish exactly what the POC will prove, how it will be evaluated and which resources will execute it.
+
+### **Activities**
+
+1. Confirm product vision and POC boundaries.
+2. Identify the primary users:
+   - Consultancy owner.
+   - Tax consultant.
+   - Accountant.
+   - Client.
+   - Platform administrator.
+3. Select the end-to-end demonstration scenario.
+4. Define six jurisdiction packages.
+5. Establish functional and non-functional requirements.
+6. Define measurable acceptance criteria.
+7. Create the POC risk register.
+8. Establish project repository and documentation structure.
+
+### **Key strategic decision: POC jurisdiction**
+
+My proposed baseline is:
+
+**Primary implementation — UAE**
+
+Deep functional demonstration
+
+- Client and company onboarding.
+- Document processing.
+- VAT transaction classification.
+- Corporate tax scenario preparation.
+- Reconciliation and compliance checks.
+- Professional approval.
+
+  **Additional five jurisdictions**
+
+  Architectural and regulatory validation
+- Qatar.
+- Saudi Arabia.
+- Kuwait.
+- Bahrain.
+- Oman.
+- Each receives independent configuration, rule metadata and representative calculation tests.
+
+This is a working assumption, not a restriction on the ultimate market strategy. The final deep-implementation jurisdiction should be confirmed before Phase 2.
+
+### **Deliverables**
+
+- POC Charter.
+- POC Scope Document.
+- User Story Backlog.
+- POC Acceptance Criteria.
+- Risk Register.
+- Project Schedule.
+- Initial Regulatory Research Register.
+
+### **Exit gate**
+
+The POC scope, primary demonstration jurisdiction and success criteria are approved.
+
+## **Phase 1 — Architecture, system design and UX**
+
+Weeks 1–2
+
+**Objective:** Establish the architecture before substantial engineering begins.
+
+### **Workstream A — System architecture**
+
+Define:
+
+- Frontend architecture.
+- Backend application boundaries.
+- Multi-tenant architecture.
+- Database schema.
+- Authentication and authorization.
+- API contracts.
+- Document storage.
+- AI integration.
+- Tax engine interfaces.
+- Regulatory data architecture.
+- Deployment architecture.
+
+### **Workstream B — Database design**
+
+Design the initial entity relationships:
+
+| Domain     | Main entities                           |
+| ---------- | --------------------------------------- |
+| Tenant     | Tenant, organization, branch            |
+| Users      | User, role, permission                  |
+| Clients    | Client, contact, company                |
+| Documents  | Document, version, extraction           |
+| Accounting | Account, journal, journal line          |
+| Tax        | Jurisdiction, rule, calculation, return |
+| Workflow   | Task, workflow, approval                |
+| AI         | Agent, execution, tool call             |
+| Regulatory | Source, regulation, rule version        |
+| Compliance | Obligation, deadline, risk alert        |
+
+### **Workstream C — User interface**
+
+Create these initial screens:
+
+1. Login and workspace selection.
+2. Executive dashboard.
+3. Client listing.
+4. Client profile.
+5. Company profile.
+6. Document management.
+7. Accounting workspace.
+8. Tax workspace.
+9. Regulatory intelligence.
+10. AI assistant workspace.
+11. Task and approval centre.
+12. Administration settings.
+
+### **Proposed architecture**
+
+\#chatgpt-mermaid-\_r_5g9\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5g9\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5g9\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5g9\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5g9\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5g9\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5g9\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5g9\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5g9\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5g9\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5g9\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5g9\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5g9\_ p{margin:0;}#chatgpt-mermaid-\_r_5g9\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5g9\_ .label text,#chatgpt-mermaid-\_r_5g9\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .node rect,#chatgpt-mermaid-\_r_5g9\_ .node circle,#chatgpt-mermaid-\_r_5g9\_ .node ellipse,#chatgpt-mermaid-\_r_5g9\_ .node polygon,#chatgpt-mermaid-\_r_5g9\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .rough-node .label text,#chatgpt-mermaid-\_r_5g9\_ .node .label text,#chatgpt-mermaid-\_r_5g9\_ .image-shape .label,#chatgpt-mermaid-\_r_5g9\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5g9\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .rough-node .label,#chatgpt-mermaid-\_r_5g9\_ .node .label,#chatgpt-mermaid-\_r_5g9\_ .image-shape .label,#chatgpt-mermaid-\_r_5g9\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5g9\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5g9\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5g9\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5g9\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5g9\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5g9\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5g9\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5g9\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5g9\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5g9\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5g9\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5g9\_ .icon-shape,#chatgpt-mermaid-\_r_5g9\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5g9\_ .icon-shape p,#chatgpt-mermaid-\_r_5g9\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5g9\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5g9\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5g9\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5g9\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5g9\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5g9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5g9\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5g9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5g9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5g9\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5g9\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5g9\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5g9\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5g9\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5g9\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5g9\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .node rect,#chatgpt-mermaid-\_r_5g9\_ .node circle,#chatgpt-mermaid-\_r_5g9\_ .node ellipse,#chatgpt-mermaid-\_r_5g9\_ .node polygon,#chatgpt-mermaid-\_r_5g9\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5g9\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5g9\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5g9\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5g9\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5g9\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Next.js Web ApplicationNestJS Modular BackendIdentity and PermissionsCore Business ModulesClient and CompanyDocument ManagementAccountingTax OrchestratorWorkflowRegulatory HubPostgreSQLEncrypted Object StorageOCR PipelineVersioned Rules EngineSix Jurisdiction PackagesAI OrchestratorSpecialized AI AgentsControlled Business APIsAudit and Monitoring
+
+### **Deliverables**
+
+- Software Architecture Document.
+- Database ERD.
+- API Specification.
+- Initial UI/UX Prototype.
+- Design System.
+- Security Architecture.
+- Development Environment.
+
+### **Exit gate**
+
+Architecture and interface designs are approved, and the first development backlog is ready.
+
+## **Phase 2 — SaaS foundation and multi-tenancy**
+
+Weeks 3–4
+
+**Objective:** Create the working platform foundation.
+
+### **Activities**
+
+| ID     | Activity                | Dependency |
+| ------ | ----------------------- | ---------- |
+| FND-01 | Repository and CI/CD    | None       |
+| FND-02 | Database provisioning   | FND-01     |
+| FND-03 | Tenant management       | FND-02     |
+| FND-04 | Authentication          | FND-01     |
+| FND-05 | Role-based access       | FND-04     |
+| FND-06 | Organization management | FND-03     |
+| FND-07 | Country configuration   | FND-03     |
+| FND-08 | Audit logging           | FND-02     |
+| FND-09 | Dashboard shell         | FND-04     |
+| FND-10 | Notification foundation | FND-06     |
+
+### **Demonstration scenario**
+
+Create two independent consultancy tenants:
+
+- Consultancy A.
+- Consultancy B.
+
+Each tenant should have:
+
+- Separate users.
+- Separate clients.
+- Separate companies.
+- Separate documents.
+- Separate accounting records.
+
+A user from Consultancy A must not access Consultancy B's information.
+
+### **Deliverables**
+
+- Working application.
+- Authentication.
+- Tenant isolation.
+- User roles.
+- Organization management.
+- Country configuration.
+- Audit logging.
+- Initial dashboard.
+
+### **Exit gate**
+
+All cross-tenant access tests pass, including attempts through APIs rather than only the user interface.
+
+## **Phase 3 — Core consultancy operations**
+
+Weeks 4–6
+
+**Objective:** Implement the core client and document lifecycle.
+
+### **Activities**
+
+**A. Client management**
+
+- Client registration.
+- Corporate and individual profiles.
+- Contact information.
+- Client classification.
+- Tax residency and jurisdiction.
+- Service engagement.
+- Client status.
+- Communication records.
+
+**B. Company management**
+
+- Company registration.
+- Trade licence details.
+- Tax registrations.
+- Country and branch.
+- Financial year.
+- Ownership details.
+- Multi-country associations.
+
+**C. Document management**
+
+- Upload documents.
+- Categorize documents.
+- Store document versions.
+- Link documents to clients and companies.
+- Assign tax periods.
+- Search and retrieve documents.
+
+**D. Task management**
+
+- Create tasks.
+- Assign employees.
+- Configure deadlines.
+- Track progress.
+- Generate alerts.
+- Record approvals.
+
+### **POC user journey**
+
+\#chatgpt-mermaid-\_r_5ga\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5ga\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5ga\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5ga\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5ga\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5ga\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5ga\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5ga\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5ga\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5ga\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5ga\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5ga\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5ga\_ p{margin:0;}#chatgpt-mermaid-\_r_5ga\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5ga\_ .label text,#chatgpt-mermaid-\_r_5ga\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .node rect,#chatgpt-mermaid-\_r_5ga\_ .node circle,#chatgpt-mermaid-\_r_5ga\_ .node ellipse,#chatgpt-mermaid-\_r_5ga\_ .node polygon,#chatgpt-mermaid-\_r_5ga\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .rough-node .label text,#chatgpt-mermaid-\_r_5ga\_ .node .label text,#chatgpt-mermaid-\_r_5ga\_ .image-shape .label,#chatgpt-mermaid-\_r_5ga\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5ga\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .rough-node .label,#chatgpt-mermaid-\_r_5ga\_ .node .label,#chatgpt-mermaid-\_r_5ga\_ .image-shape .label,#chatgpt-mermaid-\_r_5ga\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5ga\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5ga\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5ga\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5ga\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5ga\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5ga\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5ga\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5ga\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5ga\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5ga\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5ga\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5ga\_ .icon-shape,#chatgpt-mermaid-\_r_5ga\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5ga\_ .icon-shape p,#chatgpt-mermaid-\_r_5ga\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5ga\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5ga\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5ga\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5ga\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5ga\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5ga\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5ga\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5ga\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5ga\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5ga\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5ga\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5ga\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5ga\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5ga\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5ga\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5ga\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .node rect,#chatgpt-mermaid-\_r_5ga\_ .node circle,#chatgpt-mermaid-\_r_5ga\_ .node ellipse,#chatgpt-mermaid-\_r_5ga\_ .node polygon,#chatgpt-mermaid-\_r_5ga\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5ga\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5ga\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5ga\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5ga\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5ga\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Create Consultancy TenantRegister ClientCreate CompanyConfigure Country and TaxRegistrationCreate EngagementUpload Financial DocumentsCreate TasksAssign ConsultantTrack Engagement
+
+### **Deliverables**
+
+- Functional CRM.
+- Client and company profiles.
+- Document repository.
+- Engagement management.
+- Task management.
+- Client activity history.
+
+### **Exit gate**
+
+A consultant can register a client, associate companies, collect documents and manage an engagement without administrator intervention.
+
+## **Phase 4 — Accounting and six-country tax architecture**
+
+Weeks 6–8
+
+**Objective:** Demonstrate reliable financial processing and jurisdiction-independent tax architecture.
+
+This is the most technically sensitive phase of the POC.
+
+### **A. Accounting engine**
+
+Build the following:
+
+1. Chart of accounts.
+2. Journal entries.
+3. Journal lines.
+4. Debit and credit validation.
+5. Accounting periods.
+6. Trial balance.
+7. Tax-related transaction classification.
+8. Basic financial reporting.
+
+### **B. Document-to-accounting workflow**
+
+\#chatgpt-mermaid-\_r_5gh\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5gh\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gh\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gh\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5gh\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5gh\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5gh\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5gh\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5gh\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5gh\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gh\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gh\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5gh\_ p{margin:0;}#chatgpt-mermaid-\_r_5gh\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5gh\_ .label text,#chatgpt-mermaid-\_r_5gh\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .node rect,#chatgpt-mermaid-\_r_5gh\_ .node circle,#chatgpt-mermaid-\_r_5gh\_ .node ellipse,#chatgpt-mermaid-\_r_5gh\_ .node polygon,#chatgpt-mermaid-\_r_5gh\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .rough-node .label text,#chatgpt-mermaid-\_r_5gh\_ .node .label text,#chatgpt-mermaid-\_r_5gh\_ .image-shape .label,#chatgpt-mermaid-\_r_5gh\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5gh\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .rough-node .label,#chatgpt-mermaid-\_r_5gh\_ .node .label,#chatgpt-mermaid-\_r_5gh\_ .image-shape .label,#chatgpt-mermaid-\_r_5gh\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5gh\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5gh\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gh\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gh\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5gh\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gh\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gh\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gh\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5gh\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5gh\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gh\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5gh\_ .icon-shape,#chatgpt-mermaid-\_r_5gh\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gh\_ .icon-shape p,#chatgpt-mermaid-\_r_5gh\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5gh\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5gh\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gh\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5gh\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5gh\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5gh\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5gh\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5gh\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5gh\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gh\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5gh\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gh\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gh\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gh\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5gh\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5gh\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .node rect,#chatgpt-mermaid-\_r_5gh\_ .node circle,#chatgpt-mermaid-\_r_5gh\_ .node ellipse,#chatgpt-mermaid-\_r_5gh\_ .node polygon,#chatgpt-mermaid-\_r_5gh\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5gh\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5gh\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5gh\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5gh\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gh\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Upload InvoiceOCR ExtractionExtract Supplier, Date andAmountValidate Extracted FieldsIdentify Expense CategorySuggest Accounting EntryProfessional ReviewPost Approved JournalUpdate General Ledger
+
+The AI must propose entries. Posting must occur only after the configured authorization.
+
+### **C. Six-country tax packages**
+
+Implement the following country-specific configurations.
+
+| Country      | POC tax capabilities                         |
+| ------------ | -------------------------------------------- |
+| UAE          | VAT and corporate tax scenarios              |
+| Saudi Arabia | VAT, Zakat and corporate tax scenarios       |
+| Qatar        | Corporate income tax and withholding tax     |
+| Kuwait       | Foreign corporate tax, Zakat and NLST        |
+| Bahrain      | VAT, hydrocarbon tax classification and DMTT |
+| Oman         | VAT, corporate tax and future-dated PIT      |
+
+The initial scenario set should include at least 10 professionally reviewed cases per country.
+
+### **D. Tax calculation engine**
+
+Each calculation should accept:
+
+- Tenant.
+- Company.
+- Jurisdiction.
+- Tax type.
+- Tax period.
+- Taxable transactions.
+- Applicable tax rule version.
+- Taxpayer classification.
+
+Each calculation should return:
+
+- Taxable base.
+- Exempt amount.
+- Applicable rate or calculation method.
+- Tax amount.
+- Rule version.
+- Calculation breakdown.
+- Evidence references.
+- Validation status.
+
+### **E. Future tax simulation**
+
+Create a dedicated scenario facility.
+
+Example:
+
+- Qatar introduces VAT in a hypothetical future scenario.
+- Kuwait introduces VAT in a hypothetical future scenario.
+- Oman activates PIT from its legislated commencement date.
+- A country introduces a new property tax.
+
+These must remain separate from live statutory tax liabilities.
+
+### **Deliverables**
+
+- Working accounting core.
+- Double-entry journal engine.
+- Common tax framework.
+- Six jurisdiction packages.
+- Initial tax scenario library.
+- Tax calculation evidence.
+- Historical rule versioning.
+
+### **Exit gate**
+
+Accounting scenarios reconcile correctly and each country's test scenarios produce approved expected results.
+
+## **Phase 5 — AI Digital Employees and workflow orchestration**
+
+Weeks 8–10
+
+**Objective:** Demonstrate that AI can perform meaningful consultancy work through controlled business operations.
+
+For the POC, implement five specialized AI assistants.
+
+### **A. AI Digital Employees**
+
+| AI assistant         | POC capability                                               |
+| -------------------- | ------------------------------------------------------------ |
+| Client Onboarding AI | Analyze client information and identify missing requirements |
+| Document AI          | Read invoices and extract financial information              |
+| Accounting AI        | Suggest account classifications and draft journals           |
+| Tax AI               | Explain tax calculations and identify discrepancies          |
+| Compliance AI        | Identify upcoming deadlines and incomplete obligations       |
+
+Reporting and client communication assistants can initially be implemented as additional capabilities of these agents.
+
+### **B. AI orchestration architecture**
+
+\#chatgpt-mermaid-\_r_5gi\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5gi\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gi\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gi\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5gi\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5gi\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5gi\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5gi\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5gi\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5gi\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gi\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gi\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5gi\_ p{margin:0;}#chatgpt-mermaid-\_r_5gi\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5gi\_ .label text,#chatgpt-mermaid-\_r_5gi\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .node rect,#chatgpt-mermaid-\_r_5gi\_ .node circle,#chatgpt-mermaid-\_r_5gi\_ .node ellipse,#chatgpt-mermaid-\_r_5gi\_ .node polygon,#chatgpt-mermaid-\_r_5gi\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .rough-node .label text,#chatgpt-mermaid-\_r_5gi\_ .node .label text,#chatgpt-mermaid-\_r_5gi\_ .image-shape .label,#chatgpt-mermaid-\_r_5gi\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5gi\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .rough-node .label,#chatgpt-mermaid-\_r_5gi\_ .node .label,#chatgpt-mermaid-\_r_5gi\_ .image-shape .label,#chatgpt-mermaid-\_r_5gi\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5gi\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5gi\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gi\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gi\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5gi\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gi\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gi\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gi\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5gi\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5gi\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gi\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5gi\_ .icon-shape,#chatgpt-mermaid-\_r_5gi\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gi\_ .icon-shape p,#chatgpt-mermaid-\_r_5gi\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5gi\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5gi\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gi\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5gi\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5gi\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5gi\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5gi\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5gi\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5gi\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gi\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5gi\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gi\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gi\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gi\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5gi\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5gi\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .node rect,#chatgpt-mermaid-\_r_5gi\_ .node circle,#chatgpt-mermaid-\_r_5gi\_ .node ellipse,#chatgpt-mermaid-\_r_5gi\_ .node polygon,#chatgpt-mermaid-\_r_5gi\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5gi\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5gi\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5gi\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5gi\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gi\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}User RequestAI OrchestratorPermission and Tenant ContextIntent ClassificationAgent RouterSpecialized AI AgentApproved Platform ToolsValidation LayerHuman ApprovalBusiness ActionExecution and Audit Log
+
+### **C. Mandatory AI controls**
+
+- Tenant-scoped context.
+- Role-based tool permissions.
+- Structured tool inputs and outputs.
+- Human approval for sensitive actions.
+- Evidence-linked answers.
+- Execution history.
+- Error handling and retry controls.
+- AI evaluation test suite.
+
+The AI model must not independently modify tax rules, submit statutory filings or post financial transactions without authorized approval.
+
+### **D. Autonomous consultancy workflow**
+
+Implement one configurable workflow:
+
+## **End-to-end consultancy workflow**
+
+1. Client onboarding
+2. Document collection
+3. Document extraction and validation
+4. Accounting preparation
+5. Tax calculation
+6. Compliance risk assessment
+7. Consultant review
+8. Client approval
+9. Authorized completion or export
+
+### **E. Predictive risk engine**
+
+Start with explainable deterministic checks:
+
+- Duplicate invoice numbers.
+- Missing supplier information.
+- Missing tax identification details.
+- Invalid tax classifications.
+- Accounting and tax mismatches.
+- Missing supporting documents.
+- Unbalanced journal entries.
+- Overdue compliance tasks.
+
+AI may summarize these findings, but the detection logic should be testable and reproducible.
+
+### **Deliverables**
+
+- AI orchestrator.
+- Five AI assistant capabilities.
+- Workflow engine.
+- Approval management.
+- Risk detection.
+- AI execution logs.
+- Human-in-the-loop controls.
+
+### **Exit gate**
+
+The AI assistants complete the defined test tasks, produce traceable outputs and respect tenant and role permissions.
+
+## **Phase 6 — Integration, testing and security validation**
+
+Weeks 10–11
+
+**Objective:** Ensure the POC is dependable, demonstrable and safe for controlled pilot use.
+
+### **A. Integration testing**
+
+Test the complete connection between:
+
+- Frontend and backend.
+- Backend and database.
+- Document storage and OCR.
+- OCR and accounting.
+- Accounting and tax engines.
+- Tax engines and regulatory rules.
+- AI agents and business APIs.
+- Workflow and approval systems.
+- Dashboard and reporting.
+
+### **B. Testing matrix**
+
+| Testing area | Required activity                                    |
+| ------------ | ---------------------------------------------------- |
+| Functional   | Test all POC user journeys                           |
+| Multi-tenant | Attempt unauthorized cross-tenant access             |
+| Accounting   | Validate double-entry and financial balances         |
+| Tax          | Compare calculations to approved cases               |
+| AI           | Evaluate extraction, classification and explanations |
+| Regulatory   | Validate source and effective-date traceability      |
+| Workflow     | Test approvals, failures and escalations             |
+| Security     | Authentication and authorization testing             |
+| Performance  | Concurrent users and document processing             |
+| Recovery     | Backup and restoration testing                       |
+
+### **C. AI document test set**
+
+Build a controlled document collection with:
+
+- 50 sample invoices.
+- 10 bank statement samples.
+- 10 supporting financial documents.
+
+Use a mixture of Arabic and English documents, different layouts, scanned pages and machine-generated PDFs.
+
+This creates a 70-document initial evaluation set.
+
+Measure:
+
+- Field-level accuracy.
+- Document classification accuracy.
+- Amount and date extraction.
+- Tax identification extraction.
+- Confidence calibration.
+- Human correction rate.
+
+### **D. Regulatory validation**
+
+For every active rule:
+
+1. Identify the authoritative legal source.
+2. Record its publication and effective dates.
+3. Have a tax professional validate the interpretation.
+4. Create positive and negative test cases.
+5. Record approval.
+6. Preserve the tested rule version.
+
+### **Deliverables**
+
+- Integration test report.
+- Security test report.
+- Accounting validation report.
+- Six-country tax test report.
+- AI accuracy report.
+- Regulatory source register.
+- POC release candidate.
+
+### **Exit gate**
+
+All critical defects are resolved, security tests pass, and tax scenarios are signed off by qualified reviewers.
+
+## **Phase 7 — Demonstration, acceptance and POC closure**
+
+Week 12
+
+**Objective:** Demonstrate the complete POC to stakeholders and determine whether the platform is ready to proceed into full product development.
+
+### **Demonstration scenario**
+
+Use a fictional consultancy with two client companies operating across multiple GCC jurisdictions.
+
+Demonstrate:
+
+1. Create the consultancy tenant.
+2. Register a client.
+3. Create a company.
+4. Configure its jurisdiction.
+5. Upload invoices.
+6. Extract invoice information.
+7. Generate draft journal entries.
+8. Review accounting entries.
+9. Calculate applicable taxes.
+10. Identify compliance risks.
+11. Generate a tax summary.
+12. Route the work for professional approval.
+13. Generate a client report.
+14. Review the activity history.
+15. Show the six-country regulatory architecture.
+
+### **Final deliverables**
+
+- Working POC application.
+- Demonstration environment.
+- Source code repository.
+- Technical architecture documentation.
+- Database schema.
+- API documentation.
+- Six-country regulatory package.
+- AI agent specifications.
+- Test results.
+- Security assessment.
+- POC acceptance report.
+- Full product development recommendations.
+
+### **Final exit gate**
+
+The POC is accepted only when the defined user journey works, its results are reproducible and all critical security and financial controls pass.
+
+# **5. Workstream coordination and dependencies**
+
+The phases above should be managed as interconnected workstreams, not as completely isolated projects.
+
+## **5.1 Workstream coordination matrix**
+
+| Workstream             | Starts    | Depends on                           | Primary output              |
+| ---------------------- | --------- | ------------------------------------ | --------------------------- |
+| Product & requirements | W1        | None                                 | POC specification           |
+| Architecture           | W1        | Requirements                         | Architecture and data model |
+| UI/UX                  | W1        | User journeys                        | Screens and design system   |
+| SaaS foundation        | W3        | Architecture                         | Multi-tenant core           |
+| CRM and documents      | W4        | SaaS foundation                      | Client lifecycle            |
+| Accounting             | W6        | Database and documents               | Financial engine            |
+| Tax engines            | W6        | Architecture and regulatory research | Six country packages        |
+| AI                     | W8        | Business APIs and documents          | Digital employees           |
+| Workflow               | W8        | Tasks, permissions and APIs          | Consultancy automation      |
+| QA and security        | W2 onward | Each increment                       | Test evidence               |
+| Final demonstration    | W12       | All critical workstreams             | Accepted POC                |
+
+## **5.2 Critical dependency graph**
+
+\#chatgpt-mermaid-\_r_5gq\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5gq\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gq\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5gq\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5gq\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5gq\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5gq\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5gq\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5gq\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5gq\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gq\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gq\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5gq\_ p{margin:0;}#chatgpt-mermaid-\_r_5gq\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5gq\_ .label text,#chatgpt-mermaid-\_r_5gq\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .node rect,#chatgpt-mermaid-\_r_5gq\_ .node circle,#chatgpt-mermaid-\_r_5gq\_ .node ellipse,#chatgpt-mermaid-\_r_5gq\_ .node polygon,#chatgpt-mermaid-\_r_5gq\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .rough-node .label text,#chatgpt-mermaid-\_r_5gq\_ .node .label text,#chatgpt-mermaid-\_r_5gq\_ .image-shape .label,#chatgpt-mermaid-\_r_5gq\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5gq\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .rough-node .label,#chatgpt-mermaid-\_r_5gq\_ .node .label,#chatgpt-mermaid-\_r_5gq\_ .image-shape .label,#chatgpt-mermaid-\_r_5gq\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5gq\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5gq\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gq\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gq\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5gq\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gq\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gq\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gq\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5gq\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5gq\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5gq\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5gq\_ .icon-shape,#chatgpt-mermaid-\_r_5gq\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5gq\_ .icon-shape p,#chatgpt-mermaid-\_r_5gq\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5gq\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5gq\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5gq\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5gq\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5gq\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5gq\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5gq\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5gq\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5gq\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gq\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5gq\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5gq\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gq\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5gq\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5gq\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5gq\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .node rect,#chatgpt-mermaid-\_r_5gq\_ .node circle,#chatgpt-mermaid-\_r_5gq\_ .node ellipse,#chatgpt-mermaid-\_r_5gq\_ .node polygon,#chatgpt-mermaid-\_r_5gq\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5gq\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5gq\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5gq\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5gq\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5gq\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Requirements and ScopeArchitectureTenant and IdentityDatabaseClient ManagementDocument ManagementAccounting EngineOCR PipelineTax EngineRisk EngineAI OrchestratorWorkflow EngineEnd-to-End TestingPOC Demonstration
+
+**Critical path:** Requirements → Architecture → Tenant foundation → Business data → Accounting and tax → AI/workflows → Integrated validation.
+
+The regulatory research, UI design, testing framework and AI evaluation preparation should run in parallel wherever possible.
+
+# **6. Resource and responsibility allocation**
+
+Because this is a hybrid programme with one founder, the resource model must minimize manual overhead.
+
+## **6.1 Proposed resource model**
+
+| Resource                | Responsibility                                   | Engagement      |
+| ----------------------- | ------------------------------------------------ | --------------- |
+| Founder                 | Product, architecture, decisions and integration | Continuous      |
+| AI coding agent A       | Frontend                                         | Task-based      |
+| AI coding agent B       | Backend                                          | Task-based      |
+| AI coding agent C       | Database and APIs                                | Task-based      |
+| AI coding agent D       | QA and automated tests                           | Task-based      |
+| AI research assistant   | Regulatory documentation                         | Task-based      |
+| AI agent engineer       | AI orchestration and integrations                | Task-based      |
+| Tax professional        | Tax validation                                   | Milestone-based |
+| Accounting professional | Financial validation                             | Milestone-based |
+| Security specialist     | Security review                                  | Milestone-based |
+
+These agents are roles in the proposed execution system. They do not imply that separate agents or paid services are already connected.
+
+## **6.2 Founder time allocation**
+
+Suggested weekly allocation:
+
+Suggested allocation of founder working hours during active POC development.
+
+AI-assisted engineering and integration
+
+Architecture and product decisions
+
+Project management
+
+Regulatory and domain coordination
+
+Testing and review
+
+Illustrative 30-hour working week. Actual allocations should change by phase.
+
+## **6.3 Specialist involvement**
+
+Do not engage a large consultancy team for the entire POC.
+
+Instead, obtain focused professional reviews:
+
+- Tax expert: review jurisdiction-specific rules and calculation cases.
+- Accountant: review chart of accounts, journal logic and financial statements.
+- Security expert: review tenant isolation, authentication and data protection.
+- Legal/privacy specialist: review jurisdictional data and document-handling requirements.
+
+This reduces unnecessary overhead while retaining appropriate expertise.
+
+# **7. Technology and development environment**
+
+For the POC, use a deliberately lean stack.
+
+The goal is to establish production-compatible foundations without spending time managing unnecessary infrastructure.
+
+## **7.1 Recommended POC stack**
+
+| Component             | Technology                               |
+| --------------------- | ---------------------------------------- |
+| Web application       | Next.js + TypeScript                     |
+| UI components         | Tailwind CSS + shadcn/ui                 |
+| Backend               | NestJS                                   |
+| Database              | PostgreSQL                               |
+| Database access       | Prisma or Drizzle                        |
+| Authentication        | Managed OIDC-compatible provider         |
+| File storage          | S3-compatible storage                    |
+| Background processing | Redis + BullMQ                           |
+| OCR                   | Managed OCR provider                     |
+| AI orchestration      | Python service or structured agent layer |
+| Vector retrieval      | pgvector                                 |
+| API documentation     | OpenAPI                                  |
+| Testing               | Vitest + Playwright                      |
+| Deployment            | Docker + managed cloud                   |
+| Monitoring            | OpenTelemetry                            |
+
+### **7.2 Development environments**
+
+Create three environments:
+
+DEV
+
+**Development**
+
+AI coding and integration
+
+STAGING
+
+**Validation**
+
+Testing and approval
+
+DEMO
+
+**Demonstration**
+
+Controlled stakeholder access
+
+Use synthetic client and financial data for the POC. Do not upload real client tax records to an AI provider until data processing, retention, residency and contractual controls have been assessed.
+
+## **7.3 Recommended code repository**
+
+```
+gcc-taxtech-poc/
+│
+├── apps/
+│   ├── web/
+│   ├── api/
+│   └── client-portal/
+│
+├── packages/
+│   ├── ui/
+│   ├── database/
+│   ├── shared-types/
+│   ├── accounting-core/
+│   ├── tax-core/
+│   ├── workflow-core/
+│   └── permissions/
+│
+├── jurisdictions/
+│   ├── qatar/
+│   ├── uae/
+│   ├── saudi-arabia/
+│   ├── kuwait/
+│   ├── bahrain/
+│   └── oman/
+│
+├── ai/
+│   ├── orchestrator/
+│   ├── agents/
+│   ├── tools/
+│   └── evaluations/
+│
+├── regulatory/
+│   ├── sources/
+│   ├── rules/
+│   ├── versions/
+│   └── scenarios/
+│
+├── infrastructure/
+│   ├── docker/
+│   ├── ci-cd/
+│   └── monitoring/
+│
+├── docs/
+│   ├── prd/
+│   ├── architecture/
+│   ├── database/
+│   ├── regulatory/
+│   └── testing/
+│
+└── tests/
+    ├── integration/
+    ├── accounting/
+    ├── taxation/
+    ├── security/
+    └── ai/
+```
+
+# **8. Detailed POC deliverables register**
+
+The following register should become the official project tracking baseline.
+
+| ID  | Deliverable               | Due | Acceptance evidence       |
+| --- | ------------------------- | --- | ------------------------- |
+| D01 | POC Charter               | W1  | Approved scope            |
+| D02 | Product Requirements      | W1  | User stories and criteria |
+| D03 | Architecture Document     | W2  | Approved architecture     |
+| D04 | Database ERD              | W2  | Reviewed relationships    |
+| D05 | UI/UX Prototype           | W2  | Screen approval           |
+| D06 | SaaS Foundation           | W4  | Tenant isolation tests    |
+| D07 | CRM and Document Module   | W6  | Completed user journey    |
+| D08 | Accounting Engine         | W8  | Balanced journal tests    |
+| D09 | Six-Country Tax Framework | W8  | Scenario test evidence    |
+| D10 | AI Assistants             | W10 | Evaluation report         |
+| D11 | Workflow and Risk Engine  | W10 | End-to-end execution      |
+| D12 | Security and QA Report    | W11 | Critical tests passed     |
+| D13 | Demonstration Application | W12 | Working demonstration     |
+| D14 | POC Closure Report        | W12 | Acceptance and next steps |
+
+## **8.1 Project tracking structure**
+
+Use one central project board with these statuses:
+
+- Backlog.
+- Ready.
+- In Progress.
+- AI Review.
+- Human Review.
+- Testing.
+- Approved.
+- Blocked.
+
+Each ticket should contain:
+
+1. Requirement ID.
+2. Description.
+3. Dependencies.
+4. Assigned development agent or owner.
+5. Acceptance criteria.
+6. Test cases.
+7. Documentation reference.
+8. Review status.
+
+Never allow AI-generated code to move directly from In Progress to Approved.
+
+# **9. Risk management and mitigation strategy**
+
+The POC has several significant risks. They should be managed from the first week.
+
+| Risk                             | Probability | Impact   | Mitigation                                   |
+| -------------------------------- | ----------- | -------- | -------------------------------------------- |
+| Scope expansion                  | High        | High     | Strict POC boundaries                        |
+| Solo-founder capacity            | High        | High     | AI-assisted modular delivery                 |
+| Inconsistent AI-generated code   | High        | High     | Coding standards and review gates            |
+| Incorrect tax calculations       | Medium      | Critical | Professional validation and regression tests |
+| Regulatory interpretation errors | Medium      | Critical | Authoritative sources and human approval     |
+| Cross-tenant data leakage        | Medium      | Critical | RLS and penetration testing                  |
+| OCR extraction errors            | High        | Medium   | Confidence thresholds and review             |
+| AI hallucinations                | Medium      | High     | Evidence-linked outputs and evaluation       |
+| Cloud cost growth                | Medium      | Medium   | Usage limits and budget alerts               |
+| Integration delays               | High        | Medium   | Mock adapters and staged integration         |
+| Data residency issues            | Medium      | High     | Jurisdictional privacy assessment            |
+| Delivery slippage                | Medium      | High     | Weekly milestone tracking                    |
+
+## **9.1 Risk escalation rules**
+
+Use three escalation levels:
+
+Critical
+
+**Immediate intervention**
+
+Financial miscalculations, cross-tenant leakage, unauthorized filings, unapproved tax rules.
+
+High
+
+**Resolve within the current sprint**
+
+Broken integration, missing regulatory evidence, AI execution failure, major workflow defects.
+
+Medium / Low
+
+**Schedule and monitor**
+
+Cosmetic issues, secondary reports, minor usability improvements.
+
+A critical security or financial issue must block the affected release even if that means extending the POC timeline.
+
+# **10. Programme governance and execution cadence**
+
+A solo-founder programme needs lightweight but disciplined governance.
+
+## **Weekly operating rhythm**
+
+| Frequency         | Activity                     | Output             |
+| ----------------- | ---------------------------- | ------------------ |
+| Monday            | Planning and task assignment | Weekly sprint plan |
+| Tuesday–Wednesday | AI-assisted engineering      | Working features   |
+| Thursday          | Integration and code review  | Integrated build   |
+| Friday            | Testing and acceptance       | Sprint report      |
+| End of sprint     | Milestone review             | Go/no-go decision  |
+
+Every two weeks, review:
+
+- What has been completed?
+- What is blocked?
+- Which requirements have changed?
+- Which AI-generated components require correction?
+- Are financial and regulatory assumptions still valid?
+- Are timeline and cloud costs under control?
+
+## **Phase approval process**
+
+\#chatgpt-mermaid-\_r_5hg\_{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;fill:rgb(237, 237, 237);}@keyframes edge-animation-frame{from{stroke-dashoffset:0;}}@keyframes dash{to{stroke-dashoffset:0;}}#chatgpt-mermaid-\_r_5hg\_ .edge-animation-slow{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 50s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5hg\_ .edge-animation-fast{stroke-dasharray:9,5!important;stroke-dashoffset:900;animation:dash 20s linear infinite;stroke-linecap:round;}#chatgpt-mermaid-\_r_5hg\_ .error-icon{fill:rgb(48, 48, 48);}#chatgpt-mermaid-\_r_5hg\_ .error-text{fill:rgb(237, 237, 237);stroke:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .edge-thickness-normal{stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .edge-thickness-thick{stroke-width:3.5px;}#chatgpt-mermaid-\_r_5hg\_ .edge-pattern-solid{stroke-dasharray:0;}#chatgpt-mermaid-\_r_5hg\_ .edge-thickness-invisible{stroke-width:0;fill:none;}#chatgpt-mermaid-\_r_5hg\_ .edge-pattern-dashed{stroke-dasharray:3;}#chatgpt-mermaid-\_r_5hg\_ .edge-pattern-dotted{stroke-dasharray:2;}#chatgpt-mermaid-\_r_5hg\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5hg\_ .marker.cross{stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5hg\_ svg{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:16px;}#chatgpt-mermaid-\_r_5hg\_ p{margin:0;}#chatgpt-mermaid-\_r_5hg\_ .label{font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .cluster-label text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .cluster-label span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .cluster-label span p{background-color:transparent;}#chatgpt-mermaid-\_r_5hg\_ .label text,#chatgpt-mermaid-\_r_5hg\_ span{fill:rgb(237, 237, 237);color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .node rect,#chatgpt-mermaid-\_r_5hg\_ .node circle,#chatgpt-mermaid-\_r_5hg\_ .node ellipse,#chatgpt-mermaid-\_r_5hg\_ .node polygon,#chatgpt-mermaid-\_r_5hg\_ .node path{fill:rgb(9, 23, 44);stroke:rgb(31, 78, 148);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .rough-node .label text,#chatgpt-mermaid-\_r_5hg\_ .node .label text,#chatgpt-mermaid-\_r_5hg\_ .image-shape .label,#chatgpt-mermaid-\_r_5hg\_ .icon-shape .label{text-anchor:middle;}#chatgpt-mermaid-\_r_5hg\_ .node .katex path{fill:#000;stroke:#000;stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .rough-node .label,#chatgpt-mermaid-\_r_5hg\_ .node .label,#chatgpt-mermaid-\_r_5hg\_ .image-shape .label,#chatgpt-mermaid-\_r_5hg\_ .icon-shape .label{text-align:center;}#chatgpt-mermaid-\_r_5hg\_ .node.clickable{cursor:pointer;}#chatgpt-mermaid-\_r_5hg\_ .root .anchor path{fill:rgb(175, 175, 175)!important;stroke-width:0;stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5hg\_ .arrowheadPath{fill:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5hg\_ .edgePath .path{stroke:rgb(175, 175, 175);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .flowchart-link{stroke:rgb(175, 175, 175);fill:none;}#chatgpt-mermaid-\_r_5hg\_ .edgeLabel{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5hg\_ .edgeLabel p{background-color:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5hg\_ .edgeLabel rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5hg\_ .labelBkg{background-color:rgba(0, 0, 0, 0.5);}#chatgpt-mermaid-\_r_5hg\_ .cluster rect{fill:rgb(48, 48, 48);stroke:rgba(255, 255, 255, 0.15);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .cluster text{fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ .cluster span{color:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ div.mermaidTooltip{position:absolute;text-align:center;max-width:200px;padding:2px;font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";font-size:12px;background:rgb(48, 48, 48);border:1px solid rgba(255, 255, 255, 0.15);border-radius:2px;pointer-events:none;z-index:100;}#chatgpt-mermaid-\_r_5hg\_ .flowchartTitleText{text-anchor:middle;font-size:18px;fill:rgb(237, 237, 237);}#chatgpt-mermaid-\_r_5hg\_ rect.text{fill:none;stroke-width:0;}#chatgpt-mermaid-\_r_5hg\_ .icon-shape,#chatgpt-mermaid-\_r_5hg\_ .image-shape{background-color:rgb(0, 0, 0);text-align:center;}#chatgpt-mermaid-\_r_5hg\_ .icon-shape p,#chatgpt-mermaid-\_r_5hg\_ .image-shape p{background-color:rgb(0, 0, 0);padding:2px;}#chatgpt-mermaid-\_r_5hg\_ .icon-shape .label rect,#chatgpt-mermaid-\_r_5hg\_ .image-shape .label rect{opacity:0.5;background-color:rgb(0, 0, 0);fill:rgb(0, 0, 0);}#chatgpt-mermaid-\_r_5hg\_ .label-icon{display:inline-block;height:1em;overflow:visible;vertical-align:-0.125em;}#chatgpt-mermaid-\_r_5hg\_ .node .label-icon path{fill:currentColor;stroke:revert;stroke-width:revert;}#chatgpt-mermaid-\_r_5hg\_ .node .neo-node{stroke:rgb(31, 78, 148);}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node rect,#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].cluster rect,#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node polygon{stroke:url(#chatgpt-mermaid-\_r_5hg\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].swimlane.cluster rect{filter:none;}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node path{stroke:url(#chatgpt-mermaid-\_r_5hg\_-gradient);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node .outer-path{filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node .neo-line path{stroke:rgb(31, 78, 148);filter:none;}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node circle{stroke:url(#chatgpt-mermaid-\_r_5hg\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].node circle .state-start{fill:#000000;}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].icon-shape .icon{fill:url(#chatgpt-mermaid-\_r_5hg\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5hg\_ [data-look="neo"].icon-shape .icon-neo path{stroke:url(#chatgpt-mermaid-\_r_5hg\_-gradient);filter:drop-shadow( 1px 2px 2px rgba(185,185,185,1));}#chatgpt-mermaid-\_r_5hg\_ .node text{font-size:14px;font-weight:600;letter-spacing:normal;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5hg\_ .edgeLabels text{font-size:13px;font-weight:600;letter-spacing:-0.08px;fill:rgb(153, 206, 255);}#chatgpt-mermaid-\_r_5hg\_ .node tspan[font-weight="normal"],#chatgpt-mermaid-\_r_5hg\_ .edgeLabels tspan[font-weight="normal"]{font-weight:600;}#chatgpt-mermaid-\_r_5hg\_ .edgeLabel .label rect{opacity:1;rx:13px;ry:13px;fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .node rect,#chatgpt-mermaid-\_r_5hg\_ .node circle,#chatgpt-mermaid-\_r_5hg\_ .node ellipse,#chatgpt-mermaid-\_r_5hg\_ .node polygon,#chatgpt-mermaid-\_r_5hg\_ .node path{fill:rgb(0, 40, 77);stroke:rgba(255, 255, 255, 0.1);stroke-width:1px;}#chatgpt-mermaid-\_r_5hg\_ .node rect{rx:16px;ry:16px;}#chatgpt-mermaid-\_r_5hg\_ .mermaid-decision .label-container{fill:rgb(0, 14, 26);stroke:rgb(26, 62, 95);stroke-dasharray:2,2;}#chatgpt-mermaid-\_r_5hg\_ .edgePaths .flowchart-link{stroke:rgb(175, 175, 175);stroke-width:1px;stroke-linecap:round;stroke-linejoin:round;}#chatgpt-mermaid-\_r_5hg\_ .marker{fill:rgb(175, 175, 175);stroke:rgb(175, 175, 175);}#chatgpt-mermaid-\_r_5hg\_ :root{--mermaid-font-family:-apple-system-body,ui-sans-serif,-apple-system,system-ui,"Segoe UI",Helvetica,"Apple Color Emoji",Arial,sans-serif,"Segoe UI Emoji","Segoe UI Symbol";}Phase CompletionAutomated TestingFounder Technical ReviewDomain Specialist ReviewAcceptance Criteria Met?Approve MilestoneReturn to DevelopmentBegin Next PhaseYesNo
+
+# **11. POC budget and resource planning**
+
+Because no budget has been specified, I recommend planning in resource categories rather than pretending to know exact cloud or AI costs.
+
+| Cost category         | POC requirement                            |
+| --------------------- | ------------------------------------------ |
+| AI development tools  | Coding and testing assistance              |
+| Cloud infrastructure  | Development and demonstration environments |
+| Database and storage  | Managed PostgreSQL and object storage      |
+| AI inference          | OCR and LLM usage                          |
+| Software tools        | Repository, CI/CD and monitoring           |
+| Tax validation        | Specialist review of six countries         |
+| Accounting validation | Financial scenario review                  |
+| Security validation   | Independent review and testing             |
+
+### **Cost-control approach**
+
+- Use managed infrastructure rather than self-hosting everything.
+- Use synthetic data.
+- Set model usage limits.
+- Cache regulatory retrieval results.
+- Avoid training custom foundation models.
+- Avoid Kubernetes for the initial POC unless a genuine requirement exists.
+- Maintain a monthly cloud and AI usage report.
+
+A fixed POC budget should be approved after provider selection, document volume, expected AI usage and professional review requirements are known.
+
+# **12. POC end-to-end demonstration script**
+
+This is the scenario that should ultimately prove the platform.
+
+# **Demonstration: Intelligent tax consultancy**
+
+Target final demonstration
+
+**Scenario**
+
+A fictional consultancy manages two corporate clients, with financial records and tax obligations across multiple GCC countries.
+
+## **Demonstration sequence**
+
+1. **Create a consultancy**
+
+   Establish a tenant, administrator and accountant.
+2. **Register clients**
+
+   Create corporate profiles and associate companies in different jurisdictions.
+3. **Upload financial documents**
+
+   Upload Arabic and English invoices and supporting documents.
+4. **Activate Document AI**
+
+   Extract supplier, invoice number, date, amount and tax information.
+5. **Generate accounting records**
+
+   Suggest journal entries and obtain approval.
+6. **Run tax calculations**
+
+   Select the relevant country package and tax period.
+7. **Run compliance checks**
+
+   Identify missing information and calculation discrepancies.
+8. **Use AI Digital Employees**
+
+   Ask the tax and compliance assistants to explain findings.
+9. **Complete professional review**
+
+   Approve or reject the draft work.
+10. **Generate management reports**
+
+    Produce financial summaries, tax summaries and outstanding action lists.
+
+**Final demonstration outcome**
+
+A complete, traceable consultancy workflow, supported by six independent jurisdiction packages.
+
+# **13. POC acceptance scorecard**
+
+At the end of Week 12, assess the programme using the following criteria.
+
+## **POC evaluation worksheet**
+
+Use after the demonstration. Score each criterion from 0 to 100 based on actual evidence.
+
+**Multi-tenant SaaS foundation**
+
+Weight 15%
+
+0%
+
+**Client and company management**
+
+Weight 10%
+
+0%
+
+**Document intelligence**
+
+Weight 10%
+
+0%
+
+**Accounting accuracy**
+
+Weight 15%
+
+0%
+
+**Six-country tax architecture**
+
+Weight 15%
+
+0%
+
+**AI Digital Employees**
+
+Weight 10%
+
+0%
+
+**Workflow and risk automation**
+
+Weight 10%
+
+0%
+
+**Security and auditability**
+
+Weight 10%
+
+0%
+
+**Demonstration and documentation**
+
+Weight 5%
+
+0%
+
+**Weighted POC score**
+
+# **0.0%**
+
+Suggested interpretation: 85%+ ready for full development planning; 70–84% conditional acceptance and remediation; below 70% requires further POC work. Critical security or financial failures override the aggregate score.
+
+Reset evaluation
+
+# **14. Immediate mobilization checklist**
+
+The following activities should begin first. They establish the conditions for the entire POC.
+
+**POC mobilization**
+
+0/10
+
+Approve the POC Charter and 12-week baseline
+
+Confirm the primary deep-implementation jurisdiction
+
+Finalize the POC PRD and acceptance criteria
+
+Approve the technology stack and repository structure
+
+Complete the multi-tenant architecture and database ERD
+
+Establish six-country regulatory research registers
+
+Prepare synthetic financial and tax test datasets
+
+Set up AI-assisted development and automated testing
+
+Create the first development sprint backlog
+
+Schedule tax, accounting and security specialist reviews
+
+# **15. Strategic recommendation and next milestone**
+
+I recommend adopting the following execution principles:
+
+1. **Architecture before extensive coding.** Establish the database, tenancy and country engine boundaries first.
+2. **One complete vertical slice.** Demonstrate the entire client-to-tax-completion lifecycle in one jurisdiction.
+3. **Six-country readiness from day one.** Each country must have independent configuration and test scenarios.
+4. **Deterministic financial calculations.** AI assists professionals; it does not replace the statutory calculation engine.
+5. **Evidence-driven AI.** Every important AI output should be traceable to business records or regulatory sources.
+6. **Continuous validation.** Accounting, tax and security testing must happen throughout the POC, not just at the end.
+7. **Reusable foundations.** Every POC component should be designed with eventual enterprise production development in mind.
+
+# **POC programme baseline**
+
+# **12**
+
+Target weeks
+
+# **6**
+
+GCC jurisdictions
+
+# **12**
+
+Core components
+
+# **1**
+
+Complete demonstration workflow
+
+**Expected outcome:** A working, demonstrable, technically validated foundation for the full GCC AI TaxTech SaaS product.
+
+## **One decision to finalize before Sprint 1**
+
+I have used the UAE as the proposed deep-implementation jurisdiction, with the other five countries receiving independent regulatory packages and representative test scenarios.
+
+**Should we retain the UAE as the primary POC implementation, or make Qatar the primary implementation?**
+
+This decision determines the first detailed tax scenarios, regulatory validation workload and demonstration dataset. The six-country architecture remains unchanged.

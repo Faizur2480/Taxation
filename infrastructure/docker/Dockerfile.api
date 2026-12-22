@@ -1,0 +1,39 @@
+# Production Dockerfile for GCC Tax Unified Full-Stack API + Web Server
+FROM node:22-alpine AS builder
+WORKDIR /app
+
+COPY package.json bun.lock* package-lock.json* ./
+COPY packages/ ./packages/
+COPY services/ ./services/
+COPY apps/api/ ./apps/api/
+COPY src/ ./src/
+COPY public/ ./public/
+COPY index.html tsconfig.json vite.config.ts server.ts ./
+
+RUN npm install --no-audit --no-fund
+RUN npm run build
+
+FROM node:22-alpine AS runner
+WORKDIR /app
+ENV NODE_ENV=production
+ENV PORT=3000
+
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
+  && mkdir -p /app/data/vault && chown -R appuser:appgroup /app/data
+
+COPY --from=builder --chown=appuser:appgroup /app/package.json ./
+COPY --from=builder --chown=appuser:appgroup /app/node_modules ./node_modules
+COPY --from=builder --chown=appuser:appgroup /app/dist ./dist
+COPY --from=builder --chown=appuser:appgroup /app/server.ts ./server.ts
+COPY --from=builder --chown=appuser:appgroup /app/tsconfig.json ./tsconfig.json
+COPY --from=builder --chown=appuser:appgroup /app/apps/api ./apps/api
+COPY --from=builder --chown=appuser:appgroup /app/packages ./packages
+COPY --from=builder --chown=appuser:appgroup /app/services ./services
+
+USER appuser
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3000/healthz || exit 1
+
+CMD ["npx", "tsx", "server.ts"]

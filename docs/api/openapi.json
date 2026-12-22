@@ -1,0 +1,147 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "GCC Business Tax & Compliance Intelligence Platform API",
+    "description": "Production-grade multi-tenant REST API with bilingual localization (EN/AR), request correlation tracing, deterministic tax pre-checking, and enterprise RBAC across Qatar, UAE, Saudi Arabia, Bahrain, Oman, and Kuwait.",
+    "version": "1.0.0-rc1"
+  },
+  "servers": [
+    {
+      "url": "https://api.gcctax.com/api/v1",
+      "description": "Production API Gateway"
+    },
+    {
+      "url": "http://localhost:4000/api/v1",
+      "description": "Local Development Server"
+    }
+  ],
+  "paths": {
+    "/auth/login": {
+      "post": {
+        "summary": "Authenticate user credentials & issue JWT tokens",
+        "tags": ["Authentication"],
+        "responses": { "200": { "description": "Tokens issued" } }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "summary": "Get authenticated user profile and permissions",
+        "tags": ["Authentication"],
+        "responses": { "200": { "description": "User profile" } }
+      }
+    },
+    "/users": {
+      "get": {
+        "summary": "List tenant users (Paginated)",
+        "tags": ["Users"],
+        "parameters": [
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20 } },
+          { "name": "search", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": { "200": { "description": "Paginated user list" } }
+      }
+    },
+    "/companies": {
+      "get": {
+        "summary": "List corporate groups & holding companies",
+        "tags": ["Companies"],
+        "responses": { "200": { "description": "Company list" } }
+      }
+    },
+    "/companies/{id}": {
+      "get": {
+        "summary": "Get company details",
+        "tags": ["Companies"],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Company detail" } }
+      }
+    },
+    "/entities": {
+      "get": {
+        "summary": "List GCC legal entities across QA, AE, SA, BH, OM, KW",
+        "tags": ["Entities"],
+        "parameters": [
+          { "name": "countryCode", "in": "query", "schema": { "type": "string", "enum": ["QA", "AE", "SA", "BH", "OM", "KW"] } }
+        ],
+        "responses": { "200": { "description": "Legal entity list" } }
+      }
+    },
+    "/entities/{id}": {
+      "get": {
+        "summary": "Get legal entity profile with tax registrations & cap table",
+        "tags": ["Entities"],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": { "200": { "description": "Entity detail" } }
+      }
+    },
+    "/branches": {
+      "get": {
+        "summary": "List operating branch offices across GCC",
+        "tags": ["Branches"],
+        "responses": { "200": { "description": "Branch list" } }
+      }
+    },
+    "/transactions": {
+      "get": {
+        "summary": "List ledger transactions (Paginated & Filterable)",
+        "tags": ["Transactions"],
+        "responses": { "200": { "description": "Transaction list" } }
+      },
+      "post": {
+        "summary": "Create transaction for tax pre-screening",
+        "tags": ["Transactions"],
+        "responses": { "201": { "description": "Transaction created" } }
+      }
+    },
+    "/tax/rules": {
+      "get": {
+        "summary": "List active versioned GCC rule packs",
+        "tags": ["Tax Engine"],
+        "responses": { "200": { "description": "Active rule packs" } }
+      }
+    },
+    "/tax/precheck": {
+      "post": {
+        "summary": "Execute deterministic tax calculation pre-check",
+        "tags": ["Tax Engine"],
+        "responses": { "200": { "description": "Tax calculation liabilities" } }
+      }
+    },
+    "/risks": {
+      "get": {
+        "summary": "List tax risk exposures and PE alerts",
+        "tags": ["Risks"],
+        "responses": { "200": { "description": "Risk list" } }
+      }
+    },
+    "/documents": {
+      "get": {
+        "summary": "List evidence documents and tax certificates",
+        "tags": ["Documents"],
+        "responses": { "200": { "description": "Document list" } }
+      }
+    },
+    "/compliance": {
+      "get": {
+        "summary": "List upcoming GCC statutory filing deadlines",
+        "tags": ["Compliance"],
+        "responses": { "200": { "description": "Compliance tasks" } }
+      }
+    },
+    "/approvals": {
+      "get": {
+        "summary": "List pending workflow sign-off steps",
+        "tags": ["Approvals"],
+        "responses": { "200": { "description": "Approval workflow steps" } }
+      }
+    },
+    "/notifications": {
+      "get": {
+        "summary": "List localized notifications for active user (EN/AR)",
+        "tags": ["Notifications"],
+        "responses": { "200": { "description": "Notification list" } }
+      }
+    }
+  }
+}

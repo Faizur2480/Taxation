@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GCC Business Tax &amp; Compliance Intelligence Platform</title>
+    <meta name="description" content="Multi-tenant enterprise SaaS platform providing deterministic tax calculation, risk intelligence, compliance, digital tax twin, and evidence graphs across GCC jurisdictions." />
+    <meta property="og:title" content="GCC Business Tax &amp; Compliance Intelligence Platform" />
+    <meta property="og:description" content="Multi-tenant enterprise SaaS platform providing deterministic tax calculation, risk intelligence, compliance, digital tax twin, and evidence graphs across GCC jurisdictions." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@500;600;700&family=Noto+Sans+Arabic:wght@400;500;600;700&family=Public+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function() {
+        try {
+          const theme = localStorage.getItem('gcc_tax_theme') || 'light';
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          } else {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+          }
+          const density = localStorage.getItem('gcc_tax_density') || 'comfortable';
+          document.documentElement.setAttribute('data-density', density);
+          const lang = localStorage.getItem('gcc_tax_lang') || 'en';
+          document.documentElement.setAttribute('lang', lang);
+          document.documentElement.setAttribute('dir', lang === 'ar' ? 'rtl' : 'ltr');
+        } catch (e) {}
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

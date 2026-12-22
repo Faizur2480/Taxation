@@ -1,0 +1,21 @@
+{
+  "name": "@gcc-tax/api",
+  "version": "1.0.0",
+  "description": "NestJS/Express REST & OpenAPI backend service",
+  "main": "src/main.ts",
+  "private": true,
+  "scripts": {
+    "dev": "tsx src/main.ts",
+    "build": "tsc -b",
+    "start": "node dist/main.js"
+  },
+  "dependencies": {
+    "@gcc-tax/types": "*",
+    "@gcc-tax/domain-contracts": "*",
+    "@gcc-tax/tax-engine": "*",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "^4.17.21"
+  }
+}

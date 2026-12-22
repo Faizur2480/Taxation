@@ -1,0 +1,558 @@
+/**
+ * @license
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+import React, { useState, useEffect, useMemo } from 'react';
+import { DEMO_TENANT } from '../packages/database/src/seed/demoData';
+import { CompanyEntityService } from '../packages/company-entity/src/services/CompanyEntityService';
+import { LegalEntity } from '../packages/company-entity/src/types';
+import { ThemeProvider } from '../packages/design-system/src/context/ThemeContext';
+import { DesignSystemWorkspace } from '../packages/design-system/src/showcase/DesignSystemWorkspace';
+import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+
+// Web Application Shell Components
+import { TopNav } from './components/shell/TopNav';
+import { Sidebar } from './components/shell/Sidebar';
+import { GlobalCommandPalette } from './components/shell/GlobalCommandPalette';
+import { AccessDenied } from './components/shell/AccessDenied';
+import { PersonaSwitcherModal } from './components/shell/PersonaSwitcherModal';
+import { ConsultancyBanner } from './components/shell/ConsultancyBanner';
+
+// Views
+import { DashboardView } from './components/views/DashboardView';
+import { TransactionsView } from './components/views/TransactionsView';
+import { TaxModuleView } from './components/views/TaxModulesView';
+import { GenericModuleView } from './components/views/GenericModuleView';
+import { ClientPortalView } from './components/views/ClientPortalView';
+import { ConsultancyRbacView } from './components/views/ConsultancyRbacView';
+import { TaxPreCheckWorkflow } from './components/precheck/TaxPreCheckWorkflow';
+import { MobileSimulatorView } from './components/views/MobileSimulatorView';
+import { ComplianceCalendarView } from './components/views/ComplianceCalendarView';
+import { AiTaxCopilotView } from './components/views/AiTaxCopilotView';
+import { DocumentIntelligenceView } from './components/views/DocumentIntelligenceView';
+import { ScenarioModelerView } from './components/views/ScenarioModelerView';
+import { RegulatoryEngineView } from './components/views/RegulatoryEngineView';
+import { NotificationQueueView } from './components/views/NotificationQueueView';
+import { AccountingView } from './components/views/AccountingView';
+import { ClientsCompaniesView } from './components/views/ClientsCompaniesView';
+import { WorkflowApprovalsView } from './components/views/WorkflowApprovalsView';
+import { RiskCenterView } from './components/views/RiskCenterView';
+import { ExecutiveReportsView } from './components/views/ExecutiveReportsView';
+import { LiveWorkflowView } from './components/views/LiveWorkflowView';
+import { PracticeOperationsView } from './components/views/PracticeOperationsView';
+import { BusinessFinanceView } from './components/views/BusinessFinanceView';
+import { TaxWorkspaceHubView } from './components/views/TaxWorkspaceHubView';
+import { AiEmployeesView } from './components/views/AiEmployeesView';
+
+// Navigation & Domain Types
+import { AppRoute, OrganizationTenant, DEMO_ORGANIZATIONS, NAV_ITEMS } from './types/navigation';
+import { GCCCountry } from './types/architecture';
+import {
+  CONSULTANCY_PERSONAS,
+  CONSULTANCY_CLIENTS,
+  getVisibleClientsForPersona,
+} from './data/consultancyData';
+
+function AppContent() {
+  const {
+    workspace,
+    currentLang,
+    toggleLang,
+    currentPersona,
+    switchPersona,
+    switchJurisdiction,
+    can,
+  } = useWorkspace();
+
+  const isRTL = currentLang === 'ar';
+
+  // Active Navigation Route & Shell State
+  const [currentRoute, setCurrentRoute] = useState<AppRoute>('dashboard');
+  const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
+  const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
+  const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
+  const [isPersonaModalOpen, setIsPersonaModalOpen] = useState<boolean>(false);
+
+  // Selected Country from Workspace Context
+  const selectedCountry = (workspace.jurisdictionCode === 'ALL' ? 'ALL' : workspace.jurisdictionCode) as GCCCountry | 'ALL';
+
+  // Organization (Tenant) & Legal Entity State
+  const [currentOrg, setCurrentOrg] = useState<OrganizationTenant>(DEMO_ORGANIZATIONS[0]);
+  const [entities] = useState<LegalEntity[]>(() =>
+    new CompanyEntityService().listEntities(DEMO_TENANT.id)
+  );
+  const [selectedEntity, setSelectedEntity] = useState<LegalEntity | null>(() => {
+    const all = new CompanyEntityService().listEntities(DEMO_TENANT.id);
+    return all.length > 0 ? all[0] : null;
+  });
+
+  // Calculate visible clients bounded by persona and country filter
+  const visibleClients = useMemo(() => {
+    return getVisibleClientsForPersona(currentPersona, selectedCountry);
+  }, [currentPersona, selectedCountry]);
+
+  const totalCountryClientsCount = useMemo(() => {
+    if (selectedCountry === 'ALL') return CONSULTANCY_CLIENTS.length;
+    return CONSULTANCY_CLIENTS.filter((c) => c.country === selectedCountry).length;
+  }, [selectedCountry]);
+
+  // Handle Country Selection through authoritative Workspace context
+  const handleSelectCountry = async (country: GCCCountry | 'ALL') => {
+    await switchJurisdiction(country);
+    if (country !== 'ALL') {
+      const match = entities.find((e) => e.countryCode === country);
+      if (match) {
+        setSelectedEntity(match);
+      }
+    }
+  };
+
+  // Keyboard shortcut listener for Command Palette (Cmd+K / Ctrl+K)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
+        e.preventDefault();
+        setIsCommandPaletteOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  // Check RBAC Route Permissions using central permission checker
+  const activeNavItem = NAV_ITEMS.find((item) => item.id === currentRoute);
+  const isRouteRestricted =
+    activeNavItem?.requiredPermission === 'admin:all' &&
+    workspace.role !== 'SUPER_ADMIN' &&
+    !workspace.isSuperAdmin;
+
+  // Render Route Content
+  const renderMainContent = () => {
+    if (currentPersona.role === 'CLIENT_USER') {
+      const clientRecord =
+        CONSULTANCY_CLIENTS.find((c) => c.id === currentPersona.assignedClientIds[0]) ||
+        CONSULTANCY_CLIENTS[3];
+
+      return (
+        <ClientPortalView
+          client={clientRecord}
+          persona={currentPersona}
+          currentLang={currentLang}
+        />
+      );
+    }
+
+    if (isRouteRestricted && currentRoute !== 'settings') {
+      return (
+        <AccessDenied
+          requiredPermission={activeNavItem?.requiredPermission}
+          currentRole={workspace.role}
+          currentLang={currentLang}
+          onNavigateHome={() => setCurrentRoute('dashboard')}
+          onSwitchToAdmin={() => switchPersona(CONSULTANCY_PERSONAS[0])}
+        />
+      );
+    }
+
+    switch (currentRoute) {
+      case 'live-workflow':
+        return <LiveWorkflowView currentLang={currentLang} />;
+
+      case 'dashboard':
+        return (
+          <DashboardView
+            currentOrg={currentOrg}
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-precheck':
+        return (
+          <TaxPreCheckWorkflow
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+          />
+        );
+
+      case 'transactions':
+        return (
+          <TransactionsView
+            currentOrg={currentOrg}
+            entities={entities}
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+
+      case 'tax-cit':
+        return (
+          <TaxModuleView
+            moduleType="cit"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-vat':
+        return (
+          <TaxModuleView
+            moduleType="vat"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-wht':
+        return (
+          <TaxModuleView
+            moduleType="wht"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-tp':
+        return (
+          <TaxModuleView
+            moduleType="tp"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-pe':
+        return (
+          <TaxModuleView
+            moduleType="pe"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'tax-treaties':
+        return (
+          <TaxModuleView
+            moduleType="treaties"
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'mobile-app':
+        return (
+          <MobileSimulatorView
+            currentLang={currentLang}
+            onNavigateWeb={(route) => setCurrentRoute(route as AppRoute)}
+          />
+        );
+
+      case 'compliance':
+        return (
+          <ComplianceCalendarView
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'ai-copilot':
+        return (
+          <AiTaxCopilotView
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'documents':
+        return (
+          <DocumentIntelligenceView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'scenarios':
+        return (
+          <ScenarioModelerView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'regulatory':
+        return (
+          <RegulatoryEngineView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'notifications-center':
+        return (
+          <NotificationQueueView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'settings':
+        return (
+          <ConsultancyRbacView
+            currentPersona={currentPersona}
+            onSelectPersona={switchPersona}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'clients':
+        return (
+          <ClientsCompaniesView
+            mode="clients"
+            clients={visibleClients}
+            entities={entities}
+            selectedCountry={selectedCountry}
+            currentPersona={currentPersona}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'companies':
+      case 'entities':
+        return (
+          <ClientsCompaniesView
+            mode={currentRoute}
+            clients={visibleClients}
+            entities={entities}
+            selectedCountry={selectedCountry}
+            currentPersona={currentPersona}
+            currentLang={currentLang}
+          />
+        );
+
+      case 'accounting':
+        return (
+          <AccountingView
+            currentLang={currentLang}
+            tenantId={DEMO_TENANT.id}
+            initialTab="trial-balance"
+          />
+        );
+
+      case 'journals':
+        return (
+          <AccountingView
+            currentLang={currentLang}
+            tenantId={DEMO_TENANT.id}
+            initialTab="journals"
+          />
+        );
+
+      case 'engagements':
+      case 'tasks-timesheets':
+      case 'billing':
+      case 'practice-analytics':
+        return (
+          <PracticeOperationsView
+            section={currentRoute}
+            clients={visibleClients}
+            currentLang={currentLang}
+            selectedCountry={selectedCountry}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+
+      case 'accounts-payable':
+      case 'accounts-receivable':
+      case 'banking':
+        return (
+          <BusinessFinanceView
+            section={currentRoute}
+            tenantId={DEMO_TENANT.id}
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+
+      case 'tax-workspace':
+        return (
+          <TaxWorkspaceHubView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+
+      case 'ai-employees':
+        return (
+          <AiEmployeesView
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+
+      case 'workflows':
+        return <WorkflowApprovalsView currentLang={currentLang} />;
+
+      case 'risk-center':
+        return (
+          <RiskCenterView
+            currentLang={currentLang}
+            tenantId={DEMO_TENANT.id}
+          />
+        );
+
+      case 'reports':
+        return (
+          <ExecutiveReportsView
+            currentLang={currentLang}
+            tenantId={DEMO_TENANT.id}
+            clients={visibleClients}
+          />
+        );
+
+      case 'design-system':
+        return (
+          <DesignSystemWorkspace
+            currentLang={currentLang}
+            onSelectTab={(tabId) => {
+              if (tabId === 'dashboard') setCurrentRoute('dashboard');
+            }}
+          />
+        );
+
+      default:
+        return (
+          <GenericModuleView
+            route={currentRoute}
+            currentOrg={currentOrg}
+            entities={entities}
+            selectedEntity={selectedEntity}
+            selectedCountry={selectedCountry}
+            onSelectCountry={handleSelectCountry}
+            currentPersona={currentPersona}
+            onSelectPersona={switchPersona}
+            visibleClients={visibleClients}
+            currentLang={currentLang}
+            onNavigate={(route) => setCurrentRoute(route)}
+          />
+        );
+    }
+  };
+
+  return (
+    <ThemeProvider initialTheme="light" initialDensity="comfortable">
+      <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] flex flex-col antialiased selection:bg-[var(--color-accent-primary)] selection:text-white transition-colors duration-150">
+        {/* Skip to Main Content link for WCAG Accessibility */}
+        <a
+          href="#main-content"
+          className="skip-link"
+        >
+          {isRTL ? 'الانتقال إلى المحتوى الرئيسي' : 'Skip to main content'}
+        </a>
+
+        <div className="flex flex-1 min-h-screen">
+          {/* Sidebar Navigation */}
+          <Sidebar
+            currentRoute={currentRoute}
+            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+            isCollapsed={isSidebarCollapsed}
+            onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
+            isMobileOpen={isMobileSidebarOpen}
+            onCloseMobile={() => setIsMobileSidebarOpen(false)}
+            currentLang={currentLang}
+          />
+
+          {/* Main App Canvas */}
+          <div className="flex-1 flex flex-col min-w-0">
+            {/* Top Navigation */}
+            <TopNav
+              currentOrg={currentOrg}
+              onSelectOrg={(org) => setCurrentOrg(org)}
+              entities={entities}
+              selectedEntity={selectedEntity}
+              onSelectEntity={(ent) => setSelectedEntity(ent)}
+              selectedCountry={selectedCountry}
+              onSelectCountry={handleSelectCountry}
+              currentPersona={currentPersona}
+              onOpenPersonaModal={() => setIsPersonaModalOpen(true)}
+              currentRoute={currentRoute}
+              onNavigate={(route) => setCurrentRoute(route)}
+              currentLang={currentLang}
+              onToggleLang={toggleLang}
+              onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
+              onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
+            />
+
+            {/* Page Content Container */}
+            <main
+              id="main-content"
+              tabIndex={-1}
+              className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto outline-none"
+            >
+              {/* Consultancy RBAC Context Banner */}
+              <ConsultancyBanner
+                currentPersona={currentPersona}
+                selectedCountry={selectedCountry}
+                visibleClients={visibleClients}
+                totalCountryClientsCount={totalCountryClientsCount}
+                onOpenPersonaModal={() => setIsPersonaModalOpen(true)}
+                onNavigateToRbac={() => setCurrentRoute('settings')}
+                currentLang={currentLang}
+              />
+
+              {renderMainContent()}
+            </main>
+          </div>
+        </div>
+
+        {/* Global Command Palette (⌘K / Ctrl+K) */}
+        <GlobalCommandPalette
+          isOpen={isCommandPaletteOpen}
+          onClose={() => setIsCommandPaletteOpen(false)}
+          onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+          entities={entities}
+          onSelectEntity={(ent) => setSelectedEntity(ent)}
+          currentLang={currentLang}
+          onToggleLang={toggleLang}
+        />
+
+        {/* Persona Switcher & RBAC Simulator Modal */}
+        <PersonaSwitcherModal
+          isOpen={isPersonaModalOpen}
+          onClose={() => setIsPersonaModalOpen(false)}
+          currentPersona={currentPersona}
+          onSelectPersona={switchPersona}
+          currentLang={currentLang}
+        />
+      </div>
+    </ThemeProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <WorkspaceProvider>
+      <AppContent />
+    </WorkspaceProvider>
+  );
+}

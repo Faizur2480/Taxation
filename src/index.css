@@ -1,0 +1,600 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    /* =========================================================================
+       1. GCC FINANCE OS — CORE COLOUR PALETTE (LIGHT THEME)
+       Navy: #142C49 | Teal: #0E9F91 | Canvas: #F5F7FA | Surface: #FFFFFF
+       Text: #26364B | Muted: #64748B | Warning: #D99A2B | Critical: #C94B50
+       ========================================================================= */
+    --brand-primary: #142C49;
+    --brand-primary-dark: #0D1F35;
+    --brand-primary-tint: #E8EEF5;
+    --brand-primary-soft: #F0F4F8;
+
+    --brand-teal: #0E9F91;
+    --brand-teal-dark: #0A7A6F;
+    --brand-teal-tint: #E6F6F4;
+    --brand-teal-soft: #F0FAF9;
+
+    /* Backward-compatible semantic aliases remapped to Teal & Warning */
+    --brand-gold: #D99A2B;
+    --brand-gold-dark: #8A5E0D;
+    --brand-gold-tint: #FDF6E7;
+
+    --brand-sage: #0E9F91;
+    --brand-sage-dark: #0A7A6F;
+    --brand-sage-tint: #E6F6F4;
+    --brand-sage-soft: #F0FAF9;
+
+    --brand-ink: #26364B;
+    --brand-slate: #475569;
+    --brand-line: #DCE3EC;
+    --brand-white: #FFFFFF;
+    --brand-surface-alt: #F5F7FA;
+
+    /* Additional neutral surfaces */
+    --surface-pearl: #F0F4F8;
+    --surface-pearl-shadow: #DCE3EC;
+
+    /* Backward-compatible semantic brand aliases */
+    --color-slate-brand: #142C49;
+    --color-slate-brand-hover: #0D1F35;
+    --color-champagne: #D99A2B;
+    --color-champagne-hover: #B87F1E;
+    --color-sage: #0E9F91;
+    --color-sage-hover: #0A7A6F;
+    --color-pearl: #F0F4F8;
+    --color-body-slate: #475569;
+    --color-muted-slate: #64748B;
+
+    --color-navy: #142C49;
+    --color-navy-hover: #0D1F35;
+    --color-teal: #0E9F91;
+    --color-teal-hover: #0A7A6F;
+    --color-gold: #D99A2B;
+    --color-gold-hover: #B87F1E;
+    --color-forest: #0A7A6F;
+    --color-forest-hover: #085F56;
+    --color-sand: #D99A2B;
+    --color-sand-hover: #B87F1E;
+    --color-ivory: #F5F7FA;
+    --color-charcoal: #26364B;
+    --color-muted-grey: #64748B;
+
+    /* Core Surface & Text Tokens */
+    --color-background: #F5F7FA;
+    --color-surface: #FFFFFF;
+    --color-surface-elevated: #F0F4F8;
+    --color-text-primary: #26364B;
+    --color-text-secondary: #475569;
+    --color-text-muted: #64748B;
+    --color-accent-primary: #142C49;
+    --color-accent-hover: #0D1F35;
+    --color-accent-secondary: #0E9F91;
+    --color-accent-tertiary: #0E9F91;
+    --color-accent-soft: #E8EEF5;
+    --color-border: #DCE3EC;
+    --color-border-strong: #C2CDD9;
+
+    /* Semantic Status Colors */
+    --color-success: #0E9F91;
+    --color-warning: #D99A2B;
+    --color-error: #C94B50;
+    --color-info: #142C49;
+
+    /* Theme Aliases */
+    --background: var(--color-background);
+    --foreground: var(--color-text-primary);
+    --surface: var(--color-surface);
+    --surface-elevated: var(--color-surface-elevated);
+    --surface-muted: #E6F6F4;
+    --surface-card: var(--color-surface);
+    --surface-nested: #F5F7FA;
+
+    --text-primary: var(--color-text-primary);
+    --text-secondary: var(--color-text-secondary);
+    --text-muted: var(--color-text-muted);
+
+    --border: var(--color-border);
+    --border-strong: var(--color-border-strong);
+
+    --primary: #142C49;
+    --primary-hover: #0D1F35;
+    --primary-active: #091626;
+    --primary-foreground: #FFFFFF;
+
+    --accent: #0E9F91;
+    --accent-hover: #0A7A6F;
+    --accent-foreground: #FFFFFF;
+    --accent-soft: #E6F6F4;
+
+    /* Semantic Status (Light Mode — WCAG AA Accessible) */
+    --status-success-fg: #0A746A;
+    --status-success-bg: #E6F6F4;
+    --status-success-border: #B3E2DD;
+
+    --status-warning-fg: #8A5E0D;
+    --status-warning-bg: #FDF6E7;
+    --status-warning-border: #F2D8A3;
+
+    --status-critical-fg: #9C3035;
+    --status-critical-bg: #FCEEEE;
+    --status-critical-border: #EDC2C4;
+
+    --status-info-fg: #142C49;
+    --status-info-bg: #E8EEF5;
+    --status-info-border: #C2D0E0;
+
+    --status-neutral-fg: #475569;
+    --status-neutral-bg: #F0F4F8;
+    --status-neutral-border: #DCE3EC;
+
+    --focus-ring: rgba(14, 159, 145, 0.32);
+
+    /* Sidebar Tokens (Core Navy Rail + Teal Active Accent) */
+    --sidebar-bg: #0D1F35;
+    --sidebar-surface: #142C49;
+    --sidebar-border: #1E3B5E;
+    --sidebar-text: #DDE6F0;
+    --sidebar-text-muted: #8FA4BC;
+    --sidebar-active-bg: #1B395C;
+    --sidebar-active-text: #FFFFFF;
+    --sidebar-accent: #0E9F91;
+
+    /* Radii Tokens (Restrained Enterprise Geometry) */
+    --radius-small: 4px;
+    --radius-standard: 6px;
+    --radius-large: 8px;
+    --radius-modal: 8px;
+    --radius-pill: 9999px;
+
+    /* Flat Elevation Tokens */
+    --shadow-small: none;
+    --shadow-standard: 0 1px 2px rgba(20, 44, 73, 0.05);
+    --shadow-elevated: 0 4px 14px rgba(20, 44, 73, 0.10);
+
+    /* Font Stacks */
+    --font-display: 'Manrope', 'Public Sans', 'Noto Sans Arabic', sans-serif;
+    --font-body: 'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    --font-arabic: 'Noto Sans Arabic', 'Public Sans', sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+    /* Chart Visualization Tokens (Light Mode — Navy, Teal, Warning, Critical) */
+    --chart-primary: #142C49;
+    --chart-secondary: #0E9F91;
+    --chart-tertiary: #D99A2B;
+    --chart-quaternary: #64748B;
+    --chart-positive: #0E9F91;
+    --chart-negative: #C94B50;
+    --chart-neutral: #64748B;
+    --chart-grid: rgba(220, 227, 236, 0.95);
+    --chart-axis: #64748B;
+    --chart-axis-line: #C2CDD9;
+    --chart-tooltip-bg: #142C49;
+    --chart-tooltip-border: #0E9F91;
+    --chart-tooltip-text: #FFFFFF;
+  }
+
+  .dark {
+    /* =========================================================================
+       2. GCC FINANCE OS — CORE COLOUR PALETTE (DARK THEME)
+       Deep Navy Surfaces + Luminous Teal + Warning Amber + Critical Rose
+       ========================================================================= */
+    --brand-primary: #6FA3D4;
+    --brand-primary-dark: #0D1F35;
+    --brand-primary-tint: rgba(111, 163, 212, 0.18);
+    --brand-primary-soft: #172B44;
+
+    --brand-teal: #2BC4B5;
+    --brand-teal-dark: #0E9F91;
+    --brand-teal-tint: rgba(14, 159, 145, 0.18);
+    --brand-teal-soft: #102A33;
+
+    --brand-gold: #E4AE4B;
+    --brand-gold-dark: #D99A2B;
+    --brand-gold-tint: rgba(217, 154, 43, 0.16);
+
+    --brand-sage: #2BC4B5;
+    --brand-sage-dark: #0E9F91;
+    --brand-sage-tint: rgba(14, 159, 145, 0.18);
+    --brand-sage-soft: #102A33;
+
+    --brand-ink: #F2F5F9;
+    --brand-slate: #B4C2D1;
+    --brand-line: #213854;
+    --brand-white: #102136;
+    --brand-surface-alt: #0B1626;
+
+    --surface-pearl: #142840;
+    --surface-pearl-shadow: #0E1D30;
+
+    /* Backward-compatible semantic aliases */
+    --color-slate-brand: #6FA3D4;
+    --color-slate-brand-hover: #8AB6E0;
+    --color-champagne: #E4AE4B;
+    --color-champagne-hover: #EEBE67;
+    --color-sage: #2BC4B5;
+    --color-sage-hover: #4CD4C6;
+    --color-pearl: #142840;
+    --color-body-slate: #B4C2D1;
+    --color-muted-slate: #8A9BB0;
+
+    --color-navy: #142C49;
+    --color-navy-hover: #1D3D63;
+    --color-teal: #2BC4B5;
+    --color-teal-hover: #4CD4C6;
+    --color-gold: #E4AE4B;
+    --color-gold-hover: #EEBE67;
+    --color-forest: #2BC4B5;
+    --color-forest-hover: #4CD4C6;
+    --color-sand: #E4AE4B;
+    --color-sand-hover: #EEBE67;
+    --color-ivory: #0B1626;
+    --color-charcoal: #F2F5F9;
+    --color-muted-grey: #8A9BB0;
+
+    --color-background: #0B1626;
+    --color-surface: #102136;
+    --color-surface-elevated: #172B44;
+    --color-text-primary: #F2F5F9;
+    --color-text-secondary: #B4C2D1;
+    --color-text-muted: #8A9BB0;
+    --color-accent-primary: #2BC4B5;
+    --color-accent-hover: #4CD4C6;
+    --color-accent-secondary: #0E9F91;
+    --color-accent-tertiary: #2BC4B5;
+    --color-accent-soft: rgba(14, 159, 145, 0.20);
+    --color-border: #213854;
+    --color-border-strong: #314E70;
+    --color-success: #2BC4B5;
+    --color-warning: #E4AE4B;
+    --color-error: #DF6B70;
+    --color-info: #6FA3D4;
+
+    --background: var(--color-background);
+    --foreground: var(--color-text-primary);
+    --surface: var(--color-surface);
+    --surface-elevated: var(--color-surface-elevated);
+    --surface-muted: #162E47;
+    --surface-card: var(--color-surface);
+    --surface-nested: #0E1C2E;
+
+    --text-primary: var(--color-text-primary);
+    --text-secondary: var(--color-text-secondary);
+    --text-muted: var(--color-text-muted);
+
+    --border: var(--color-border);
+    --border-strong: var(--color-border-strong);
+
+    --primary: #0E9F91;
+    --primary-hover: #2BC4B5;
+    --primary-active: #0A7A6F;
+    --primary-foreground: #FFFFFF;
+
+    --accent: #2BC4B5;
+    --accent-hover: #4CD4C6;
+    --accent-foreground: #0B1626;
+    --accent-soft: var(--color-accent-soft);
+
+    /* Semantic Status (Dark Mode) */
+    --status-success-fg: #5BD6CA;
+    --status-success-bg: rgba(14, 159, 145, 0.18);
+    --status-success-border: rgba(43, 196, 181, 0.36);
+
+    --status-warning-fg: #F0C26C;
+    --status-warning-bg: rgba(217, 154, 43, 0.16);
+    --status-warning-border: rgba(228, 174, 75, 0.36);
+
+    --status-critical-fg: #ED8F93;
+    --status-critical-bg: rgba(201, 75, 80, 0.18);
+    --status-critical-border: rgba(223, 107, 112, 0.38);
+
+    --status-info-fg: #99C0E6;
+    --status-info-bg: rgba(111, 163, 212, 0.18);
+    --status-info-border: rgba(111, 163, 212, 0.34);
+
+    --status-neutral-fg: #B4C2D1;
+    --status-neutral-bg: rgba(180, 194, 209, 0.10);
+    --status-neutral-border: #213854;
+
+    --focus-ring: rgba(43, 196, 181, 0.42);
+
+    --sidebar-bg: #08121E;
+    --sidebar-surface: #142C49;
+    --sidebar-border: #1C3554;
+    --sidebar-text: #DDE6F0;
+    --sidebar-text-muted: #8499B2;
+    --sidebar-active-bg: #1B395C;
+    --sidebar-active-text: #FFFFFF;
+    --sidebar-accent: #2BC4B5;
+
+    --shadow-small: none;
+    --shadow-standard: 0 1px 2px rgba(0, 0, 0, 0.32);
+    --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.45);
+
+    --chart-primary: #6FA3D4;
+    --chart-secondary: #2BC4B5;
+    --chart-tertiary: #E4AE4B;
+    --chart-quaternary: #8A9BB0;
+    --chart-positive: #2BC4B5;
+    --chart-negative: #DF6B70;
+    --chart-neutral: #8A9BB0;
+    --chart-grid: rgba(33, 56, 84, 0.90);
+    --chart-axis: #B4C2D1;
+    --chart-axis-line: #314E70;
+    --chart-tooltip-bg: #0B1626;
+    --chart-tooltip-border: #2BC4B5;
+    --chart-tooltip-text: #F2F5F9;
+  }
+
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    background-color: var(--color-background);
+    color: var(--color-text-primary);
+    color-scheme: light dark;
+  }
+
+  body {
+    margin: 0;
+    font-family: var(--font-body);
+    background-color: var(--color-background);
+    color: var(--color-text-secondary);
+    font-variant-numeric: tabular-nums;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+    overscroll-behavior-y: none;
+  }
+
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-display);
+    color: var(--color-text-primary);
+    text-wrap: balance;
+  }
+
+  [dir="rtl"] {
+    font-family: var(--font-arabic);
+  }
+  [dir="rtl"] h1, [dir="rtl"] h2, [dir="rtl"] h3, [dir="rtl"] h4, [dir="rtl"] h5, [dir="rtl"] h6 {
+    font-family: var(--font-arabic);
+  }
+
+  ::selection {
+    background: var(--brand-teal-tint);
+    color: #142C49;
+  }
+  .dark ::selection {
+    background: rgba(14, 159, 145, 0.34);
+    color: #FFFFFF;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent-secondary);
+    outline-offset: 2px;
+  }
+
+  /* Skip Link (WCAG 2.1 AA) */
+  .skip-link {
+    position: absolute;
+    inset-block-start: -100px;
+    inset-inline-start: 12px;
+    z-index: 100;
+    padding: 0.5rem 1rem;
+    background: var(--brand-primary);
+    color: #ffffff;
+    border-radius: var(--radius-standard);
+    font-size: 0.8125rem;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    inset-block-start: 12px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: var(--radius-pill);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--text-muted);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Enterprise Print Stylesheet */
+@media print {
+  aside,
+  header,
+  .no-print,
+  .skip-link {
+    display: none !important;
+  }
+  html,
+  body,
+  main {
+    background: #ffffff !important;
+    color: #26364B !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: none !important;
+  }
+  table {
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+  th,
+  td {
+    border-bottom: 1px solid #DCE3EC !important;
+    color: #26364B !important;
+  }
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-body {
+  font-family: var(--font-body);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.financial-isolate {
+  direction: ltr;
+  unicode-bidi: isolate;
+  display: inline-block;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Surface Utilities */
+.surface-pearl {
+  background-color: var(--surface-pearl);
+  border-color: var(--surface-pearl-shadow);
+}
+
+.bg-app-background { background-color: var(--background); }
+.bg-app-surface { background-color: var(--surface); }
+.bg-app-elevated { background-color: var(--surface-elevated); }
+.bg-app-muted { background-color: var(--surface-muted); }
+.bg-app-nested { background-color: var(--surface-nested); }
+
+.text-app-primary { color: var(--text-primary); }
+.text-app-secondary { color: var(--text-secondary); }
+.text-app-muted { color: var(--text-muted); }
+
+.border-app { border-color: var(--border); }
+.border-app-strong { border-color: var(--border-strong); }
+
+/* Typography Utilities */
+.typography-display {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 2rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.typography-page-title {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.typography-section-title {
+  font-family: var(--font-display);
+  font-size: 0.9375rem;
+  line-height: 1.375rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.typography-subsection-title {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+.typography-card-title {
+  font-family: var(--font-display);
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
+.typography-body {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+.typography-body-small {
+  font-size: 0.75rem;
+  line-height: 1.35;
+  font-weight: 400;
+}
+
+.typography-caption {
+  font-size: 0.6875rem;
+  line-height: 1.35;
+  font-weight: 400;
+}
+
+.typography-overline {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.typography-kpi-large {
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.typography-table-number {
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.typography-metadata {
+  font-size: 0.6875rem;
+  line-height: 1rem;
+  font-weight: 400;
+}
+
+/* Enterprise Card & Form Primitives */
+.card-enterprise {
+  background-color: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+}
+
+.input-enterprise {
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-standard);
+}
+.input-enterprise:focus {
+  outline: none;
+  border-color: var(--color-accent-secondary);
+  box-shadow: 0 0 0 2px var(--focus-ring);
+}
+
+/* Compact Density Adjustments */
+[data-density="compact"] table th,
+[data-density="compact"] table td {
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+}

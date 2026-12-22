@@ -1,8 +1,8 @@
 # Day 5 Controlled Pilot Readiness Report
 
-**Report Date:** `2026-12-22T17:07:24Z`  
-**Scope:** Stages `D5-01` through `D5-08` (Security & Operational Blocker Closure)  
-**Baseline:** Frozen Day 4 workspace (no Day 4 UI modifications, no migration rewrites, no database/WAL/SHM edits)  
+**Report Date:** `2026-12-22T17:32:52Z` *(Updated Day 5.2)*  
+**Scope:** Stages `D5-01` through `D5-08` + **Day 5.2 Migration-Chain Reconciliation & PG 16 Validation**  
+**Baseline:** Frozen Day 4 workspace (no Day 4 UI modifications, no `001`–`006` migration rewrites, no `/123*` or `data/` edits)  
 **Git Branch / Commit / PR:** `BLOCKED` — Git commands, branching, commits, and PR creation are prohibited by active workspace operating rules.
 
 ---
@@ -11,8 +11,8 @@
 
 | Release Stage | Decision | Rationale |
 |---|---|---|
-| **Commercial Demonstration** | **READY** | Auth gate, least-privilege read-only preview, Day 4 UI, live health/readiness probes, and all 4 automated suites pass fresh (324/324 assertions). Uses synthetic demo data and does not rely on live PostgreSQL `app.is_superadmin` bypass. |
-| **Controlled Pilot** | **NO-GO** | Release-critical blockers remain open: `006_secure_tenant_rls.sql` has **not** been executed against live PostgreSQL 16 staging (`D5-02 BLOCKED`), `001`→`005` `tax_rules` migration-chain collision requires DBA reconciliation, Python/mobile lockfiles & vulnerability audits are incomplete (`D5-03`/`D5-04`), 4 GCC jurisdictions lack recorded legal SME sign-off (`D5-05`), and headless browser visual QA is unexecuted (`D5-06`). |
+| **Commercial Demonstration** | **READY** | Auth gate, least-privilege read-only preview, Day 4 UI, live health/readiness probes, and all 4 automated suites pass fresh (**324/324 assertions**). Uses synthetic demo data and does not rely on live PostgreSQL `app.is_superadmin` bypass. |
+| **Controlled Pilot** | **NO-GO** | Release-critical blockers remain open: `003_seed_data.sql` has **30 invalid non-hex UUID literals** (`B-02b`), `001`→`005` `tax_rules` collision requires DBA-approved baseline sequencing (`B-02a`), `006` has inner `BEGIN;/COMMIT;` conflicting with `PostgresPlatformAdapter.runMigrations()` (`B-02c`), live PG 16 staging/clean-install/upgrade/RLS tests are `BLOCKED` (`B-01`, no PG binaries or `DATABASE_URL`), admin bootstrap shares one initial password across seeded users without forced MFA/rotation, Python/mobile lockfiles & audits are `BLOCKED`, 4 GCC jurisdictions lack recorded legal SME sign-off, and headless browser visual QA is `BLOCKED`. |
 | **Production** | **NO-GO** | Dependent on Controlled Pilot acceptance plus independent security penetration testing, production key/vault provisioning, backups/DR drills, and regulatory sign-off. |
 
 ---
@@ -20,15 +20,17 @@
 ## 2. Repository & Baseline Identification
 
 - **SQL Migrations Present (`infrastructure/database/migrations/`):**
-  - `001_initial_schema.sql` (580 lines)
-  - `002_indexes_and_rls.sql` (240 lines — **P0 vulnerability source**)
-  - `003_seed_data.sql` (clean: zero `is_superadmin`, `SECURITY DEFINER`, `BYPASSRLS`, or `GRANT`/`REVOKE` refs)
-  - `004_g3_g4_recovery_schema.sql` (220 lines — strict tenant-only RLS, immutable `audit_logs` triggers)
-  - `005_compliance_rag_governance.sql` (179 lines — strict RLS on 4 tenant tables + tenant-or-global on 3 tables)
-  - **`006_secure_tenant_rls.sql` (NEW, forward-only, NOT auto-applied)**
-- **Verification Harness Added:** `scripts/verify-pg16-rls.sql` (non-destructive, rollback-safe PG 16 test script)
-- **Adapter Hardened:** `apps/api/src/persistence/PostgresPlatformAdapter.ts` (strict canonical UUID regex on line 88)
-- **Database Files Untouched:** `/123`, `/123-shm`, `/123-wal` were not modified.
+  - `001_initial_schema.sql` (579 lines — 37 tables incl. legacy `tax_rules` @ L336, `tax_rule_versions` @ L352)
+  - `002_indexes_and_rls.sql` (239 lines — **P0 vulnerability source**: 52 non-comment `is_superadmin` refs across 26 policies)
+  - `003_seed_data.sql` (107 lines — **NEW P1 blocker `B-02b`**: **30 invalid non-hex UUID literals**: `p0000000-...`, `r0000000-...`, `t0000000-...`, `u0000000-...`, `tu000000-...`)
+  - `004_g3_g4_recovery_schema.sql` (219 lines — strict tenant-only RLS on 9 tables via raw `::uuid` cast; unguarded `CREATE EXTENSION vector`; immutable `audit_logs` triggers)
+  - `005_compliance_rag_governance.sql` (178 lines — **P1 blocker `B-02a`**: colliding `CREATE TABLE IF NOT EXISTS tax_rules`; raw `::uuid` RLS cast; `UNIQUE (rule_id, version)` without `tenant_id`)
+  - `006_secure_tenant_rls.sql` (232 lines — forward-only RLS remediation, NOT auto-applied; **NEW P2 `B-02c`**: contains inner `BEGIN;/COMMIT;` conflicting with `PostgresPlatformAdapter.runMigrations()`)
+  - **`007_reconcile_tax_rules_separation.sql` (NEW Day 5.2, forward-only, NOT auto-applied, no inner `BEGIN;/COMMIT;`)** — creates `governed_tax_rules` (`UNIQUE NULLS NOT DISTINCT`), `tax_rule_identity_map`, and read-only view `v_tax_rules_reconciliation` with strict FORCE RLS while preserving legacy `tax_rules` and `tax_rule_versions` untouched.
+- **ADR Added (Day 5.2):** `docs/architecture/DAY5_TAX_RULE_SCHEMA_RECONCILIATION.md` (ADR-013, status: `REQUIRES_APPROVAL`)
+- **Verification Harness Present:** `scripts/verify-pg16-rls.sql` (246 lines, non-destructive, rollback-safe PG 16 Checks `0..11`)
+- **Adapter Hardened:** `apps/api/src/persistence/PostgresPlatformAdapter.ts` (strict canonical UUID regex on line 88; `runMigrations()` wraps each file in `BEGIN...COMMIT`)
+- **Database Files Untouched:** `/123`, `/123-shm`, `/123-wal`, and `data/` were not modified.
 - **No Live Gemini Calls:** All verification suites executed with `GEMINI_API_KEY=` unset.
 
 ---
@@ -103,11 +105,36 @@
 
 ---
 
-## 5. Live PostgreSQL 16 Security Testing (D5-02)
+## 5. Live PostgreSQL 16 Validation — Clean Install, Upgrade & RLS (Day 5.2 Phases 4–6)
 
-- **Status:** **`BLOCKED`** — No PostgreSQL binaries (`psql`, `postgres`, `pg_ctl`, `initdb`) and no `DATABASE_URL` / `PGHOST` / `PGPORT` / `POSTGRES*` env vars exist in this container.
-- **Prepared Artifact:** `scripts/verify-pg16-rls.sql` (non-destructive; seeds 2 synthetic tenants inside `BEGIN ... ROLLBACK` and drops privileges via `SET LOCAL ROLE taxation_app_rw`). Covers Checks `0..11`: zero `is_superadmin` policies, `ENABLE + FORCE RLS` on 28 tables, `NOSUPERUSER / NOBYPASSRLS / non-owner` audit, missing/invalid tenant fail-closed, forged `app.is_superadmin='true'` rejection, cross-tenant `SELECT`/`UPDATE`/`DELETE`/`INSERT` blocking, pool-reset leak check, and `audit_logs` `DELETE` block.
-- **Evidence Timestamp / Execution:** `NOT_EXECUTED` (awaiting approved PostgreSQL 16 staging instance).
+- **Clean Database Validation (Phase 4):** **`BLOCKED`** — No PostgreSQL binaries (`psql`, `postgres`, `pg_ctl`, `initdb`), no Docker/Podman, and no `DATABASE_URL` / `PGHOST` / `PGPORT` / `POSTGRES*` env vars exist in this container. Additionally, even with PG 16 available, verbatim `001`→`007` would fail at `003` (30 invalid UUIDs) and `005` (`tax_rules` collision) until DBA approves the baseline patch documented in ADR-013 Section 6.
+- **Existing Database Upgrade Test (Phase 5):** **`BLOCKED`** — Same environment blocker (no PostgreSQL 16 engine available).
+- **Live PostgreSQL 16 RLS Certification (Phase 6 / `B-01`):** **`BLOCKED`** — Must **not** run until `B-02` is closed and DBA authorizes staging.
+- **Prepared Artifact:** `scripts/verify-pg16-rls.sql` (non-destructive; seeds 2 synthetic tenants inside `BEGIN ... ROLLBACK` and drops privileges via `SET LOCAL ROLE taxation_app_rw`). Covers Checks `0..11`.
+- **Harness Coverage Gaps Identified in Day 5.2 Review (to expand before final `B-01` sign-off):**
+  1. Data-level `SELECT`/`INSERT` isolation tests for `tenants` and `roles` are checked for `FORCE RLS` in Check 1, but not yet exercised by row queries in Checks `3..11`.
+  2. `audit_logs` `UPDATE` denial is not tested separately from `DELETE` (Check 11 tests `DELETE` only).
+  3. Role inheritance / `rolinherit` and `SECURITY DEFINER` function audit are not yet asserted in Check 2.
+  4. Tables from `004`/`005` (9 + 7 tables) and `007` (`governed_tax_rules`, `tax_rule_identity_map`) are not yet included in Check 1's 28-table array.
+- **Evidence Timestamp / Execution:** `NOT_EXECUTED` (awaiting `B-02` closure and approved PostgreSQL 16 staging instance).
+
+### 5.1 Administrator Bootstrap Security Review (Day 5.2 Phase 7)
+
+Inspected `apps/api/src/modules/e2e/e2e.router.ts:211-316,448-459` and `apps/api/src/persistence/SqlitePlatformStore.ts:1263-1383`.
+
+| Control Requirement | Status | Observed Implementation / Gap |
+|---|---|---|
+| No hardcoded / `admin/admin` default password | **VERIFIED** | `password_hash` initializes `NULL` unless `DEMO_USER_PASSWORD` (`>= 12` chars) is supplied via env. |
+| Bootstrap gated by server env secret | **VERIFIED** | Returns `503 BOOTSTRAP_DISABLED` when `BOOTSTRAP_SECRET` is unset or `< 16` chars; blank placeholder in `.env.example`; timing-safe comparison (`crypto.timingSafeEqual` over SHA-256). |
+| One-time lock & no overwrite | **VERIFIED** | Locked transactionally via `e2e_meta.bootstrap_claimed='true'` (`409 BOOTSTRAP_ALREADY_CLAIMED`); updates only `WHERE password_hash IS NULL`. |
+| Password hashing & rate limiting | **VERIFIED** | Unique random 16-byte salt + `scrypt` (`64` bytes); rate-limited (`e2e-bootstrap`: 10/15m/IP; `e2e-login`: 60/15m/IP, 10/15m/IP+acct, 25/15m/acct). |
+| Explicit tenant scope | **VERIFIED** | `u-superadmin` (`superadmin@gccholdings.demo`) scoped explicitly to `SEEDED_TENANT_A` (`a0000000-0000-0000-0000-000000000001`). |
+| Secret never logged / returned | **VERIFIED** | `BOOTSTRAP_SECRET` never appears in SQL migrations, logs, or API payloads. |
+| Unique password per account (no shared initial secret) | **FAILED (Gap)** | `claimBootstrapPassword()` (`SqlitePlatformStore.ts:1371-1375`) writes the same submitted password (differently salted) to **all** uninitialized seeded users including Tenant B (`u-tenant-b`). Must separate before Controlled Pilot. |
+| Mandatory password change on first login | **FAILED (Gap)** | No `must_change_password` flag or forced rotation workflow exists. |
+| Mandatory MFA enrollment on admin bootstrap | **FAILED (Gap)** | `u-superadmin` seeds with `mfa_enabled = 0`. TOTP endpoint exists (`/auth/mfa/enroll`) and is enforced when `mfa_enabled = 1`, but enrollment is optional; SQLite stores `mfa_secret` unencrypted (unlike PG `004` column `mfa_secret_encrypted`). |
+| Admin username `admin` vs email | **VERIFIED (Note)** | Design uses email `superadmin@gccholdings.demo` rather than literal `admin` username. |
+| Post-setup enrollment closure | **VERIFIED (Partial)** | Bootstrap endpoint permanently closes after claim (`409`); seeded superadmin remains active for demo use (no separate break-glass disable flow). |
 
 ---
 
@@ -163,9 +190,9 @@ Source of truth: `apps/api/src/persistence/SqlitePlatformStore.ts:570–590`. **
 
 ---
 
-## 10. Day 4 Regression Rerun (D5-07 — Fresh Execution)
+## 10. Day 4 Regression Rerun (Day 5.2 Phase 8 — Fresh Execution)
 
-Executed fresh on **`2026-12-22T17:06:57Z`** with `GEMINI_API_KEY=` unset:
+Executed fresh on **`2026-12-22T17:32:20Z`** with `GEMINI_API_KEY=` unset (baseline target: `324/324`):
 
 | Suite | Target | Executed Result | Status |
 |---|---|---|---|
@@ -173,20 +200,25 @@ Executed fresh on **`2026-12-22T17:06:57Z`** with `GEMINI_API_KEY=` unset:
 | `scripts/verify-day3-ops.ts` | 20/20 | **20 PASSED, 0 FAILED** | VERIFIED |
 | `scripts/run-all-tests.ts` | 255/255 | **255 PASSED, 0 FAILED** | VERIFIED |
 | `scripts/verify-all-e2e.ts` | 29/29 | **29 PASSED, 0 FAILED** | VERIFIED |
-| `python3 -m py_compile apps/ai-service/main.py` | Clean syntax | **`PY_COMPILE_OK`** | VERIFIED |
-| `bun audit` (root JS/TS) | 0 vulns | **0 vulnerabilities (278 packages)** | VERIFIED |
+| **Combined Automated Total** | **324/324** | **324 PASSED, 0 FAILED** | **VERIFIED** |
+| `007_reconcile_tax_rules_separation.sql` static checks | Clean PG16 DDL | Verified post-write *(zero `is_superadmin`, zero inner `BEGIN/COMMIT`, zero `DROP TABLE`, zero `ALTER` on legacy `tax_rules`)* | IMPLEMENTED_NOT_TESTED |
 | `006_secure_tenant_rls.sql` static parity | 26 tables, 0 bypass | **26/26 covered (+2), 0 non-comment `is_superadmin` refs** | VERIFIED |
 
 ---
 
 ## 11. Outstanding Blockers Register
 
-| ID | Priority | Blocker | Owner | Required Action & Closing Evidence |
-|---|---|---|---|---|
-| **B-01** | **P0** | Live PostgreSQL 16 execution of `006_secure_tenant_rls.sql` & `scripts/verify-pg16-rls.sql` | DBA / DevSecOps | Provision PG 16 staging + `taxation_app_rw` (`NOBYPASSRLS`, non-owner); attach raw `psql` output showing Checks `0..11` PASS with timestamp & PG version. |
-| **B-02** | **P1** | `001`→`005` `tax_rules` `tenant_id` schema collision | Backend / DBA | Approve forward reconciliation migration so fresh `001..006` executes cleanly with zero manual edits. |
-| **B-03** | **P1** | Python lockfile with hashes & `pip-audit` (`apps/ai-service`) | DevSecOps | Run `pip-compile --generate-hashes`, clean-venv install test, `pip-audit`, and review `google-genai==0.1.1` + unused deps. |
-| **B-04** | **P1** | Mobile `package-lock.json`, `npm ci`, `npm audit`, `expo-doctor` (`apps/mobile`) | Mobile Eng | Generate lockfile with npm, commit reproducible build check, and document supported Node/Expo/RN versions. |
-| **B-05** | **P1** | Legal SME sign-off for QA, BH, OM, KW (+ external memo check for AE/SA) | Tax / Legal SME | Obtain dated, signed approval memos before enabling non-AE/SA jurisdictions in pilot. |
-| **B-06** | **P1** | Automated multi-viewport & Arabic RTL browser visual QA | QA Lead | Run Playwright/browser suite on staging and attach baseline vs current screenshots. |
-| **B-07** | **Policy** | Git branch / commit / PR creation | Founder / Release Mgr | Prohibited in this workspace; apply verified patch on a dedicated Day 5 branch outside this environment if required. |
+| ID | Priority | Blocker | Status | Owner | Required Action & Closing Evidence |
+|---|---|---|---|---|---|
+| **B-01** | **P0** | Live PostgreSQL 16 execution of `006` + `007` & `scripts/verify-pg16-rls.sql` (incl. Checks `0..11` + expanded `004`/`005`/`007` coverage) | `BLOCKED` | DBA / DevSecOps | **Wait for `B-02` closure.** Provision PG 16 staging + `taxation_app_rw` (`NOBYPASSRLS`, non-owner); attach raw `psql` output with timestamp & PG version. |
+| **B-02a** | **P1** | `001`→`005` `tax_rules` `tenant_id` / `jurisdiction` schema collision | `REQUIRES_APPROVAL` | Backend / DBA | Ratify ADR-013 (`governed_tax_rules` separation) and approve `005` baseline sequencing so `001..007` executes cleanly. |
+| **B-02b** | **P1** | `003_seed_data.sql` contains **30 invalid non-hex UUID literals** (`p/r/t/u/tu000000-...`) | `REQUIRES_APPROVAL` | Backend / DBA | Approve replacing non-hex UUIDs with valid RFC-4122 hex UUIDs prior to clean PG 16 execution. |
+| **B-02c** | **P2** | `006_secure_tenant_rls.sql` inner `BEGIN;/COMMIT;` conflicts with `PostgresPlatformAdapter.runMigrations()` outer transaction | `REQUIRES_APPROVAL` | DBA | Confirm removal of inner `BEGIN;/COMMIT;` or mandate `psql --single-transaction` CLI runner. |
+| **B-02d** | **P2** | `004`/`005` RLS policies use raw `::uuid` cast instead of `public.current_tenant_id()` | `REQUIRES_APPROVAL` | Backend / DBA | Align via forward-only policy migration after `006`. |
+| **B-02e** | **P2** | `005` `UNIQUE (rule_id, version)` lacks `tenant_id` | `IMPLEMENTED_NOT_TESTED` | Backend / DBA | Remediated in `007`'s `governed_tax_rules` using PG 16 `UNIQUE NULLS NOT DISTINCT (tenant_id, rule_id, version)`. |
+| **B-03** | **P1** | Python lockfile with hashes & `pip-audit` (`apps/ai-service`) | `BLOCKED` | DevSecOps | Run `pip-compile --generate-hashes`, clean-venv install test, `pip-audit`, and review `google-genai==0.1.1` + unused deps. |
+| **B-04** | **P1** | Mobile `package-lock.json`, `npm ci`, `npm audit`, `expo-doctor` (`apps/mobile`) | `BLOCKED` | Mobile Eng | Generate lockfile with npm, commit reproducible build check, and document supported Node/Expo/RN versions. |
+| **B-05** | **P1** | Legal SME sign-off for QA, BH, OM, KW (+ external memo check for AE/SA) | `REQUIRES_APPROVAL` | Tax / Legal SME | Obtain dated, signed approval memos before enabling non-AE/SA jurisdictions in pilot. |
+| **B-06** | **P1** | Automated multi-viewport & Arabic RTL browser visual QA | `BLOCKED` | QA Lead | Run Playwright/browser suite on staging and attach baseline vs current screenshots. |
+| **B-07** | **Policy** | Git branch / commit / PR creation | `BLOCKED` | Founder / Release Mgr | Prohibited in this workspace; apply verified patch on a dedicated Day 5 branch outside this environment if required. |
+| **B-08** | **P1** | Admin bootstrap gaps: shared initial password across seeded users (incl. Tenant B), no `must_change_password`, optional MFA, plaintext SQLite `mfa_secret` | `FAILED` | Backend / Security | Require per-user enrollment tokens, mandatory rotation, forced admin MFA enrollment, and encrypted TOTP secret storage before Controlled Pilot. |

@@ -24,7 +24,7 @@ interface PersonaSwitcherModalProps {
   isOpen: boolean;
   onClose: () => void;
   currentPersona: ConsultancyUserPersona;
-  onSelectPersona: (persona: ConsultancyUserPersona) => void;
+  onSelectPersona: (persona: ConsultancyUserPersona) => boolean | void;
   currentLang: Language;
 }
 

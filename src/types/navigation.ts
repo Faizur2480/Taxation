@@ -473,10 +473,10 @@ export const NAV_ITEMS: NavItemConfig[] = [
 ];
 
 export const FINANCIAL_PERIODS = [
+  { id: '2026-FY', labelEn: 'FY 2026', labelAr: 'السنة المالية 2026' },
   { id: '2026-Q4', labelEn: 'Q4 2026', labelAr: 'الربع الرابع 2026' },
   { id: '2026-Q3', labelEn: 'Q3 2026', labelAr: 'الربع الثالث 2026' },
   { id: '2026-Q2', labelEn: 'Q2 2026', labelAr: 'الربع الثاني 2026' },
-  { id: '2026-FY', labelEn: 'FY 2026', labelAr: 'السنة المالية 2026' },
   { id: '2025-FY', labelEn: 'FY 2025', labelAr: 'السنة المالية 2025' },
 ] as const;
 
@@ -493,6 +493,17 @@ export interface OrganizationTenant {
 }
 
 export const DEMO_ORGANIZATIONS: OrganizationTenant[] = [
+  {
+    id: 'tenant-gulf-holdings-000',
+    nameEn: 'Gulf Holdings Group',
+    nameAr: 'مجموعة الخليج القابضة',
+    country: 'United Arab Emirates',
+    flag: '🇦🇪',
+    entityCount: 16,
+    currency: 'AED',
+    tier: 'Holding Group',
+    status: 'ACTIVE',
+  },
   {
     id: 'tenant-gcc-corp-001',
     nameEn: 'Al-Futtaim GCC Holdings Ltd.',

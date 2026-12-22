@@ -10,6 +10,9 @@ import { formatMoney as formatMoneyUtil } from '../../packages/transaction-engin
 import { ConsultancyUserPersona } from '../types/rbac';
 import { WorkspaceMode } from '../types/navigation';
 import { CONSULTANCY_PERSONAS } from '../data/consultancyData';
+import type { AuthSessionPayload } from '../components/auth/AuthGate';
+
+export type AuthMode = 'signed_out' | 'authenticated' | 'restricted_preview';
 
 export interface WorkspaceContextValue {
   workspace: IWorkspaceContext;
@@ -24,20 +27,104 @@ export interface WorkspaceContextValue {
   currentLang: 'en' | 'ar';
   toggleLang: () => void;
   currentPersona: ConsultancyUserPersona;
-  switchPersona: (persona: ConsultancyUserPersona) => void;
+  switchPersona: (persona: ConsultancyUserPersona) => boolean;
   workspaceMode: WorkspaceMode;
   setWorkspaceMode: (mode: WorkspaceMode) => void;
   financialPeriod: string;
   setFinancialPeriod: (period: string) => void;
+  // Auth gate state (token strictly in JS memory — never localStorage/sessionStorage)
+  authMode: AuthMode;
+  isAuthenticated: boolean;
+  isRestrictedPreview: boolean;
+  authToken: string | null;
+  authEmail: string | null;
+  completeSignIn: (session: AuthSessionPayload) => void;
+  enterRestrictedPreview: () => void;
+  signOut: () => Promise<void>;
+  canSwitchPersonas: boolean;
 }
 
 const authService = AuthorizationService.getInstance();
 const defaultTenantId = 'a0000000-0000-0000-0000-000000000001';
 
+// Non-privileged least-privilege persona used when unauthenticated or in restricted read-only preview.
+// NEVER defaults to SUPER_ADMIN.
+const PREVIEW_PERSONA: ConsultancyUserPersona = {
+  id: 'usr-ae-acc-01',
+  nameEn: 'Read-Only Preview',
+  nameAr: 'معاينة للعرض فقط',
+  email: 'preview@gulftax.local',
+  avatar: '',
+  initials: 'PV',
+  role: 'CLIENT_USER',
+  roleLabelEn: 'Restricted Read-Only Preview',
+  roleLabelAr: 'معاينة محدودة (قراءة فقط)',
+  roleCategory: 'EXTERNAL_CLIENT',
+  assignedCountry: 'ALL',
+  canSelectCountry: true,
+  hasFullCountryClientAccess: false,
+  assignedClientIds: [],
+  permissions: ['dashboard:read', 'reports:read'],
+  responsibilitiesEn: ['Inspect consolidated KPI summaries and tax analytics in read-only mode'],
+  responsibilitiesAr: ['استعراض المؤشرات والتحليلات الضريبية بوضع القراءة فقط'],
+};
+
+const PRIVILEGED_ROLES = new Set<string>([
+  'SUPER_ADMIN',
+  'COMPANY_ADMIN',
+  'CFO',
+  'TAX_DIRECTOR',
+  'PRACTICE_MANAGER',
+]);
+
+function buildSafePreviewWorkspace(lang: 'en' | 'ar', jurCode = 'ALL'): IWorkspaceContext {
+  const isAll = jurCode === 'ALL' || jurCode === 'ALL_GCC';
+  const curMap: Record<string, WorkspaceCurrencyInfo> = {
+    ALL: { isoCode: 'AED', symbol: lang === 'ar' ? 'د.إ' : 'AED', decimalPlaces: 2 },
+    ALL_GCC: { isoCode: 'AED', symbol: lang === 'ar' ? 'د.إ' : 'AED', decimalPlaces: 2 },
+    UAE: { isoCode: 'AED', symbol: lang === 'ar' ? 'د.إ' : 'AED', decimalPlaces: 2 },
+    AE: { isoCode: 'AED', symbol: lang === 'ar' ? 'د.إ' : 'AED', decimalPlaces: 2 },
+    SAU: { isoCode: 'SAR', symbol: lang === 'ar' ? 'ر.س' : 'SAR', decimalPlaces: 2 },
+    SA: { isoCode: 'SAR', symbol: lang === 'ar' ? 'ر.س' : 'SAR', decimalPlaces: 2 },
+    QAT: { isoCode: 'QAR', symbol: lang === 'ar' ? 'ر.ق' : 'QAR', decimalPlaces: 2 },
+    QA: { isoCode: 'QAR', symbol: lang === 'ar' ? 'ر.ق' : 'QAR', decimalPlaces: 2 },
+    BHR: { isoCode: 'BHD', symbol: lang === 'ar' ? 'د.ب' : 'BHD', decimalPlaces: 3 },
+    BH: { isoCode: 'BHD', symbol: lang === 'ar' ? 'د.ب' : 'BHD', decimalPlaces: 3 },
+    OMN: { isoCode: 'OMR', symbol: lang === 'ar' ? 'ر.ع' : 'OMR', decimalPlaces: 3 },
+    OM: { isoCode: 'OMR', symbol: lang === 'ar' ? 'ر.ع' : 'OMR', decimalPlaces: 3 },
+    KWT: { isoCode: 'KWD', symbol: lang === 'ar' ? 'د.ك' : 'KWD', decimalPlaces: 3 },
+    KW: { isoCode: 'KWD', symbol: lang === 'ar' ? 'د.ك' : 'KWD', decimalPlaces: 3 },
+  };
+  const activeCurrency = curMap[jurCode] || curMap.ALL;
+  const normalizedCode = isAll ? 'ALL' : jurCode;
+
+  return {
+    tenantId: defaultTenantId,
+    jurisdictionId: `jur-${normalizedCode.toLowerCase()}`,
+    jurisdictionCode: normalizedCode,
+    jurisdictionName: isAll ? (lang === 'ar' ? 'جميع دول الخليج' : 'All GCC') : normalizedCode,
+    isConsolidatedAllGCC: isAll,
+    role: 'AUDITOR',
+    isSuperAdmin: false,
+    permissions: ['company.read', 'entity.read', 'transaction.read', 'tax.read', 'compliance.read', 'document.read', 'risk.read', 'report.generate'] as PermissionCode[],
+    accessibleEntityIds: [],
+    defaultCurrency: activeCurrency,
+    reportingCurrency: activeCurrency,
+    allAuthorizedJurisdictions: [
+      { jurisdictionId: 'jur-all', jurisdictionCode: 'ALL', jurisdictionName: 'All GCC', countryName: 'GCC Consolidated', role: 'AUDITOR', currency: curMap.ALL },
+      { jurisdictionId: 'jur-uae', jurisdictionCode: 'UAE', jurisdictionName: 'United Arab Emirates', countryName: 'United Arab Emirates', role: 'AUDITOR', currency: curMap.UAE },
+      { jurisdictionId: 'jur-sau', jurisdictionCode: 'SAU', jurisdictionName: 'Saudi Arabia', countryName: 'Kingdom of Saudi Arabia', role: 'AUDITOR', currency: curMap.SAU },
+      { jurisdictionId: 'jur-qat', jurisdictionCode: 'QAT', jurisdictionName: 'Qatar', countryName: 'State of Qatar', role: 'AUDITOR', currency: curMap.QAT },
+      { jurisdictionId: 'jur-bhr', jurisdictionCode: 'BHR', jurisdictionName: 'Bahrain', countryName: 'Kingdom of Bahrain', role: 'AUDITOR', currency: curMap.BHR },
+      { jurisdictionId: 'jur-omn', jurisdictionCode: 'OMN', jurisdictionName: 'Oman', countryName: 'Sultanate of Oman', role: 'AUDITOR', currency: curMap.OMN },
+      { jurisdictionId: 'jur-kwt', jurisdictionCode: 'KWT', jurisdictionName: 'Kuwait', countryName: 'State of Kuwait', role: 'AUDITOR', currency: curMap.KWT },
+    ],
+  };
+}
+
 const WorkspaceContext = createContext<WorkspaceContextValue | null>(null);
 
 export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  // 1. Language State
   const [currentLang, setCurrentLang] = useState<'en' | 'ar'>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('gcc_tax_lang');
@@ -46,22 +133,31 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return 'en';
   });
 
-  // 2. Dual Workspace Mode ('practice' | 'business')
   const [workspaceMode, setWorkspaceModeState] = useState<WorkspaceMode>(() => {
     if (typeof window !== 'undefined') {
       const saved = localStorage.getItem('gcc_tax_workspace_mode');
-      return saved === 'business' || saved === 'practice' ? saved : 'practice';
+      return saved === 'business' || saved === 'practice' ? saved : 'business';
     }
-    return 'practice';
+    return 'business';
   });
 
-  // 3. Financial Period Selector
   const [financialPeriod, setFinancialPeriodState] = useState<string>(() => {
     if (typeof window !== 'undefined') {
-      return localStorage.getItem('gcc_tax_period') || '2026-Q4';
+      return localStorage.getItem('gcc_tax_period') || '2026-FY';
     }
-    return '2026-Q4';
+    return '2026-FY';
   });
+
+  // Authentication state (memory only — zero token persistence in web storage)
+  const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
+  const [authToken, setAuthToken] = useState<string | null>(null);
+  const [authEmail, setAuthEmail] = useState<string | null>(null);
+
+  // Default strictly to least-privilege preview persona (NEVER SUPER_ADMIN)
+  const [currentPersona, setCurrentPersona] = useState<ConsultancyUserPersona>(PREVIEW_PERSONA);
+  const [workspace, setWorkspace] = useState<IWorkspaceContext>(() =>
+    buildSafePreviewWorkspace(currentLang, 'ALL')
+  );
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -93,33 +189,121 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setCurrentLang((prev) => (prev === 'en' ? 'ar' : 'en'));
   }, []);
 
-  // 4. Active Persona State
-  const [currentPersona, setCurrentPersona] = useState<ConsultancyUserPersona>(CONSULTANCY_PERSONAS[0]);
+  const isAuthenticated = authMode === 'authenticated' && Boolean(authToken);
+  const isRestrictedPreview = authMode === 'restricted_preview';
+  const canSwitchPersonas = isAuthenticated && workspace.isSuperAdmin;
 
-  // 5. Active Workspace Context State
-  const [workspace, setWorkspace] = useState<IWorkspaceContext>(() => {
-    try {
-      const initialCode = currentPersona.role === 'SUPER_ADMIN' ? 'ALL' : currentPersona.assignedCountry;
-      return authService.resolveWorkspaceContext(currentPersona.id, defaultTenantId, initialCode);
-    } catch {
-      return authService.resolveWorkspaceContext('usr-global-01', defaultTenantId, 'ALL');
-    }
-  });
+  const completeSignIn = useCallback(
+    (session: AuthSessionPayload) => {
+      const serverRole = session.user.role as AppRole;
+      const isServerSuperAdmin = serverRole === 'SUPER_ADMIN';
+      setAuthToken(session.accessToken);
+      setAuthEmail(session.user.email);
+      setAuthMode('authenticated');
 
-  const switchPersona = useCallback((persona: ConsultancyUserPersona) => {
-    setCurrentPersona(persona);
-    try {
-      const requestedJur = persona.role === 'SUPER_ADMIN' ? 'ALL' : persona.assignedCountry;
-      const newWorkspace = authService.resolveWorkspaceContext(persona.id, defaultTenantId, requestedJur);
-      setWorkspace(newWorkspace);
-    } catch {
-      const fallback = authService.resolveWorkspaceContext(persona.id, defaultTenantId);
-      setWorkspace(fallback);
+      const matchedPersona =
+        CONSULTANCY_PERSONAS.find((p) => p.role === serverRole) || {
+          ...PREVIEW_PERSONA,
+          id: session.user.id,
+          nameEn: session.user.fullName,
+          nameAr: session.user.fullName,
+          email: session.user.email,
+          initials: session.user.fullName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0]?.toUpperCase() || '')
+            .join('') || 'U',
+          role: serverRole as ConsultancyUserPersona['role'],
+          roleLabelEn: serverRole.replace(/_/g, ' '),
+          roleLabelAr: serverRole.replace(/_/g, ' '),
+          assignedCountry: 'ALL' as const,
+          canSelectCountry: true,
+          hasFullCountryClientAccess: isServerSuperAdmin,
+          permissions: session.user.permissions,
+        };
+
+      setCurrentPersona(matchedPersona);
+
+      try {
+        const resolved = authService.resolveWorkspaceContext(
+          matchedPersona.id,
+          defaultTenantId,
+          isServerSuperAdmin ? 'ALL' : matchedPersona.assignedCountry
+        );
+        setWorkspace({
+          ...resolved,
+          tenantId: session.user.tenantId || resolved.tenantId,
+          role: serverRole,
+          isSuperAdmin: isServerSuperAdmin,
+        });
+      } catch {
+        const base = buildSafePreviewWorkspace(currentLang, 'ALL');
+        setWorkspace({
+          ...base,
+          tenantId: session.user.tenantId || base.tenantId,
+          role: serverRole,
+          isSuperAdmin: isServerSuperAdmin,
+          permissions: (session.user.permissions as PermissionCode[]) || base.permissions,
+        });
+      }
+    },
+    [currentLang]
+  );
+
+  const enterRestrictedPreview = useCallback(() => {
+    setAuthToken(null);
+    setAuthEmail(null);
+    setAuthMode('restricted_preview');
+    setCurrentPersona(PREVIEW_PERSONA);
+    setWorkspace(buildSafePreviewWorkspace(currentLang, 'ALL'));
+  }, [currentLang]);
+
+  const signOut = useCallback(async () => {
+    if (authToken) {
+      await fetch('/api/v1/e2e/auth/logout', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${authToken}` },
+      }).catch(() => {});
     }
-  }, []);
+    setAuthToken(null);
+    setAuthEmail(null);
+    setAuthMode('signed_out');
+    setCurrentPersona(PREVIEW_PERSONA);
+    setWorkspace(buildSafePreviewWorkspace(currentLang, 'ALL'));
+  }, [authToken, currentLang]);
+
+  // Prevent privilege escalation in demo/preview or non-admin sessions
+  const switchPersona = useCallback(
+    (persona: ConsultancyUserPersona): boolean => {
+      if (!isAuthenticated) {
+        if (PRIVILEGED_ROLES.has(persona.role)) {
+          return false;
+        }
+        return false;
+      }
+      if (!workspace.isSuperAdmin && PRIVILEGED_ROLES.has(persona.role)) {
+        return false;
+      }
+      setCurrentPersona(persona);
+      try {
+        const requestedJur = persona.role === 'SUPER_ADMIN' ? 'ALL' : persona.assignedCountry;
+        const newWorkspace = authService.resolveWorkspaceContext(persona.id, defaultTenantId, requestedJur);
+        setWorkspace(newWorkspace);
+      } catch {
+        setWorkspace(buildSafePreviewWorkspace(currentLang, persona.assignedCountry));
+      }
+      return true;
+    },
+    [isAuthenticated, workspace.isSuperAdmin, currentLang]
+  );
 
   const switchJurisdiction = useCallback(
     async (targetCode: string): Promise<boolean> => {
+      if (!isAuthenticated || isRestrictedPreview) {
+        setWorkspace(buildSafePreviewWorkspace(currentLang, targetCode));
+        return true;
+      }
       try {
         const updated = authService.switchWorkspace(
           currentPersona.id,
@@ -129,25 +313,35 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         );
         setWorkspace(updated);
         return true;
-      } catch (err: any) {
-        console.error('Jurisdiction switch rejected:', err?.message || err);
+      } catch {
+        // Safe fallback inside authorized tenant scope only
+        const allowed = workspace.allAuthorizedJurisdictions.some(
+          (j) => j.jurisdictionCode === targetCode
+        );
+        if (allowed || workspace.isSuperAdmin) {
+          setWorkspace(buildSafePreviewWorkspace(currentLang, targetCode));
+          return true;
+        }
         return false;
       }
     },
-    [currentPersona.id, workspace.tenantId, workspace.jurisdictionCode]
+    [isAuthenticated, isRestrictedPreview, currentLang, currentPersona.id, workspace]
   );
 
   const can = useCallback(
     (permission: PermissionCode): boolean => {
+      if (!isAuthenticated) {
+        return permission.endsWith('.read');
+      }
       if (workspace.isSuperAdmin) return true;
       return workspace.permissions.includes(permission);
     },
-    [workspace.isSuperAdmin, workspace.permissions]
+    [isAuthenticated, workspace.isSuperAdmin, workspace.permissions]
   );
 
   const formatMoney = useCallback(
     (amount: number | string, customCurrency?: string): string => {
-      const cur = customCurrency || workspace.defaultCurrency.isoCode || 'USD';
+      const cur = customCurrency || workspace.defaultCurrency.isoCode || 'AED';
       return formatMoneyUtil({
         amount,
         currency: cur,
@@ -166,7 +360,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       switchJurisdiction,
       can,
       formatMoney,
-      isSuperAdmin: workspace.isSuperAdmin,
+      isSuperAdmin: isAuthenticated && workspace.isSuperAdmin,
       currentRole: workspace.role,
       currentCurrency: workspace.defaultCurrency,
       currentLang,
@@ -177,6 +371,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       setWorkspaceMode,
       financialPeriod,
       setFinancialPeriod,
+      authMode,
+      isAuthenticated,
+      isRestrictedPreview,
+      authToken,
+      authEmail,
+      completeSignIn,
+      enterRestrictedPreview,
+      signOut,
+      canSwitchPersonas,
     };
   }, [
     workspace,
@@ -191,6 +394,15 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setWorkspaceMode,
     financialPeriod,
     setFinancialPeriod,
+    authMode,
+    isAuthenticated,
+    isRestrictedPreview,
+    authToken,
+    authEmail,
+    completeSignIn,
+    enterRestrictedPreview,
+    signOut,
+    canSwitchPersonas,
   ]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

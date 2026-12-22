@@ -17,7 +17,7 @@ import { Sidebar } from './components/shell/Sidebar';
 import { GlobalCommandPalette } from './components/shell/GlobalCommandPalette';
 import { AccessDenied } from './components/shell/AccessDenied';
 import { PersonaSwitcherModal } from './components/shell/PersonaSwitcherModal';
-import { ConsultancyBanner } from './components/shell/ConsultancyBanner';
+import { AuthGate } from './components/auth/AuthGate';
 
 // Views
 import { DashboardView } from './components/views/DashboardView';
@@ -49,7 +49,6 @@ import { AiEmployeesView } from './components/views/AiEmployeesView';
 import { AppRoute, OrganizationTenant, DEMO_ORGANIZATIONS, NAV_ITEMS } from './types/navigation';
 import { GCCCountry } from './types/architecture';
 import {
-  CONSULTANCY_PERSONAS,
   CONSULTANCY_CLIENTS,
   getVisibleClientsForPersona,
 } from './data/consultancyData';
@@ -62,7 +61,11 @@ function AppContent() {
     currentPersona,
     switchPersona,
     switchJurisdiction,
-    can,
+    authMode,
+    isAuthenticated,
+    canSwitchPersonas,
+    completeSignIn,
+    enterRestrictedPreview,
   } = useWorkspace();
 
   const isRTL = currentLang === 'ar';
@@ -75,7 +78,23 @@ function AppContent() {
   const [isPersonaModalOpen, setIsPersonaModalOpen] = useState<boolean>(false);
 
   // Selected Country from Workspace Context
-  const selectedCountry = (workspace.jurisdictionCode === 'ALL' ? 'ALL' : workspace.jurisdictionCode) as GCCCountry | 'ALL';
+  const selectedCountry = (
+    workspace.jurisdictionCode === 'ALL'
+      ? 'ALL'
+      : workspace.jurisdictionCode === 'UAE'
+      ? 'AE'
+      : workspace.jurisdictionCode === 'SAU'
+      ? 'SA'
+      : workspace.jurisdictionCode === 'QAT'
+      ? 'QA'
+      : workspace.jurisdictionCode === 'BHR'
+      ? 'BH'
+      : workspace.jurisdictionCode === 'OMN'
+      ? 'OM'
+      : workspace.jurisdictionCode === 'KWT'
+      ? 'KW'
+      : workspace.jurisdictionCode
+  ) as GCCCountry | 'ALL';
 
   // Organization (Tenant) & Legal Entity State
   const [currentOrg, setCurrentOrg] = useState<OrganizationTenant>(DEMO_ORGANIZATIONS[0]);
@@ -91,11 +110,6 @@ function AppContent() {
   const visibleClients = useMemo(() => {
     return getVisibleClientsForPersona(currentPersona, selectedCountry);
   }, [currentPersona, selectedCountry]);
-
-  const totalCountryClientsCount = useMemo(() => {
-    if (selectedCountry === 'ALL') return CONSULTANCY_CLIENTS.length;
-    return CONSULTANCY_CLIENTS.filter((c) => c.country === selectedCountry).length;
-  }, [selectedCountry]);
 
   // Handle Country Selection through authoritative Workspace context
   const handleSelectCountry = async (country: GCCCountry | 'ALL') => {
@@ -120,12 +134,25 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Check RBAC Route Permissions using central permission checker
+  // Enforce AuthGate before protected workspace access (D4-01)
+  if (authMode === 'signed_out') {
+    return (
+      <ThemeProvider initialTheme="light" initialDensity="comfortable">
+        <AuthGate
+          currentLang={currentLang}
+          onToggleLang={toggleLang}
+          onAuthenticated={completeSignIn}
+          onEnterRestrictedPreview={enterRestrictedPreview}
+        />
+      </ThemeProvider>
+    );
+  }
+
+  // Strict RBAC Route Protection — zero implicit admin escalation
   const activeNavItem = NAV_ITEMS.find((item) => item.id === currentRoute);
   const isRouteRestricted =
     activeNavItem?.requiredPermission === 'admin:all' &&
-    workspace.role !== 'SUPER_ADMIN' &&
-    !workspace.isSuperAdmin;
+    (!isAuthenticated || (workspace.role !== 'SUPER_ADMIN' && !workspace.isSuperAdmin));
 
   // Render Route Content
   const renderMainContent = () => {
@@ -143,14 +170,13 @@ function AppContent() {
       );
     }
 
-    if (isRouteRestricted && currentRoute !== 'settings') {
+    if (isRouteRestricted) {
       return (
         <AccessDenied
           requiredPermission={activeNavItem?.requiredPermission}
-          currentRole={workspace.role}
+          currentRole={isAuthenticated ? workspace.role : 'RESTRICTED_PREVIEW'}
           currentLang={currentLang}
           onNavigateHome={() => setCurrentRoute('dashboard')}
-          onSwitchToAdmin={() => switchPersona(CONSULTANCY_PERSONAS[0])}
         />
       );
     }
@@ -507,19 +533,8 @@ function AppContent() {
             <main
               id="main-content"
               tabIndex={-1}
-              className="flex-1 p-4 sm:p-6 lg:p-8 max-w-[1600px] w-full mx-auto outline-none"
+              className="flex-1 p-4 sm:p-6 lg:px-7 lg:py-5 max-w-[1600px] w-full mx-auto outline-none"
             >
-              {/* Consultancy RBAC Context Banner */}
-              <ConsultancyBanner
-                currentPersona={currentPersona}
-                selectedCountry={selectedCountry}
-                visibleClients={visibleClients}
-                totalCountryClientsCount={totalCountryClientsCount}
-                onOpenPersonaModal={() => setIsPersonaModalOpen(true)}
-                onNavigateToRbac={() => setCurrentRoute('settings')}
-                currentLang={currentLang}
-              />
-
               {renderMainContent()}
             </main>
           </div>
@@ -536,14 +551,16 @@ function AppContent() {
           onToggleLang={toggleLang}
         />
 
-        {/* Persona Switcher & RBAC Simulator Modal */}
-        <PersonaSwitcherModal
-          isOpen={isPersonaModalOpen}
-          onClose={() => setIsPersonaModalOpen(false)}
-          currentPersona={currentPersona}
-          onSelectPersona={switchPersona}
-          currentLang={currentLang}
-        />
+        {/* Persona Switcher & RBAC Simulator Modal — strictly gated for authenticated SUPER_ADMIN */}
+        {canSwitchPersonas && (
+          <PersonaSwitcherModal
+            isOpen={isPersonaModalOpen}
+            onClose={() => setIsPersonaModalOpen(false)}
+            currentPersona={currentPersona}
+            onSelectPersona={switchPersona}
+            currentLang={currentLang}
+          />
+        )}
       </div>
     </ThemeProvider>
   );

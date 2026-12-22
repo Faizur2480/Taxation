@@ -3,24 +3,50 @@ GCC Business Tax & Compliance Intelligence Platform
 AI Orchestration Service (FastAPI + Token-Authenticated Hybrid RAG + Honest Health Checks)
 """
 
-from fastapi import FastAPI, Header, HTTPException, Depends, status
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, Header, HTTPException, Depends, Request, status
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, Field, field_validator
 from typing import List, Optional, Dict
 import datetime
 import hmac
+import logging
 import math
 import os
 import re
 
+logger = logging.getLogger("ai_service")
+
+VALID_JURISDICTIONS = {"AE", "SA", "QA", "BH", "OM", "KW"}
+ISO_DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
 app = FastAPI(
     title="GCC Tax AI Orchestration Service",
     description="Isolated Python/FastAPI microservice for authenticated query classification and tenant-scoped GCC statutory retrieval.",
-    version="1.1.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    version="1.2.0",
+    docs_url="/docs" if os.environ.get("ENABLE_API_DOCS", "").lower() == "true" else None,
+    redoc_url="/redoc" if os.environ.get("ENABLE_API_DOCS", "").lower() == "true" else None,
+    openapi_url="/openapi.json" if os.environ.get("ENABLE_API_DOCS", "").lower() == "true" else None,
 )
 
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+@app.exception_handler(Exception)
+async def safe_exception_handler(_request: Request, _exc: Exception):
+    logger.error("Unhandled AI service error")
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"detail": "Internal AI service error"},
+    )
+
 INTERNAL_TOKEN = os.environ.get("AI_SERVICE_INTERNAL_TOKEN", "").strip()
+# External LLM calls are disabled by default unless explicitly opted in server-side
+LIVE_EXTERNAL_AI_ENABLED = os.environ.get("ALLOW_EXTERNAL_GEMINI_CALLS", "").lower() == "true"
 
 def verify_internal_auth(
     authorization: Optional[str] = Header(None),
@@ -140,6 +166,16 @@ class QuestionClassificationRequest(BaseModel):
     query: str = Field(..., min_length=2, max_length=2000)
     jurisdiction: Optional[str] = Field("AE")
 
+    @field_validator("jurisdiction")
+    @classmethod
+    def validate_jurisdiction(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return "AE"
+        norm = v.strip().upper()
+        if norm not in VALID_JURISDICTIONS:
+            raise ValueError("Unsupported GCC jurisdiction code")
+        return norm
+
 class QuestionClassificationResponse(BaseModel):
     tenant_id: str
     intent: str
@@ -154,6 +190,25 @@ class RAGSearchRequest(BaseModel):
     jurisdiction: Optional[str] = Field(None)
     effective_date: Optional[str] = Field(None)
     top_k: int = Field(5, ge=1, le=10)
+
+    @field_validator("jurisdiction")
+    @classmethod
+    def validate_rag_jurisdiction(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        norm = v.strip().upper()
+        if norm not in VALID_JURISDICTIONS:
+            raise ValueError("Unsupported GCC jurisdiction code")
+        return norm
+
+    @field_validator("effective_date")
+    @classmethod
+    def validate_effective_date(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        if not ISO_DATE_RE.match(v.strip()):
+            raise ValueError("effective_date must be YYYY-MM-DD")
+        return v.strip()
 
 class RAGSourceItem(BaseModel):
     source_id: str
@@ -174,19 +229,13 @@ class RAGSearchResponse(BaseModel):
 
 @app.get("/health", tags=["Diagnostics"])
 def health_check():
-    gemini_configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
-    pg_configured = bool(os.environ.get("DATABASE_URL", "").strip())
     auth_configured = bool(INTERNAL_TOKEN)
     return {
         "status": "HEALTHY" if auth_configured else "DEGRADED_UNCONFIGURED_AUTH",
         "service": "ai-orchestration-service",
         "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "version": "1.1.0",
-        "integrations": {
-            "internal_auth": "CONFIGURED" if auth_configured else "NOT_CONFIGURED",
-            "gemini": "CONFIGURED_UNVERIFIED" if gemini_configured else "NOT_CONFIGURED",
-            "pgvector": "CONFIGURED_UNVERIFIED" if pg_configured else "NOT_CONFIGURED",
-        },
+        "version": "1.2.0",
+        "external_ai_enabled": LIVE_EXTERNAL_AI_ENABLED,
     }
 
 @app.get("/health/live", tags=["Diagnostics"])

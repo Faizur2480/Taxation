@@ -55,9 +55,9 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
   selectedEntity,
   selectedCountry = 'ALL',
   onSelectCountry,
-  currentPersona = CONSULTANCY_PERSONAS[0],
+  currentPersona = CONSULTANCY_PERSONAS.find((p) => p.role === 'CLIENT_USER') || CONSULTANCY_PERSONAS[CONSULTANCY_PERSONAS.length - 1],
   onSelectPersona = () => {},
-  visibleClients = CONSULTANCY_CLIENTS,
+  visibleClients = [],
   currentLang,
   onNavigate,
 }) => {

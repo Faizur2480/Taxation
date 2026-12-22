@@ -85,7 +85,7 @@ export class PostgresPlatformAdapter {
     tenantId: string,
     fn: (client: PoolClient) => Promise<T>
   ): Promise<T> {
-    if (!tenantId || !/^[0-9a-f-]{36}$/i.test(tenantId)) {
+    if (!tenantId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(tenantId)) {
       throw {
         statusCode: 400,
         code: 'INVALID_TENANT_CONTEXT',

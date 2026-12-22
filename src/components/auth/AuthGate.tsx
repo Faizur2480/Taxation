@@ -216,20 +216,20 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           </div>
         </div>
 
-        {/* Golden GCC Skyline artwork blended into navy brand panel (auto-scales to fit remaining height) */}
+        {/* Wide panoramic golden GCC skyline exclusively for landing/sign-in page */}
         <div
-          className="flex-1 min-h-[140px] flex items-end justify-center -mx-7 lg:-mx-10 mt-2 pointer-events-none select-none"
+          className="flex-1 min-h-0 flex items-end justify-center -mx-7 lg:-mx-10 mt-3 pointer-events-none select-none"
           aria-hidden="true"
         >
           <img
-            src="/assets/gcc-skyline-gold.png"
+            src="/assets/gcc-skyline-landing.png"
             alt=""
-            className="w-full h-full max-h-[260px] object-contain object-bottom block mx-auto mix-blend-lighten"
+            className="w-full h-full max-h-[255px] object-contain object-bottom block mix-blend-lighten"
             style={{
               WebkitMaskImage:
-                'radial-gradient(ellipse 88% 86% at 50% 56%, #000 48%, rgba(0,0,0,0.65) 70%, transparent 97%)',
+                'radial-gradient(ellipse 96% 92% at 50% 62%, #000 58%, rgba(0,0,0,0.72) 78%, transparent 99%)',
               maskImage:
-                'radial-gradient(ellipse 88% 86% at 50% 56%, #000 48%, rgba(0,0,0,0.65) 70%, transparent 97%)',
+                'radial-gradient(ellipse 96% 92% at 50% 62%, #000 58%, rgba(0,0,0,0.72) 78%, transparent 99%)',
             }}
           />
         </div>

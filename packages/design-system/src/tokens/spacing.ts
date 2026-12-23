@@ -19,9 +19,9 @@ export const SPACING_TOKENS = {
     24: '96px',
   },
   layout: {
-    sidebarExpandedWidth: '256px',
+    sidebarExpandedWidth: '248px',
     sidebarCollapsedWidth: '72px',
-    desktopHeaderHeight: '64px',
+    desktopHeaderHeight: '68px',
     mobileHeaderHeight: '56px',
     maxContentWidth: '1440px',
     maxDashboardWidth: '1600px',

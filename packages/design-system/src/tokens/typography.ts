@@ -1,13 +1,13 @@
 /**
  * Enterprise GCC Design System — Typography Tokens & Scale Definitions
- * Display: Manrope | Body: Public Sans | Arabic: Noto Sans Arabic | Monospace: JetBrains Mono
+ * Display & Body: Inter | Arabic: IBM Plex Sans Arabic | Monospace: JetBrains Mono
  */
 
 export const TYPOGRAPHY_TOKENS = {
   fontFamilies: {
-    display: "'Manrope', 'Public Sans', 'Noto Sans Arabic', sans-serif",
-    primary: "'Public Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    arabic: "'Noto Sans Arabic', 'Public Sans', sans-serif",
+    display: "'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    primary: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    arabic: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
     mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
   },
 

@@ -102,6 +102,7 @@ async function main() {
 
     // 1. Auth bootstrap + RS256 login
     const testPass = `Verify_${crypto.randomBytes(6).toString('hex')}!`;
+    process.env.ALLOW_SHARED_TEST_BOOTSTRAP = 'true';
     const boot = await req('/auth/bootstrap', 'POST', { password: testPass }, undefined, {
       'x-bootstrap-secret': bootstrapSecret,
     });

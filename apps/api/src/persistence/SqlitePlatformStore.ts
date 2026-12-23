@@ -26,6 +26,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read', 'integration.manage',
     'user.read', 'admin.users.manage', 'admin.roles.manage', 'admin.tenant.manage',
   ],
   COMPANY_ADMIN: [
@@ -38,6 +39,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read', 'integration.manage',
     'user.read', 'admin.users.manage', 'admin.roles.manage',
   ],
   CFO: [
@@ -48,6 +50,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'invoice.read',
     'workflow.read', 'workflow.approve', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read',
   ],
   TAX_DIRECTOR: [
     'company.read', 'entity.read', 'entity.update', 'transaction.read', 'transaction.approve',
@@ -57,6 +60,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read', 'integration.manage',
   ],
   TAX_MANAGER: [
     'company.read', 'entity.read', 'entity.update', 'transaction.read', 'transaction.approve',
@@ -65,6 +69,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read',
   ],
   FINANCE_MANAGER: [
     'company.read', 'entity.read', 'transaction.read', 'transaction.create', 'transaction.update', 'transaction.approve',
@@ -74,6 +79,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read',
+    'integration.read',
   ],
   ACCOUNTANT: [
     'company.read', 'entity.read',
@@ -84,6 +90,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
     'workflow.read', 'approval.create',
     'report.read', 'report.generate',
+    'integration.read',
   ],
   TAX_CONSULTANT: [
     'company.read', 'entity.read', 'transaction.read',
@@ -93,11 +100,13 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'document.read', 'document.upload', 'invoice.read',
     'workflow.read', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read',
+    'integration.read',
   ],
   AUDITOR: [
     'company.read', 'entity.read', 'transaction.read',
     'tax.read', 'risk.read', 'document.read', 'invoice.read', 'workflow.read',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read',
   ],
   EMPLOYEE: [
     'transaction.read', 'document.read', 'document.upload', 'workflow.read', 'approval.create',
@@ -522,20 +531,61 @@ export class SqlitePlatformStore {
     if (!this.hasColumn('e2e_journal_entries', 'idempotency_key')) {
       this.db.exec(`ALTER TABLE e2e_journal_entries ADD COLUMN idempotency_key TEXT;`);
     }
+    if (!this.hasColumn('e2e_refresh_tokens', 'access_token_hash')) {
+      this.db.exec(`ALTER TABLE e2e_refresh_tokens ADD COLUMN access_token_hash TEXT;`);
+    }
 
     this.db.exec(`
+      CREATE TABLE IF NOT EXISTS e2e_tenant_plugin_installations (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        plugin_id TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'CONFIGURED',
+        config_json TEXT NOT NULL DEFAULT '{}',
+        webhook_secret_hash TEXT,
+        last_sync_at TEXT,
+        installed_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, plugin_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_integration_sync_logs (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        plugin_id TEXT NOT NULL,
+        legal_entity_id TEXT,
+        jurisdiction TEXT NOT NULL,
+        system_type TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        status TEXT NOT NULL,
+        records_received INTEGER NOT NULL DEFAULT 0,
+        records_validated INTEGER NOT NULL DEFAULT 0,
+        tax_prechecks_completed INTEGER NOT NULL DEFAULT 0,
+        tax_prechecks_failed INTEGER NOT NULL DEFAULT 0,
+        audit_hash TEXT NOT NULL,
+        duration_ms INTEGER NOT NULL DEFAULT 0,
+        payload_summary_json TEXT NOT NULL DEFAULT '[]',
+        created_by TEXT,
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_refresh_family ON e2e_refresh_tokens(family_id);
+      CREATE INDEX IF NOT EXISTS idx_refresh_access_hash ON e2e_refresh_tokens(access_token_hash);
       CREATE INDEX IF NOT EXISTS idx_tax_rules_lookup ON e2e_tax_rules(jurisdiction, tax_type, approval_status, effective_from);
       CREATE INDEX IF NOT EXISTS idx_compliance_tenant_due ON e2e_compliance_obligations(tenant_id, due_date, status);
       CREATE INDEX IF NOT EXISTS idx_rag_sources_jur ON e2e_rag_sources(jurisdiction, effective_from);
       CREATE INDEX IF NOT EXISTS idx_e2e_tx_tenant ON e2e_transactions(tenant_id, legal_entity_id, status);
       CREATE INDEX IF NOT EXISTS idx_e2e_je_tenant ON e2e_journal_entries(tenant_id, legal_entity_id, status);
+      CREATE INDEX IF NOT EXISTS idx_plugin_install_tenant ON e2e_tenant_plugin_installations(tenant_id, status);
+      CREATE INDEX IF NOT EXISTS idx_integration_sync_tenant ON e2e_integration_sync_logs(tenant_id, created_at);
     `);
 
     const now = new Date().toISOString();
     const recordMig = this.db.prepare(`INSERT OR IGNORE INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)`);
     recordMig.run('001_core_e2e', 'Initial durable SQLite WAL schema with immutable audit triggers', now);
     recordMig.run('002_wave_bcd_governance', 'Refresh tokens, 6-GCC rule governance, compliance obligations, document versioning/legal hold, idempotency keys, FX rates, hybrid RAG', now);
+    recordMig.run('003_plugin_manager_and_session_linkage', 'Plugin Manager tenant installations, sync audit logs, and refresh-to-access session linkage', now);
   }
 
   private tokenize(text: string): string[] {
@@ -1356,19 +1406,23 @@ export class SqlitePlatformStore {
     return row?.value === 'true';
   }
 
-  public claimBootstrapPassword(password: string): void {
+  public claimBootstrapPassword(password: string, options?: { sharedTestMode?: boolean }): void {
     if (this.isBootstrapClaimed()) {
       throw { statusCode: 409, code: 'BOOTSTRAP_ALREADY_CLAIMED', message: 'Workspace bootstrap password has already been initialized.' };
     }
     if (!password || password.length < 12) {
       throw { statusCode: 400, code: 'WEAK_PASSWORD', message: 'Password must be at least 12 characters long.' };
     }
+    const sharedTestMode = Boolean(options?.sharedTestMode) && process.env.NODE_ENV !== 'production';
     this.runInTransaction(() => {
       if (this.isBootstrapClaimed()) {
         throw { statusCode: 409, code: 'BOOTSTRAP_ALREADY_CLAIMED', message: 'Workspace bootstrap password has already been initialized.' };
       }
-      // Only initialize accounts that do not yet have a password hash — never reset existing credentials.
-      const users = this.db.prepare(`SELECT id FROM e2e_users WHERE password_hash IS NULL`).all() as Array<{ id: string }>;
+      // By default, bootstrap initializes ONLY the primary SUPER_ADMIN account (never Tenant B or other users).
+      // Automated multi-persona test harnesses in non-production must opt in explicitly via sharedTestMode.
+      const users = sharedTestMode
+        ? (this.db.prepare(`SELECT id FROM e2e_users WHERE password_hash IS NULL`).all() as Array<{ id: string }>)
+        : (this.db.prepare(`SELECT id FROM e2e_users WHERE id = 'u-superadmin' AND password_hash IS NULL`).all() as Array<{ id: string }>);
       const updOne = this.db.prepare(`UPDATE e2e_users SET password_hash = ? WHERE id = ? AND password_hash IS NULL`);
       for (const u of users) {
         updOne.run(hashPasswordScrypt(password), u.id);
@@ -1378,6 +1432,7 @@ export class SqlitePlatformStore {
       );
       this.appendAudit(SEEDED_TENANT_A, 'system', 'SUPER_ADMIN', 'BOOTSTRAP_CLAIMED', 'WORKSPACE', SEEDED_TENANT_A, {
         usersInitialized: users.length,
+        scope: sharedTestMode ? 'NON_PROD_SHARED_TEST' : 'SUPER_ADMIN_ONLY',
       });
     });
   }

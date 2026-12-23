@@ -151,6 +151,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   // Authentication state (memory only — zero token persistence in web storage)
   const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
   const [authToken, setAuthToken] = useState<string | null>(null);
+  const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
 
   // Default strictly to least-privilege preview persona (NEVER SUPER_ADMIN)
@@ -198,6 +199,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       const serverRole = session.user.role as AppRole;
       const isServerSuperAdmin = serverRole === 'SUPER_ADMIN';
       setAuthToken(session.accessToken);
+      setRefreshToken(session.refreshToken || null);
       setAuthEmail(session.user.email);
       setAuthMode('authenticated');
 
@@ -253,6 +255,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const enterRestrictedPreview = useCallback(() => {
     setAuthToken(null);
+    setRefreshToken(null);
     setAuthEmail(null);
     setAuthMode('restricted_preview');
     setCurrentPersona(PREVIEW_PERSONA);
@@ -263,15 +266,20 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     if (authToken) {
       await fetch('/api/v1/e2e/auth/logout', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${authToken}` },
+        headers: {
+          Authorization: `Bearer ${authToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(refreshToken ? { refreshToken } : {}),
       }).catch(() => {});
     }
     setAuthToken(null);
+    setRefreshToken(null);
     setAuthEmail(null);
     setAuthMode('signed_out');
     setCurrentPersona(PREVIEW_PERSONA);
     setWorkspace(buildSafePreviewWorkspace(currentLang, 'ALL'));
-  }, [authToken, currentLang]);
+  }, [authToken, refreshToken, currentLang]);
 
   // Prevent privilege escalation in demo/preview or non-admin sessions
   const switchPersona = useCallback(

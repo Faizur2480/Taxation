@@ -19,6 +19,7 @@ import { Button } from '../../../packages/design-system/src/components/Button';
 import { ScenarioModelerService } from '../../../packages/scenario-engine/src/index';
 import { ScenarioImpactResult, ScenarioType } from '../../../packages/scenario-engine/src/types';
 import { GCCCountry } from '../../types/architecture';
+import { CountryFlagIcon } from '../country';
 import { GCCJurisdiction } from '../../../packages/types/src';
 import { Language } from '../../i18n/translations';
 
@@ -129,18 +130,23 @@ export const ScenarioModelerView: React.FC<ScenarioModelerViewProps> = ({
                   <label className="text-[11px] font-semibold text-[var(--color-text-primary)] block mb-1">
                     Target Jurisdiction:
                   </label>
-                  <select
-                    value={targetJurisdiction}
-                    onChange={(e) => setTargetJurisdiction(e.target.value as any)}
-                    className="w-full p-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] text-xs font-mono font-bold"
-                  >
-                    <option value="AE">🇦🇪 United Arab Emirates (AE)</option>
-                    <option value="SA">🇸🇦 Saudi Arabia (SA)</option>
-                    <option value="QA">🇶🇦 Qatar (QA)</option>
-                    <option value="BH">🇧🇭 Bahrain (BH)</option>
-                    <option value="OM">🇴🇲 Oman (OM)</option>
-                    <option value="KW">🇰🇼 Kuwait (KW)</option>
-                  </select>
+                  <div className="relative flex items-center">
+                    <span className="absolute start-2.5 pointer-events-none flex items-center">
+                      <CountryFlagIcon code={targetJurisdiction} size="xs" decorative />
+                    </span>
+                    <select
+                      value={targetJurisdiction}
+                      onChange={(e) => setTargetJurisdiction(e.target.value as any)}
+                      className="w-full ps-8 pe-2.5 py-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] text-xs font-mono font-bold"
+                    >
+                      <option value="AE">AE – United Arab Emirates</option>
+                      <option value="SA">SA – Saudi Arabia</option>
+                      <option value="QA">QA – Qatar</option>
+                      <option value="BH">BH – Bahrain</option>
+                      <option value="OM">OM – Oman</option>
+                      <option value="KW">KW – Kuwait</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>

@@ -5,6 +5,7 @@ import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { CountryFlagIcon } from '../country';
 
 interface UserMenuProps {
   currentPersona: ConsultancyUserPersona;
@@ -96,17 +97,20 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             </div>
 
             <div className="mt-2.5 pt-2 border-t border-[var(--color-border)] flex items-center justify-between text-[10px] font-mono">
-              <span className="flex items-center gap-1 text-[var(--color-text-secondary)]">
-                {isAuthenticated ? (
-                  <Globe className="w-3 h-3 text-[#2D8A56]" aria-hidden="true" />
-                ) : (
-                  <Lock className="w-3 h-3 text-[#B8862B]" aria-hidden="true" />
-                )}
+              <span className="flex items-center gap-1.5 text-[var(--color-text-secondary)]">
+                <CountryFlagIcon
+                  code={currentPersona.assignedCountry}
+                  size="xs"
+                  decorative
+                />
                 <span>
                   {currentPersona.assignedCountry === 'ALL'
                     ? 'All GCC'
-                    : `${countryConfig?.countryCode} · ${countryConfig?.countryNameEn}`}
+                    : `${countryConfig?.countryCode} – ${countryConfig?.countryNameEn}`}
                 </span>
+                {!isAuthenticated && (
+                  <Lock className="w-3 h-3 text-[#8E6B23]" aria-hidden="true" />
+                )}
               </span>
 
               <span className="font-semibold text-[var(--color-text-primary)]">

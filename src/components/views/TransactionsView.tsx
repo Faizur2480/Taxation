@@ -29,6 +29,7 @@ import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { GCCCountry } from '../../types/architecture';
+import { CountryFlagIcon } from '../country';
 
 interface TransactionsViewProps {
   currentOrg: OrganizationTenant;
@@ -38,25 +39,6 @@ interface TransactionsViewProps {
   currentLang: Language;
   onNavigate: (route: AppRoute) => void;
 }
-
-const COUNTRY_FLAGS: Record<string, string> = {
-  SA: '🇸🇦',
-  SAU: '🇸🇦',
-  AE: '🇦🇪',
-  UAE: '🇦🇪',
-  QA: '🇶🇦',
-  QAT: '🇶🇦',
-  KW: '🇰🇼',
-  KWT: '🇰🇼',
-  BH: '🇧🇭',
-  BHR: '🇧🇭',
-  OM: '🇴🇲',
-  OMN: '🇴🇲',
-  US: '🇺🇸',
-  GB: '🇬🇧',
-  FR: '🇫🇷',
-  SG: '🇸🇬',
-};
 
 export const TransactionsView: React.FC<TransactionsViewProps> = ({
   currentOrg,
@@ -391,7 +373,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
                     <td className="py-3 px-3">
                       <div className="flex items-center gap-1.5 font-medium">
-                        <span>{COUNTRY_FLAGS[tx.country] || '🌐'}</span>
+                        <CountryFlagIcon code={tx.country} size="xs" />
                         <span className="font-mono text-[var(--color-text-secondary)]">{tx.date}</span>
                       </div>
                     </td>
@@ -503,7 +485,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           <div className="bg-[var(--color-surface)] border border-[var(--color-border-strong)] rounded-lg max-w-2xl w-full p-5 shadow-lg max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-3">
               <div className="flex items-center gap-2">
-                <span className="text-xl">{COUNTRY_FLAGS[inspectedTx.country] || '🌐'}</span>
+                <CountryFlagIcon code={inspectedTx.country} size="md" />
                 <div>
                   <h3 className="text-base font-bold text-[var(--color-text-primary)] font-mono">
                     {inspectedTx.id}

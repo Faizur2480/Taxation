@@ -44,6 +44,8 @@ export interface CanonicalTransactionRecord {
   importedAt: string;
   syncStatus: 'SYNCED' | 'VALIDATION_FAILED' | 'RETRY_QUEUED';
   preCheckExecutionId?: string;
+  preCheckStatus?: 'COMPLETED' | 'ERROR';
+  preCheckError?: string;
 }
 
 export interface IntegrationSyncResult {
@@ -53,6 +55,7 @@ export interface IntegrationSyncResult {
   recordsValidated: number;
   transactionsCreated: CanonicalTransactionRecord[];
   taxPreChecksTriggered: number;
+  taxPreChecksFailed: number;
   auditTrailHash: string;
   executionDurationMs: number;
 }

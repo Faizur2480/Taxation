@@ -22,6 +22,7 @@ import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { MetricDrillDownModal } from '../drilldown/MetricDrillDownModal';
 import { Sparkline } from '../dashboard/Sparkline';
 import { CreateTaxTaskModal, NewTaxTaskInput } from '../dashboard/CreateTaxTaskModal';
+import { CountryFlagIcon, CountryDisplay } from '../country';
 import {
   CommandCenterService,
   DrillDownRecord,
@@ -934,8 +935,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     isDimmed ? 'opacity-40 hover:opacity-80' : 'opacity-100'
                   }`}
                 >
-                  <span className="w-16 text-[13px] font-medium text-[var(--color-text-primary)] shrink-0 truncate group-hover:text-[#B8862B] transition-colors">
-                    {isArabic ? jur.labelAr : jur.labelEn}
+                  <span className="w-[82px] inline-flex items-center gap-2 text-[13px] font-medium text-[var(--color-text-primary)] shrink-0 truncate group-hover:text-[#8E6B23] transition-colors">
+                    <CountryFlagIcon code={jur.code} size="xs" decorative />
+                    <span className="truncate">{isArabic ? jur.labelAr : jur.labelEn}</span>
                   </span>
                   <div className="flex-1 h-[15px] rounded-[4px] bg-[#F2F3F5] dark:bg-white/10 overflow-hidden">
                     <div
@@ -1275,7 +1277,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[var(--color-text-muted)]">{isArabic ? 'الولاية القضائية' : 'Jurisdiction'}</span>
-                  <span className="font-mono text-[var(--color-text-primary)]">{selectedAction.jurisdiction}</span>
+                  <CountryDisplay
+                    code={selectedAction.jurisdiction}
+                    variant="code-name"
+                    size="xs"
+                    currentLang={currentLang}
+                    className="text-[var(--color-text-primary)]"
+                  />
                 </div>
               </div>
 

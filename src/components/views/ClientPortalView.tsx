@@ -17,6 +17,7 @@ import {
   FileCheck,
 } from 'lucide-react';
 import { Card } from '../../../packages/design-system/src/components/Card';
+import { CountryFlagIcon } from '../country';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { ConsultancyClient, ConsultancyUserPersona } from '../../types/rbac';
 import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
@@ -89,7 +90,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
               <h2 className="text-lg font-bold text-[var(--color-text-primary)]">
                 {isArabic ? client.nameAr : client.nameEn}
               </h2>
-              <span className="text-lg">{countryConfig.flag}</span>
+              <CountryFlagIcon code={countryConfig.countryCode} size="md" />
             </div>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)] mt-1">
               <span>{isArabic ? 'السجل التجاري:' : 'CR Number:'} <strong className="font-mono text-[var(--color-text-primary)]">{client.commercialRegNumber}</strong></span>
@@ -210,7 +211,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                   className="p-3.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
                 >
                   <div className="flex items-center gap-3">
-                    <span className="text-xl">{countryConfig.flag}</span>
+                    <CountryFlagIcon code={countryConfig.countryCode} size="md" />
                     <div>
                       <div className="font-bold text-[var(--color-text-primary)]">{item.title}</div>
                       <div className="text-[11px] text-[var(--color-text-secondary)]">

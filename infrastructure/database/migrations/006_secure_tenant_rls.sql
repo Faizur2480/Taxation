@@ -30,7 +30,7 @@
 --      point-in-time recovery (PITR) or forward-fix migration.
 -- ==============================================================================
 
-BEGIN;
+-- (Transaction managed by migration runner — no inner BEGIN/COMMIT)
 
 -- ==============================================================================
 -- 1. HARDEN TENANT CONTEXT HELPER (FAIL-CLOSED, NO SECURITY DEFINER)
@@ -229,4 +229,4 @@ CREATE POLICY tenant_write_roles ON public.roles
 -- role (e.g., `taxation_platform_admin`) with MFA, break-glass approval, and
 -- immutable audit logging—never `SET app.is_superadmin = 'true'`.
 
-COMMIT;
+-- (Transaction committed by migration runner)

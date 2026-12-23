@@ -8,6 +8,7 @@ import { Language } from '../../i18n/translations';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
+import { CountryDisplay } from '../country';
 import { PageHeader, FilterBar, DrawerPanel, CurrencyAmount } from '../ui';
 
 interface ClientsCompaniesViewProps {
@@ -268,7 +269,9 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                         {c.code} · {c.industry}
                       </div>
                     </td>
-                    <td className="py-3 px-4 whitespace-nowrap">{GCC_COUNTRY_CONFIGS[c.country]?.countryNameEn}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <CountryDisplay code={c.country} variant="name" size="xs" currentLang={currentLang} />
+                    </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-[var(--color-text-secondary)]">
                       {c.commercialRegNumber}
                     </td>
@@ -318,7 +321,9 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                       </div>
                       <div className="text-[11px] text-[var(--color-text-muted)] font-mono">{e.entityCode}</div>
                     </td>
-                    <td className="py-3 px-4 font-mono">{e.countryCode}</td>
+                    <td className="py-3 px-4 whitespace-nowrap">
+                      <CountryDisplay code={e.countryCode} variant="code" size="xs" currentLang={currentLang} />
+                    </td>
                     <td className="py-3 px-4 font-mono text-[11px] text-[var(--color-text-secondary)]">
                       {e.commercialRegistrationNumber}
                     </td>

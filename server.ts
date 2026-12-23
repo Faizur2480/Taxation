@@ -1,4 +1,5 @@
 import express, { Request, Response } from 'express';
+import crypto from 'crypto';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createApiApp } from './apps/api/src/main';
@@ -67,7 +68,36 @@ async function startServer() {
   // (also serves separated liveness: /healthz, /health/live; readiness: /readiness, /health/ready; summary: /health)
   const app = createApiApp({ preRouteMiddleware: observabilityMiddleware });
 
-  app.get('/metrics', (_req: Request, res: Response) => {
+  const timingSafeEqualStr = (a: string, b: string): boolean => {
+    const ha = crypto.createHash('sha256').update(a, 'utf8').digest();
+    const hb = crypto.createHash('sha256').update(b, 'utf8').digest();
+    return crypto.timingSafeEqual(ha, hb);
+  };
+
+  app.get('/metrics', (req: Request, res: Response) => {
+    const configuredToken = (process.env.METRICS_TOKEN || '').trim();
+    const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
+    const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+    const headerToken = typeof req.headers['x-metrics-token'] === 'string' ? req.headers['x-metrics-token'].trim() : '';
+    const supplied = bearer || headerToken;
+
+    if (configuredToken) {
+      if (!supplied || !timingSafeEqualStr(supplied, configuredToken)) {
+        res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Valid metrics token required.' } });
+        return;
+      }
+    } else if (isProduction) {
+      res.status(503).json({ success: false, error: { code: 'METRICS_DISABLED', message: 'METRICS_TOKEN must be configured in production.' } });
+      return;
+    } else {
+      const remoteAddr = req.socket.remoteAddress || '';
+      const isLoopback = remoteAddr === '127.0.0.1' || remoteAddr === '::1' || remoteAddr === '::ffff:127.0.0.1';
+      if (!isLoopback || req.headers['x-forwarded-for']) {
+        res.status(401).json({ success: false, error: { code: 'UNAUTHORIZED', message: 'Metrics endpoint restricted to loopback unless METRICS_TOKEN is configured.' } });
+        return;
+      }
+    }
+
     const sorted = [...recentLatencies].sort((a, b) => a - b);
     const p95 = sorted.length > 0 ? sorted[Math.floor(sorted.length * 0.95)] : 0;
     const memMb = Math.round((process.memoryUsage().rss / (1024 * 1024)) * 100) / 100;

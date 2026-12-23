@@ -20,8 +20,8 @@ CREATE TABLE IF NOT EXISTS refresh_tokens (
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_family ON refresh_tokens(family_id);
 CREATE INDEX IF NOT EXISTS idx_refresh_tokens_user ON refresh_tokens(tenant_id, user_id);
 
--- 2. Versioned Tax Rule Governance (All 6 GCC Jurisdictions)
-CREATE TABLE IF NOT EXISTS tax_rules (
+-- 2. Versioned Tax Rule Governance (All 6 GCC Jurisdictions — kept separate from legacy 001 tax_rules)
+CREATE TABLE IF NOT EXISTS governed_tax_rules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id UUID REFERENCES tenants(id) ON DELETE RESTRICT,
   rule_id VARCHAR(80) NOT NULL,
@@ -46,7 +46,7 @@ CREATE TABLE IF NOT EXISTS tax_rules (
   UNIQUE (rule_id, version)
 );
 
-CREATE INDEX IF NOT EXISTS idx_tax_rules_lookup ON tax_rules(jurisdiction, tax_type, approval_status, effective_from);
+CREATE INDEX IF NOT EXISTS idx_governed_tax_rules_lookup ON governed_tax_rules(jurisdiction, tax_type, approval_status, effective_from);
 
 -- 3. Persistent Compliance Obligations, Filing Calendar & Payment Reconciliation
 CREATE TABLE IF NOT EXISTS compliance_obligations (
@@ -155,12 +155,12 @@ BEGIN
   END LOOP;
 END $$;
 
--- Shared-or-Tenant RLS policies for tax_rules, rag_sources, rag_chunks (global rows have tenant_id IS NULL)
+-- Shared-or-Tenant RLS policies for governed_tax_rules, rag_sources, rag_chunks (global rows have tenant_id IS NULL)
 DO $$
 DECLARE
   tbl TEXT;
 BEGIN
-  FOREACH tbl IN ARRAY ARRAY['tax_rules', 'rag_sources', 'rag_chunks']
+  FOREACH tbl IN ARRAY ARRAY['governed_tax_rules', 'rag_sources', 'rag_chunks']
   LOOP
     EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY;', tbl);
     EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY;', tbl);

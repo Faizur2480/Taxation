@@ -8,7 +8,7 @@ on:
 
 jobs:
   validate-and-test:
-    name: Lint, Typecheck, Unit Tests, Security
+    name: Typecheck, Core Tests, Security Audit, Build
     runs-on: ubuntu-latest
 
     steps:
@@ -19,33 +19,35 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: 'npm'
+
+      - name: Setup Bun (matches bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
       - name: Setup Python 3.11 (AI Service)
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-          cache: 'pip'
 
-      - name: Install Node Dependencies
-        run: npm ci
+      - name: Install Workspace Dependencies (frozen lockfile)
+        run: bun install --frozen-lockfile
 
-      - name: Install Python Dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r apps/ai-service/requirements.txt
-
-      - name: Run Monorepo Linting
-        run: npm run lint --if-present
-
-      - name: Run TypeScript Strict Typecheck
+      - name: TypeScript Strict Typecheck
         run: npx tsc --noEmit
 
-      - name: Run Deterministic Tax Engine Unit Tests
-        run: npm run test --workspace=@gcc-tax/tax-engine
+      - name: Run Core & Security Regression Suites
+        run: |
+          npx tsx scripts/verify-day2-security.ts
+          npx tsx scripts/verify-day3-ops.ts
+          npx tsx scripts/run-all-tests.ts
+          npx tsx scripts/verify-all-e2e.ts
 
-      - name: Security Scan (npm audit)
-        run: npm audit --audit-level=high
+      - name: Dependency Security Audit (bun audit)
+        run: bun audit --audit-level=high
 
-      - name: Build Monorepo Workspaces
-        run: npm run build --if-present
+      - name: Verify Python AI Service Syntax
+        run: python -m py_compile apps/ai-service/main.py
+
+      - name: Build Production Bundle
+        run: bun run build

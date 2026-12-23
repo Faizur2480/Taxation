@@ -2,12 +2,12 @@ import React from 'react';
 import {
   Menu,
   Search,
-  Globe,
   Calendar,
   Building2,
   ChevronDown,
   Lock,
 } from 'lucide-react';
+import { CountryFlagIcon } from '../country';
 import { NotificationCenter } from './NotificationCenter';
 import { UserMenu } from './UserMenu';
 import {
@@ -68,7 +68,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   const { financialPeriod, setFinancialPeriod, isRestrictedPreview } = useWorkspace();
 
   return (
-    <header className="h-[64px] px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-20 flex items-center justify-between gap-3 no-print">
+    <header className="h-[68px] px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-20 flex items-center justify-between gap-3 no-print">
       {/* Start: Mobile menu + Organization / Entity / FY Selectors matching screenshot */}
       <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
         <button
@@ -106,7 +106,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Entity / Jurisdiction Selector (All GCC) */}
         <div className="relative hidden sm:flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
-          <Globe className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-2" aria-hidden="true" />
+          <CountryFlagIcon code={selectedCountry} size="xs" decorative className="me-2" />
           <select
             aria-label={isArabic ? 'اختر الدولة الخليجية' : 'Select GCC jurisdiction'}
             value={selectedCountry}

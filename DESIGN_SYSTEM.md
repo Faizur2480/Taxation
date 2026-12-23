@@ -1,45 +1,48 @@
-# GCC Finance OS — Authoritative Design System Specification
+# GCC Finance OS — Enterprise Design System Specification
 
-## 1. Brand Color Tokens (Navy + Champagne + Sage)
+> Reconciled under **Option A** (Tailwind v4 `@theme` + CSS custom properties in `src/index.css` and shared tokens in `packages/design-system/src/tokens/`). This repository uses **Tailwind v4** (`@import "tailwindcss";`) — there is no `tailwind.config.js` and no standalone `components/*.html` sticker-sheet directory.
+
+## 1. Brand Color Tokens (Light Mode — Option A)
 | Token | CSS Variable | Hex | Role |
 | --- | --- | --- | --- |
-| Navy (Primary) | `--brand-primary` | `#16263B` | Brand navy, primary actions, active focus, info status |
-| Navy Dark | `--brand-primary-dark` | `#0E1A2B` | Deep navy sidebar rail, hover/pressed state, tooltip surface |
-| Navy Tint | `--brand-primary-tint` | `#EBF0F5` | Subtle active row tint, info surfaces |
-| Navy Soft | `--brand-primary-soft` | `#F2F5F8` | Soft structural panels, neutral badges |
-| Champagne (Secondary) | `--brand-gold` | `#C2A064` | Restrained active sidebar bar, chart secondary, statutory highlights |
-| Champagne Dark | `--brand-gold-dark` | `#6E5422` | Accessible champagne/amber text on light backgrounds |
-| Champagne Tint | `--brand-gold-tint` | `#F7F2E8` | Subtle pending/review/warning highlight background |
-| Sage (Tertiary) | `--brand-sage` | `#5B7A69` | Balanced tertiary accent, chart series, positive indicators |
-| Sage Dark | `--brand-sage-dark` | `#3D5B4B` | Accessible sage text / success icon foreground |
-| Sage Tint | `--brand-sage-tint` | `#EDF2EF` | Subtle verified/success highlight background |
-| Sage Soft | `--brand-sage-soft` | `#F3F6F4` | Soft muted sage surface |
-| Ink | `--brand-ink` | `#141D26` | Primary headings, high-contrast numerals |
-| Slate | `--brand-slate` | `#475461` | Body text, table cell values, secondary labels |
-| Muted | `--color-text-muted` | `#5F6D7A` | Secondary metadata and captions |
-| Line | `--brand-line` | `#DFE4E8` | Hairline 1px borders and table dividers |
-| White | `--brand-white` | `#FFFFFF` | Primary card, table, and modal surfaces |
-| Alternate Surface | `--brand-surface-alt` | `#F5F7F6` | App canvas and table header background |
-| Pearl (Additional) | `--surface-pearl` | `#F8F7F3` | Optional warm neutral reading band (never replaces brand tokens) |
-| Pearl Shadow (Additional) | `--surface-pearl-shadow` | `#EFECE4` | Subtle warm hairline/recessed band |
+| Navy Anchor | `--brand-primary` / `--sidebar-bg` | `#10233F` | Persistent sidebar rail, structural headers, skyline `mix-blend-lighten` backdrop (preserved so golden skyline PNGs blend seamlessly) |
+| Navy Dark | `--brand-primary-dark` | `#0A182C` | Hover/pressed dark navy state |
+| Navy Tint | `--brand-primary-tint` | `#EBF1FF` | Info container background |
+| Bronze Gold | `--brand-gold` / `--accent` | `#8E6B23` | Active navigation highlight, primary gold actions, secondary chart accent |
+| Bronze Gold Hover | `--accent-hover` | `#785A1C` | Gold button hover state |
+| Bronze Gold Light | `--brand-gold-light` | `#B68D3E` | Subtle highlight accent |
+| Bronze Gold Text (AA) | `--brand-gold-dark` / `--status-warning-fg` | `#6E5118` | WCAG AA accessible bronze-gold text on light surfaces |
+| Bronze Gold Soft | `--brand-gold-tint` / `--accent-soft` | `#F7F1E3` | Warm highlight background |
+| Warm Ivory Canvas | `--color-background` | `#FAF8F3` | Primary application workspace background |
+| Surface | `--color-surface` | `#FFFFFF` | Cards, tables, inputs, and modals |
+| Ink | `--color-text-primary` | `#26364B` | Primary headings and financial figures |
+| Secondary Ink | `--color-text-secondary` | `#505F76` | Body text and table cell labels |
+| Muted | `--color-text-muted` | `#64748B` | Captions and secondary metadata |
+| Hairline Border | `--color-border` | `#E5E2DA` | 1px card borders and table dividers |
+| Strong Border | `--color-border-strong` | `#C9C5B9` | Focused/hover dividers and input outlines |
+| Success | `--color-success` | `#226845` | Verified controls and positive states (`#EBF7EE` soft) |
+| Warning | `--color-warning` | `#D99A2B` | Statutory deadline alerts and warnings (`#FFEEDB` soft) |
+| Critical | `--color-error` | `#C94B50` | Overdue obligations and high-risk flags (`#FFEDEB` soft) |
+| Chart Purple | `--color-gcc-purple` | `#7C4DFF` | Quaternary chart series |
+| Chart Blue | `--color-info` | `#3B82F6` | Info/supplemental chart accent |
 
-Semantic aliases `--color-navy` (`#16263B`), `--color-champagne`/`--color-gold` (`#C2A064`), and `--color-sage`/`--color-teal` (`#5B7A69`) ensure all existing modules resolve consistently across light and dark modes.
+*Note:* Dark mode tokens under `.dark` in `src/index.css` remain intact (`#0B1626` canvas, `#102136` surface, `#2BC4B5` luminous teal accent).
 
 ## 2. Typography
-- **Display**: `Manrope` (600, 700), `letter-spacing: -0.02em`, `text-wrap: balance`
-- **Body**: `Public Sans` (400, 500, 600)
-- **Arabic RTL**: `Noto Sans Arabic` (400, 500, 600, 700)
-- **Financial & Technical Data**: `JetBrains Mono` / `font-variant-numeric: tabular-nums` with `.financial-isolate` (`direction: ltr; unicode-bidi: isolate;`)
+Loaded in `index.html` via Google Fonts and exposed through `--font-display`, `--font-body`, `--font-arabic`, and `--font-mono`:
+- **English Display & UI**: `Inter` (400, 500, 600, 700) with `tabular-nums`
+- **Arabic RTL**: `IBM Plex Sans Arabic` (400, 500, 600, 700)
+- **Financial Codes / TRNs / GL IDs**: `JetBrains Mono` (400, 500, 600) with `.financial-isolate` (`direction: ltr; unicode-bidi: isolate;`)
 
-## 3. Elevation, Radii & Restraint
-- Single-elevation flat surfaces (`1px solid var(--brand-line)`), zero nested bordered cards inside bordered cards.
-- Radii: `4px` (small/controls), `6px` (standard/inputs/buttons), `8px` (cards/modals). No `rounded-2xl` consumer cards.
-- No thick left accent stripes (`border-l-4`), no pulsing/decorative status dots on static headings, no unnecessary gradients, no emoji icons in enterprise chrome.
-- Zero-pill static metadata: use unboxed text separated by `·` or `/`. Interactive segmented filters remain functional `<button>` elements.
+## 3. Layout & Shell Dimensions
+- **Sidebar**: `248px` expanded / `72px` collapsed (`src/components/shell/Sidebar.tsx`, `SPACING_TOKENS.layout`)
+- **Topbar**: `68px` desktop height (`src/components/shell/TopNav.tsx`, `SPACING_TOKENS.layout`)
+- **Max Content Width**: `1600px` dashboard / `1440px` standard
+- **Radii**: `6px` small, `8px` standard/controls, `12px` cards, `14px` modals, `9999px` pills
+- **Elevation**: Hairline `1px solid var(--color-border)` surface separation with restrained ambient shadows (`0 1px 2px rgba(20,44,73,0.04)` / `0 1px 3px rgba(20,44,73,0.06)` / `0 8px 24px rgba(20,44,73,0.10)` for overlays).
 
 ## 4. Accessibility & Print
-- Skip-to-main-content link preserved and styled with `--brand-primary`.
-- Visible `focus-visible` ring (`2px solid var(--color-accent-primary)`).
-- Full `prefers-reduced-motion: reduce` compliance.
-- Dedicated `@media print` stylesheet stripping sidebar/topbar chrome and formatting financial tables cleanly on white paper (`#141D26` ink, `#DFE4E8` borders).
-- Dual-theme dark mode via `@custom-variant dark (&:where(.dark, .dark *));` using midnight navy surfaces (`#0C141F` canvas, `#121E2D` surface, `#18273A` elevated) paired with steel-blue primary (`#7FA0C4`), warm champagne (`#D4B47A`), and soft sage (`#7DA68E`) accents.
+- WCAG 2.1 AA skip link (`.skip-link`) and visible `:focus-visible` outlines.
+- `prefers-reduced-motion: reduce` support.
+- Dedicated `@media print` rules stripping navigation chrome and printing tables cleanly on white paper.
+- Arabic/English directional mirroring via `[dir="rtl"]` with isolated LTR numeric cells.

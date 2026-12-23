@@ -210,6 +210,7 @@ async function main() {
     const allowedKeys = [
       'bootstrapClaimed',
       'bootstrapEnabled',
+      'demoLoginEnabled',
       'geminiConfigured',
       'jwtAlgorithm',
       'passwordHash',

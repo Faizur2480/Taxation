@@ -535,7 +535,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     <>
       <aside
         className={`hidden md:block shrink-0 transition-[width] duration-200 z-30 no-print ${
-          isCollapsed ? 'w-[68px]' : 'w-[236px]'
+          isCollapsed ? 'w-[72px]' : 'w-[248px]'
         }`}
       >
         <div className="sticky top-0 h-screen overflow-hidden">{navContent}</div>

@@ -26,6 +26,7 @@ import { AppRoute, OrganizationTenant } from '../../types/navigation';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { Language } from '../../i18n/translations';
 import { GCCCountry } from '../../types/architecture';
+import { CountryFlagIcon } from '../country';
 import { ConsultancyUserPersona, ConsultancyClient } from '../../types/rbac';
 import {
   CONSULTANCY_CLIENTS,
@@ -186,19 +187,31 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
             <Card title={isArabic ? 'المراجع التشريعية المفعلة' : 'Indexed Statutory Law Packs'}>
               <div className="space-y-2 text-xs pt-1">
                 <div className="p-3 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)]">
-                  <div className="font-bold text-[var(--color-text-primary)]">🇶🇦 Qatar Law No. 24 of 2018 (CIT)</div>
+                  <div className="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+                    <CountryFlagIcon code="QA" size="xs" decorative />
+                    <span>Qatar Law No. 24 of 2018 (CIT)</span>
+                  </div>
                   <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">GTA Dhareeba & QFC Concessionary Tax Guidelines</div>
                 </div>
                 <div className="p-3 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)]">
-                  <div className="font-bold text-[var(--color-text-primary)]">🇸🇦 KSA ZATCA Tax & Zakat Bylaws</div>
+                  <div className="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+                    <CountryFlagIcon code="SA" size="xs" decorative />
+                    <span>KSA ZATCA Tax & Zakat Bylaws</span>
+                  </div>
                   <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">Ministerial Resolution No. 3470 (Transfer Pricing) & FATOORA Phase 2</div>
                 </div>
                 <div className="p-3 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)]">
-                  <div className="font-bold text-[var(--color-text-primary)]">🇦🇪 UAE Federal Decree-Law No. 47 (CIT)</div>
+                  <div className="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+                    <CountryFlagIcon code="AE" size="xs" decorative />
+                    <span>UAE Federal Decree-Law No. 47 (CIT)</span>
+                  </div>
                   <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">Cabinet Decision No. 139/2023 on Qualifying Free Zone Income</div>
                 </div>
                 <div className="p-3 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)]">
-                  <div className="font-bold text-[var(--color-text-primary)]">🌐 OECD Pillar 2 GloBE Model Rules</div>
+                  <div className="font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+                    <CountryFlagIcon code="ALL" size="xs" decorative />
+                    <span>OECD Pillar 2 GloBE Model Rules</span>
+                  </div>
                   <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">Transitional CbCR Safe Harbour Guidance (2024–2026)</div>
                 </div>
               </div>
@@ -263,8 +276,10 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
                   return (
                     <tr key={client.id} className="hover:bg-[var(--color-surface-elevated)]/40 transition-colors">
                       <td className="py-3 px-3 font-medium whitespace-nowrap">
-                        <span className="me-1.5">{cfg?.flag}</span>
-                        <span className="font-mono font-bold">{client.country}</span>
+                        <span className="inline-flex items-center gap-2">
+                          <CountryFlagIcon code={cfg?.countryCode || client.country} size="xs" decorative />
+                          <span className="font-mono font-bold">{client.country}</span>
+                        </span>
                       </td>
                       <td className="py-3 px-3">
                         <div className="font-bold text-[var(--color-text-primary)]">
@@ -313,7 +328,6 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
     const allDeadlines = [
       {
         country: 'SA',
-        flag: '🇸🇦',
         authority: 'ZATCA ERAD & FATOORA',
         titleEn: 'Q3 2026 VAT Return & Electronic Payment',
         date: '2026-10-31',
@@ -322,7 +336,6 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
       },
       {
         country: 'QA',
-        flag: '🇶🇦',
         authority: 'GTA Dhareeba',
         titleEn: 'Monthly Withholding Tax Declaration (Form 11)',
         date: '2026-11-15',
@@ -331,7 +344,6 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
       },
       {
         country: 'AE',
-        flag: '🇦🇪',
         authority: 'FTA EmaraTax',
         titleEn: 'Corporate Tax Return Filing (FY2026)',
         date: '2026-12-31',
@@ -340,7 +352,6 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
       },
       {
         country: 'BH',
-        flag: '🇧🇭',
         authority: 'NBR',
         titleEn: 'Monthly VAT Return (10% Standard Rate)',
         date: '2026-11-30',
@@ -349,7 +360,6 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
       },
       {
         country: 'OM',
-        flag: '🇴🇲',
         authority: 'OTA',
         titleEn: 'Annual Corporate Income Tax Declaration',
         date: '2026-12-15',
@@ -389,7 +399,7 @@ export const GenericModuleView: React.FC<GenericModuleViewProps> = ({
                 className="p-3.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-3">
-                  <span className="text-xl">{item.flag}</span>
+                  <CountryFlagIcon code={item.country} size="md" decorative />
                   <div>
                     <div className="font-bold text-[var(--color-text-primary)]">{item.titleEn}</div>
                     <div className="text-[11px] text-[var(--color-text-secondary)] font-mono">

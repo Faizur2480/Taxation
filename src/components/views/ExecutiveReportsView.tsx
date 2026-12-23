@@ -5,6 +5,7 @@ import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { GCCCountry } from '../../types/architecture';
 import { ConsultancyClient } from '../../types/rbac';
 import { Language } from '../../i18n/translations';
+import { CountryDisplay } from '../country';
 
 interface ExecutiveReportsViewProps {
   currentLang: Language;
@@ -158,7 +159,9 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
             <tbody className="divide-y divide-[var(--color-border)]/60">
               {byCountry.map((r) => (
                 <tr key={r.code} className="hover:bg-[var(--color-surface-elevated)]/40">
-                  <td className="py-3 px-4 font-medium text-[var(--color-text-primary)]">{r.country} ({r.code})</td>
+                  <td className="py-3 px-4 font-medium text-[var(--color-text-primary)] whitespace-nowrap">
+                    <CountryDisplay code={r.code} variant="code-name" size="xs" currentLang={currentLang} />
+                  </td>
                   <td className="py-3 px-4 text-[var(--color-text-secondary)]">{r.authority}</td>
                   <td className="py-3 px-4 font-mono">{r.currency}</td>
                   <td className="py-3 px-4 text-end tabular-nums">{r.vatRate > 0 ? `${r.vatRate}%` : '—'}</td>

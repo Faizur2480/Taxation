@@ -119,6 +119,7 @@ async function main() {
     // 1. Auth bootstrap, RS256 login, OIDC honest readiness & Refresh Rotation
     // -----------------------------------------------------------------------
     const pass = `Ent_${crypto.randomBytes(6).toString('hex')}!`;
+    process.env.ALLOW_SHARED_TEST_BOOTSTRAP = 'true';
     const boot = await req('/auth/bootstrap', 'POST', { password: pass }, undefined, {
       'x-bootstrap-secret': bootstrapSecret,
     });

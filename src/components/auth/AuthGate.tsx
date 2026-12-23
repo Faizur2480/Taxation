@@ -1,9 +1,12 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, PlayCircle } from 'lucide-react';
 import { Language } from '../../i18n/translations';
+import { CountryFlagIcon, GCC_ACTIVE_COUNTRIES } from '../country';
 
 export interface AuthSessionPayload {
   accessToken: string;
+  refreshToken?: string;
+  isDemoSession?: boolean;
   user: {
     id: string;
     email: string;
@@ -26,7 +29,12 @@ interface AuthStatusMeta {
   bootstrapEnabled?: boolean;
   persistenceEngine?: string;
   jwtAlgorithm?: string;
+  demoLoginEnabled?: boolean;
+  demoAccountRole?: string;
+  demoAccountLabel?: string;
 }
+
+const CLIENT_DEMO_DISABLED = import.meta.env.VITE_DISABLE_DEMO_LOGIN === 'true';
 
 export const AuthGate: React.FC<AuthGateProps> = ({
   currentLang,
@@ -102,12 +110,53 @@ export const AuthGate: React.FC<AuthGateProps> = ({
         return;
       }
       const token = body?.data?.accessToken;
+      const refreshToken = body?.data?.refreshToken;
       const user = body?.data?.user;
       if (!token || !user) {
         setError(isArabic ? 'استجابة مصادقة غير صالحة.' : 'Unexpected authentication response.');
         return;
       }
-      onAuthenticated({ accessToken: token, user });
+      onAuthenticated({ accessToken: token, refreshToken, user });
+    } catch {
+      setError(isArabic ? 'تعذر الاتصال بخادم المصادقة.' : 'Unable to reach authentication server.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setError(null);
+    setNotice(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/v1/e2e/auth/demo-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(
+          body?.error?.message ||
+            (isArabic ? 'الدخول التجريبي غير متاح حالياً.' : 'Demo login is currently unavailable.')
+        );
+        if (body?.error?.code === 'DEMO_LOGIN_DISABLED') {
+          setStatusMeta((prev) => ({ ...prev, demoLoginEnabled: false }));
+        }
+        return;
+      }
+      const token = body?.data?.accessToken;
+      const refreshToken = body?.data?.refreshToken;
+      const user = body?.data?.user;
+      if (!token || !user) {
+        setError(isArabic ? 'استجابة مصادقة غير صالحة.' : 'Unexpected demo authentication response.');
+        return;
+      }
+      onAuthenticated({
+        accessToken: token,
+        refreshToken,
+        isDemoSession: true,
+        user,
+      });
     } catch {
       setError(isArabic ? 'تعذر الاتصال بخادم المصادقة.' : 'Unable to reach authentication server.');
     } finally {
@@ -234,11 +283,22 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           />
         </div>
 
-        <div className="relative z-10 shrink-0 text-[11px] text-[#9FB2CA] flex items-center justify-between pt-1.5">
+        <div className="relative z-10 shrink-0 text-[11px] text-[#9FB2CA] flex flex-wrap items-center justify-between gap-2 pt-1.5">
           <span>
             {statusMeta?.jwtAlgorithm ? `Auth: ${statusMeta.jwtAlgorithm}` : 'Auth: RS256 Server-Verified'}
           </span>
-          <span>6 GCC Jurisdictions</span>
+          <div className="flex items-center gap-2" aria-label="Enabled GCC jurisdictions">
+            {GCC_ACTIVE_COUNTRIES.slice(0, 3).map((country) => (
+              <span
+                key={country.code}
+                title={`${country.code} – ${country.nameEn} (${country.callingCode})`}
+                className="inline-flex items-center gap-1 text-[10.5px] font-mono text-[#D6E0EC]"
+              >
+                <CountryFlagIcon code={country.code} size="xs" decorative />
+                <span>{country.callingCode}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -283,6 +343,50 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{notice}</span>
+            </div>
+          )}
+
+          {!CLIENT_DEMO_DISABLED && statusMeta?.demoLoginEnabled && (
+            <div
+              data-testid="demo-login-card"
+              className="rounded-2xl border border-[#C5963A]/45 bg-[#10233F] text-white p-4 shadow-sm space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <span className="inline-block w-2 h-2 rounded-full bg-[#C5963A]" aria-hidden="true" />
+                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E6C987]">
+                      {isArabic ? 'وصول تجريبي مؤقت' : 'Temporary Demo Access'}
+                    </span>
+                  </div>
+                  <h3 className="font-display text-[15px] font-bold text-white leading-snug">
+                    {isArabic ? 'تجربة المنصة بنقرة واحدة' : 'Explore the Platform in One Click'}
+                  </h3>
+                  <p className="text-[11.5px] text-[#C9D6E6] leading-relaxed">
+                    {isArabic
+                      ? 'دخول مباشر إلى جلسة خادم حقيقية ببيانات اصطناعية. يتم تعطيله تلقائياً في بيئة الإنتاج.'
+                      : 'Authenticates directly into a real server-backed demo session with synthetic data. Automatically disabled in production.'}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleDemoLogin}
+                disabled={isLoading}
+                className="w-full h-10 rounded-lg bg-[#B8862B] hover:bg-[#9F7322] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+              >
+                <PlayCircle className="w-4 h-4" aria-hidden="true" />
+                <span>
+                  {isLoading
+                    ? isArabic
+                      ? 'جاري تسجيل الدخول التجريبي...'
+                      : 'Launching Demo Workspace...'
+                    : isArabic
+                    ? 'دخول فوري إلى لوحة التحكم التجريبية'
+                    : 'Launch Demo Workspace'}
+                </span>
+                <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+              </button>
             </div>
           )}
 

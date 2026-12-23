@@ -19,6 +19,7 @@ import {
 } from '../../data/consultancyData';
 import { ConsultancyUserPersona } from '../../types/rbac';
 import { Language } from '../../i18n/translations';
+import { CountryFlagIcon } from '../country';
 
 interface PersonaSwitcherModalProps {
   isOpen: boolean;
@@ -111,10 +112,13 @@ export const PersonaSwitcherModal: React.FC<PersonaSwitcherModalProps> = ({
                 <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5 flex items-center gap-2">
                   <span>{isArabic ? currentPersona.roleLabelAr : currentPersona.roleLabelEn}</span>
                   <span>·</span>
-                  <span className="font-mono text-[var(--color-accent-primary)] font-medium">
-                    {currentPersona.assignedCountry === 'ALL'
-                      ? 'All GCC'
-                      : `${GCC_COUNTRY_CONFIGS[currentPersona.assignedCountry]?.countryCode} · ${GCC_COUNTRY_CONFIGS[currentPersona.assignedCountry]?.countryNameEn}`}
+                  <span className="inline-flex items-center gap-1.5 font-mono text-[var(--color-accent-primary)] font-medium">
+                    <CountryFlagIcon code={currentPersona.assignedCountry} size="xs" decorative />
+                    <span>
+                      {currentPersona.assignedCountry === 'ALL'
+                        ? 'All GCC'
+                        : `${GCC_COUNTRY_CONFIGS[currentPersona.assignedCountry]?.countryCode} – ${GCC_COUNTRY_CONFIGS[currentPersona.assignedCountry]?.countryNameEn}`}
+                    </span>
                   </span>
                 </div>
               </div>
@@ -193,15 +197,18 @@ export const PersonaSwitcherModal: React.FC<PersonaSwitcherModalProps> = ({
                           </div>
 
                           <span
-                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-medium shrink-0 border ${
+                            className={`inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded text-[10px] font-mono font-medium shrink-0 border ${
                               persona.canSelectCountry
                                 ? 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border-[var(--status-success-border)]'
                                 : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] border-[var(--color-border)]'
                             }`}
                           >
-                            {persona.assignedCountry === 'ALL'
-                              ? 'ALL'
-                              : countryConfig?.countryCode}
+                            <CountryFlagIcon code={persona.assignedCountry} size="xs" decorative />
+                            <span>
+                              {persona.assignedCountry === 'ALL'
+                                ? 'ALL'
+                                : countryConfig?.countryCode}
+                            </span>
                           </span>
                         </div>
 

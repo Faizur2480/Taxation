@@ -21,6 +21,7 @@ import { Button } from '../../../packages/design-system/src/components/Button';
 import { Language } from '../../i18n/translations';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { GCCCountry } from '../../types/architecture';
+import { CountryFlagIcon } from '../country';
 
 interface TaxModuleProps {
   moduleType: 'cit' | 'vat' | 'wht' | 'tp' | 'pe' | 'treaties';
@@ -34,7 +35,6 @@ interface CountryTaxSpec {
   code: GCCCountry;
   nameEn: string;
   nameAr: string;
-  flag: string;
   authority: string;
   portal: string;
   citRate: number;
@@ -61,7 +61,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'QA',
     nameEn: 'State of Qatar',
     nameAr: 'دولة قطر',
-    flag: '🇶🇦',
     authority: 'General Tax Authority (GTA)',
     portal: 'GTA Dhareeba & QFC Tax Portal',
     citRate: 10,
@@ -86,7 +85,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'SA',
     nameEn: 'Saudi Arabia (KSA)',
     nameAr: 'المملكة العربية السعودية',
-    flag: '🇸🇦',
     authority: 'Zakat, Tax and Customs Authority (ZATCA)',
     portal: 'ZATCA ERAD & FATOORA E-Invoicing Phase 2',
     citRate: 20,
@@ -111,7 +109,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'AE',
     nameEn: 'United Arab Emirates (UAE)',
     nameAr: 'الإمارات العربية المتحدة',
-    flag: '🇦🇪',
     authority: 'Federal Tax Authority (FTA)',
     portal: 'FTA EmaraTax Electronic Platform',
     citRate: 9,
@@ -136,7 +133,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'OM',
     nameEn: 'Sultanate of Oman',
     nameAr: 'سلطنة عُمان',
-    flag: '🇴🇲',
     authority: 'Oman Tax Authority (OTA)',
     portal: 'OTA Electronic Tax Gateway',
     citRate: 15,
@@ -161,7 +157,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'BH',
     nameEn: 'Kingdom of Bahrain',
     nameAr: 'مملكة البحرين',
-    flag: '🇧🇭',
     authority: 'National Bureau for Revenue (NBR)',
     portal: 'NBR Online Portal',
     citRate: 0,
@@ -186,7 +181,6 @@ const GCC_TAX_SPECS: Record<GCCCountry, CountryTaxSpec> = {
     code: 'KW',
     nameEn: 'State of Kuwait',
     nameAr: 'دولة الكويت',
-    flag: '🇰🇼',
     authority: 'Ministry of Finance (MoF) / KDIPA',
     portal: 'MoF Tax Gateway & KDIPA Portal',
     citRate: 15,
@@ -383,9 +377,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
         <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-2xl" aria-hidden="true">
-                {activeSpec.flag}
-              </span>
+              <CountryFlagIcon code={activeSpec.code} size="lg" decorative />
               <h1 className="text-base sm:text-lg font-bold text-[var(--color-text-primary)]">
                 {isArabic ? activeSpec.nameAr : activeSpec.nameEn} —{' '}
                 {moduleType === 'cit'
@@ -438,7 +430,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
                       : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] border-[var(--color-border)] hover:bg-[var(--color-surface-elevated)]/80'
                   }`}
                 >
-                  <span className="text-lg shrink-0">{item.flag}</span>
+                  <CountryFlagIcon code={item.code} size="sm" decorative />
                   <div className="min-w-0">
                     <div className="text-xs truncate">{isArabic ? item.nameAr : item.nameEn}</div>
                     <div
@@ -461,7 +453,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <Card
-              title={`${activeSpec.flag} ${isArabic ? 'مدخلات احتساب وعاء ضريبة الشركات' : 'Corporate Tax Base Reconciliation'} — ${activeSpec.nameEn}`}
+              title={`${isArabic ? 'مدخلات احتساب وعاء ضريبة الشركات' : 'Corporate Tax Base Reconciliation'} — ${activeSpec.code} (${activeSpec.nameEn})`}
               subtitle={isArabic ? activeSpec.citGoverningLawAr : activeSpec.citGoverningLawEn}
             >
               <div className="space-y-4 pt-2">
@@ -659,7 +651,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <Card
-              title={`${activeSpec.flag} ${isArabic ? 'إقرار ضريبة القيمة المضافة' : 'VAT Return Calculation'} — ${activeSpec.nameEn}`}
+              title={`${isArabic ? 'إقرار ضريبة القيمة المضافة' : 'VAT Return Calculation'} — ${activeSpec.code} (${activeSpec.nameEn})`}
               subtitle={isArabic ? activeSpec.vatGoverningLawAr : activeSpec.vatGoverningLawEn}
             >
               <div className="space-y-4 pt-2">
@@ -773,7 +765,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-4">
             <Card
-              title={`${activeSpec.flag} ${isArabic ? 'حاسبة ضريبة الاستقطاع للمدفوعات عبر الحدود' : 'Cross-Border Withholding Tax'} — ${activeSpec.nameEn}`}
+              title={`${isArabic ? 'حاسبة ضريبة الاستقطاع للمدفوعات عبر الحدود' : 'Cross-Border Withholding Tax'} — ${activeSpec.code} (${activeSpec.nameEn})`}
               subtitle={isArabic ? 'مقارنة النسب النظامية المحلية بنسب الاتفاقيات الثنائية' : 'Domestic statutory rates vs Double Tax Avoidance Agreement (DTAA) relief'}
             >
               <div className="space-y-4 pt-2">
@@ -803,10 +795,10 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
                       onChange={(e) => setWhtBeneficiaryCountry(e.target.value)}
                       className="w-full p-2 text-xs rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:ring-2 focus:ring-[var(--color-accent-primary)] focus:outline-none cursor-pointer"
                     >
-                      <option value="GB">United Kingdom 🇬🇧 (DTAA Treaty Rate: 10% / 0%)</option>
-                      <option value="FR">France 🇫🇷 (DTAA Treaty Rate: 0% Royalties)</option>
-                      <option value="SG">Singapore 🇸🇬 (DTAA Treaty Rate: 5% / 0%)</option>
-                      <option value="US">United States 🇺🇸 (Statutory Baseline)</option>
+                      <option value="GB">GB – United Kingdom (DTAA Treaty Rate: 10% / 0%)</option>
+                      <option value="FR">FR – France (DTAA Treaty Rate: 0% Royalties)</option>
+                      <option value="SG">SG – Singapore (DTAA Treaty Rate: 5% / 0%)</option>
+                      <option value="US">US – United States (Statutory Baseline)</option>
                     </select>
                   </div>
                 </div>
@@ -897,7 +889,7 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
       {(moduleType === 'tp' || moduleType === 'pe' || moduleType === 'treaties') && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <Card
-            title={`${activeSpec.flag} ${isArabic ? 'الحدود والمتطلبات القانونية في' : 'Statutory Requirements & Thresholds in'} ${activeSpec.nameEn}`}
+            title={`${isArabic ? 'الحدود والمتطلبات القانونية في' : 'Statutory Requirements & Thresholds in'} ${activeSpec.nameEn} (${activeSpec.code})`}
             subtitle={activeSpec.authority}
           >
             <div className="space-y-3 pt-2 text-xs">

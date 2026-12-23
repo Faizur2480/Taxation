@@ -1,14 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check, Lock, Shield, Globe } from 'lucide-react';
 import { GCCCountry } from '../../types/architecture';
-import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
+import { CountryFlagIcon } from '../country';
 
 export interface CountryOption {
   code: GCCCountry | 'ALL';
   nameEn: string;
   nameAr: string;
-  flag: string;
   authorityShort: string;
   portal: string;
 }
@@ -18,7 +17,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'ALL',
     nameEn: 'All GCC (Consolidated)',
     nameAr: 'جميع دول الخليج (شامل)',
-    flag: '🌐',
     authorityShort: 'GCC-Wide',
     portal: 'Unified Secretariat',
   },
@@ -26,7 +24,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'QA',
     nameEn: 'State of Qatar',
     nameAr: 'دولة قطر',
-    flag: '🇶🇦',
     authorityShort: 'GTA',
     portal: 'Dhareeba Tax Portal',
   },
@@ -34,7 +31,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'SA',
     nameEn: 'Saudi Arabia (KSA)',
     nameAr: 'المملكة العربية السعودية',
-    flag: '🇸🇦',
     authorityShort: 'ZATCA',
     portal: 'ZATCA FATOORA & ERAD',
   },
@@ -42,7 +38,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'AE',
     nameEn: 'United Arab Emirates (UAE)',
     nameAr: 'الإمارات العربية المتحدة',
-    flag: '🇦🇪',
     authorityShort: 'FTA',
     portal: 'EmaraTax Platform',
   },
@@ -50,7 +45,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'BH',
     nameEn: 'Kingdom of Bahrain',
     nameAr: 'مملكة البحرين',
-    flag: '🇧🇭',
     authorityShort: 'NBR',
     portal: 'NBR Tax Portal',
   },
@@ -58,7 +52,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'KW',
     nameEn: 'State of Kuwait',
     nameAr: 'دولة الكويت',
-    flag: '🇰🇼',
     authorityShort: 'MoF',
     portal: 'KRA / MoF Gateway',
   },
@@ -66,7 +59,6 @@ export const GCC_COUNTRY_OPTIONS: CountryOption[] = [
     code: 'OM',
     nameEn: 'Sultanate of Oman',
     nameAr: 'سلطنة عُمان',
-    flag: '🇴🇲',
     authorityShort: 'OTA',
     portal: 'OTA Tax Gateway',
   },
@@ -117,9 +109,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({
             : `Country locked to assigned jurisdiction (${currentRoleLabel || 'RBAC'}). Country selector is restricted to Super Admin.`
         }
       >
-        <span className="text-base leading-none shrink-0" aria-hidden="true">
-          {activeOption.flag}
-        </span>
+        <CountryFlagIcon code={activeOption.code} size="sm" decorative />
         <div className="flex flex-col text-start min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-[var(--color-text-primary)] truncate max-w-[120px] sm:max-w-[150px]">
@@ -152,9 +142,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({
             : 'Super Admin: Switch Gulf Country Scope & Tax Jurisdiction'
         }
       >
-        <span className="text-base leading-none shrink-0" aria-hidden="true">
-          {activeOption.flag}
-        </span>
+        <CountryFlagIcon code={activeOption.code} size="sm" decorative />
         <div className="flex flex-col text-start min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-[var(--color-text-primary)] truncate max-w-[120px] sm:max-w-[150px]">
@@ -220,7 +208,7 @@ export const CountrySelector: React.FC<CountrySelectorProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className="text-xl shrink-0">{country.flag}</span>
+                    <CountryFlagIcon code={country.code} size="md" decorative />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-semibold truncate">

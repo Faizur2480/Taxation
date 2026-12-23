@@ -404,6 +404,7 @@ async function main() {
 
     wfServer = await startE2EServer(store);
 
+    process.env.ALLOW_SHARED_TEST_BOOTSTRAP = 'true';
     const boot = await httpReq(wfServer.baseUrl, '/auth/bootstrap', 'POST', { password: userPass }, undefined, {
       'x-bootstrap-secret': bootstrapSecret,
     });

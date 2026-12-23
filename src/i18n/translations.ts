@@ -8,8 +8,8 @@ export const TRANSLATIONS = {
     platformSubtitle: 'Shared Architecture across Web, Mobile, Portals & AI Copilot',
     activeJurisdictions: '6 GCC Jurisdictions Active',
     languageSelector: 'Language',
-    english: '🇺🇸 English',
-    arabic: '🇸🇦 Arabic — العربية',
+    english: 'English',
+    arabic: 'Arabic — العربية',
 
     // Navigation Tabs
     navDesignSystem: 'Design System & Showcase',
@@ -121,8 +121,8 @@ export const TRANSLATIONS = {
     platformSubtitle: 'بنية مشتركة للويب وتطبيقات الجوال والمساعد الذكي والتقارير',
     activeJurisdictions: '6 دول خليجية نشطة',
     languageSelector: 'اللغة',
-    english: '🇺🇸 English',
-    arabic: '🇸🇦 Arabic — العربية',
+    english: 'English',
+    arabic: 'Arabic — العربية',
 
     // Navigation Tabs
     navDesignSystem: 'نظام التصميم المؤسسي',

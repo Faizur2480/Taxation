@@ -44,6 +44,7 @@ import { PracticeOperationsView } from './components/views/PracticeOperationsVie
 import { BusinessFinanceView } from './components/views/BusinessFinanceView';
 import { TaxWorkspaceHubView } from './components/views/TaxWorkspaceHubView';
 import { AiEmployeesView } from './components/views/AiEmployeesView';
+import { PluginManagerView } from './components/views/PluginManagerView';
 
 // Navigation & Domain Types
 import { AppRoute, OrganizationTenant, DEMO_ORGANIZATIONS, NAV_ITEMS } from './types/navigation';
@@ -141,8 +142,14 @@ function AppContent() {
         <AuthGate
           currentLang={currentLang}
           onToggleLang={toggleLang}
-          onAuthenticated={completeSignIn}
-          onEnterRestrictedPreview={enterRestrictedPreview}
+          onAuthenticated={(session) => {
+            completeSignIn(session);
+            setCurrentRoute('dashboard');
+          }}
+          onEnterRestrictedPreview={() => {
+            enterRestrictedPreview();
+            setCurrentRoute('dashboard');
+          }}
         />
       </ThemeProvider>
     );
@@ -465,6 +472,9 @@ function AppContent() {
             }}
           />
         );
+
+      case 'integrations':
+        return <PluginManagerView currentLang={currentLang} />;
 
       default:
         return (

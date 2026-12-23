@@ -11,6 +11,14 @@ import {
 } from '../../persistence/SqlitePlatformStore';
 import { OidcSsoAdapter } from '../../common/auth/OidcSsoAdapter';
 import { runSqliteBackupAndVerify } from '../../../../../scripts/backup-restore-db';
+import {
+  PluginRegistry,
+  PluginLifecycleService,
+  IntegrationOrchestratorService,
+  ExternalErpPayload,
+  PluginInstallStatus,
+} from '../../../../../packages/enterprise-integrations/src/index';
+import { GCCJurisdiction } from '../../../../../packages/types/src';
 
 export interface EnterpriseAuthUser {
   id: string;
@@ -138,6 +146,9 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const rule = store.db.prepare(`SELECT * FROM e2e_tax_rules WHERE id = ? AND (tenant_id IS NULL OR tenant_id = ?)`).get(req.params.id, u.tenantId) as any;
       if (!rule) throw { statusCode: 404, code: 'RULE_NOT_FOUND', message: 'Tax rule not found.' };
+      if (rule.tenant_id === null && u.role !== 'SUPER_ADMIN') {
+        throw { statusCode: 403, code: 'GLOBAL_RULE_PROTECTED', message: 'Only SUPER_ADMIN may modify global statutory tax rules.' };
+      }
       if (rule.approval_status !== 'DRAFT') {
         throw { statusCode: 409, code: 'INVALID_RULE_STATE', message: `Only DRAFT rules can be submitted for review (current: ${rule.approval_status}).` };
       }
@@ -154,6 +165,9 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const rule = store.db.prepare(`SELECT * FROM e2e_tax_rules WHERE id = ? AND (tenant_id IS NULL OR tenant_id = ?)`).get(req.params.id, u.tenantId) as any;
       if (!rule) throw { statusCode: 404, code: 'RULE_NOT_FOUND', message: 'Tax rule not found.' };
+      if (rule.tenant_id === null && u.role !== 'SUPER_ADMIN') {
+        throw { statusCode: 403, code: 'GLOBAL_RULE_PROTECTED', message: 'Only SUPER_ADMIN may approve global statutory tax rules.' };
+      }
       if (rule.approval_status !== 'IN_REVIEW') {
         throw { statusCode: 409, code: 'INVALID_RULE_STATE', message: `Rule must be IN_REVIEW before approval (current: ${rule.approval_status}).` };
       }
@@ -178,6 +192,9 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const rule = store.db.prepare(`SELECT * FROM e2e_tax_rules WHERE id = ? AND (tenant_id IS NULL OR tenant_id = ?)`).get(req.params.id, u.tenantId) as any;
       if (!rule) throw { statusCode: 404, code: 'RULE_NOT_FOUND', message: 'Tax rule not found.' };
+      if (rule.tenant_id === null && u.role !== 'SUPER_ADMIN') {
+        throw { statusCode: 403, code: 'GLOBAL_RULE_PROTECTED', message: 'Only SUPER_ADMIN may publish global statutory tax rules.' };
+      }
       if (rule.approval_status !== 'APPROVED') {
         throw { statusCode: 409, code: 'INVALID_RULE_STATE', message: `Only APPROVED rules can be published (current: ${rule.approval_status}).` };
       }
@@ -622,6 +639,17 @@ export function registerEnterpriseRoutes(
         if (payMinor < 0) throw { statusCode: 400, code: 'INVALID_PAYMENT_AMOUNT', message: 'paymentAmount cannot be negative.' };
       }
 
+      const suppliedDocId = req.body?.evidenceDocumentId ? String(req.body.evidenceDocumentId).trim() : null;
+      if (suppliedDocId) {
+        const ownedDoc = store.db
+          .prepare(`SELECT id FROM e2e_documents WHERE id = ? AND tenant_id = ?`)
+          .get(suppliedDocId, u.tenantId) as any;
+        if (!ownedDoc) {
+          store.appendAudit(u.tenantId, u.id, u.role, 'CROSS_TENANT_EVIDENCE_BLOCKED', 'DOCUMENT', suppliedDocId, {});
+          throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Referenced evidenceDocumentId does not belong to this tenant.' };
+        }
+      }
+
       const now = new Date().toISOString();
       store.db
         .prepare(
@@ -907,6 +935,354 @@ export function registerEnterpriseRoutes(
         restoredIntegrity: backupRes.restoredIntegrity,
       });
       res.status(201).json({ success: true, data: backupRes });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // WAVE G: PLUGIN MANAGER MVP (TENANT-SCOPED ERP & TAX CONNECTORS)
+  // =========================================================================
+  const orchestrator = IntegrationOrchestratorService.getInstance();
+
+  router.get('/integrations/plugins', requirePerm('integration.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifests = PluginRegistry.list();
+      const installs = store.db
+        .prepare(`SELECT plugin_id, status, config_json, webhook_secret_hash, last_sync_at, installed_by, created_at, updated_at FROM e2e_tenant_plugin_installations WHERE tenant_id = ?`)
+        .all(u.tenantId) as any[];
+      const installMap = new Map(installs.map((row) => [row.plugin_id, row]));
+
+      const plugins = manifests.map((manifest) => {
+        const inst = installMap.get(manifest.id);
+        let parsedConfig: Record<string, string> = {};
+        if (inst?.config_json) {
+          try { parsedConfig = JSON.parse(inst.config_json); } catch { parsedConfig = {}; }
+        }
+        return {
+          ...manifest,
+          installation: inst
+            ? {
+                status: inst.status as PluginInstallStatus,
+                config: parsedConfig,
+                hasWebhookSecret: Boolean(inst.webhook_secret_hash),
+                lastSyncAt: inst.last_sync_at,
+                installedBy: inst.installed_by,
+                createdAt: inst.created_at,
+                updatedAt: inst.updated_at,
+              }
+            : {
+                status: 'NOT_INSTALLED' as PluginInstallStatus,
+                config: {},
+                hasWebhookSecret: false,
+                lastSyncAt: null,
+                installedBy: null,
+                createdAt: null,
+                updatedAt: null,
+              },
+        };
+      });
+
+      res.json({ success: true, data: { plugins } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/integrations/plugins/:pluginId/install', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const existing = store.db
+        .prepare(`SELECT id, status FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .get(u.tenantId, manifest.id) as any;
+      if (existing) {
+        return res.status(200).json({ success: true, data: { pluginId: manifest.id, status: existing.status, alreadyInstalled: true } });
+      }
+
+      const validation = PluginLifecycleService.validateConfig(manifest, req.body?.config || {}, { allowMissingRequired: true });
+      if (!validation.valid) {
+        throw { statusCode: 400, code: 'INVALID_PLUGIN_CONFIG', message: validation.errors.join(' ') };
+      }
+      const rawSecret = typeof req.body?.config?.webhookSecret === 'string' ? req.body.config.webhookSecret.trim() : '';
+      const secretHash = rawSecret.length >= 16 ? sha256Hex(rawSecret) : null;
+      const now = new Date().toISOString();
+      const id = `pli-${crypto.randomUUID()}`;
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_tenant_plugin_installations (id, tenant_id, plugin_id, status, config_json, webhook_secret_hash, installed_by, created_at, updated_at)
+           VALUES (?, ?, ?, 'CONFIGURED', ?, ?, ?, ?, ?)`
+        )
+        .run(id, u.tenantId, manifest.id, JSON.stringify(validation.sanitizedConfig), secretHash, u.id, now, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'PLUGIN_INSTALLED', 'INTEGRATION_PLUGIN', manifest.id, {
+        code: manifest.code,
+        version: manifest.version,
+        readinessTier: manifest.readinessTier,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: { id, pluginId: manifest.id, status: 'CONFIGURED', config: validation.sanitizedConfig, hasWebhookSecret: Boolean(secretHash) },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.patch('/integrations/plugins/:pluginId/config', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const existing = store.db
+        .prepare(`SELECT * FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .get(u.tenantId, manifest.id) as any;
+      if (!existing) throw { statusCode: 404, code: 'PLUGIN_NOT_INSTALLED', message: 'Install the plugin before configuring it.' };
+
+      const validation = PluginLifecycleService.validateConfig(manifest, req.body?.config || {}, { allowMissingRequired: false });
+      if (!validation.valid) {
+        throw { statusCode: 400, code: 'INVALID_PLUGIN_CONFIG', message: validation.errors.join(' ') };
+      }
+
+      const rawSecret = typeof req.body?.config?.webhookSecret === 'string' ? req.body.config.webhookSecret.trim() : '';
+      const secretHash = rawSecret.length >= 16 ? sha256Hex(rawSecret) : existing.webhook_secret_hash;
+      const now = new Date().toISOString();
+
+      store.db
+        .prepare(`UPDATE e2e_tenant_plugin_installations SET config_json = ?, webhook_secret_hash = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(JSON.stringify(validation.sanitizedConfig), secretHash, now, existing.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'PLUGIN_CONFIG_UPDATED', 'INTEGRATION_PLUGIN', manifest.id, {
+        keysUpdated: Object.keys(validation.sanitizedConfig),
+        webhookSecretRotated: rawSecret.length >= 16,
+      });
+
+      res.json({
+        success: true,
+        data: { pluginId: manifest.id, config: validation.sanitizedConfig, hasWebhookSecret: Boolean(secretHash), updatedAt: now },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/integrations/plugins/:pluginId/status', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const existing = store.db
+        .prepare(`SELECT * FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .get(u.tenantId, manifest.id) as any;
+      if (!existing) throw { statusCode: 404, code: 'PLUGIN_NOT_INSTALLED', message: 'Plugin is not installed for this tenant.' };
+
+      const targetStatus = String(req.body?.status || '').toUpperCase() as PluginInstallStatus;
+      if (!PluginLifecycleService.canTransitionStatus(existing.status as PluginInstallStatus, targetStatus)) {
+        throw { statusCode: 409, code: 'INVALID_STATUS_TRANSITION', message: `Cannot transition plugin from ${existing.status} to ${targetStatus}.` };
+      }
+
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`UPDATE e2e_tenant_plugin_installations SET status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(targetStatus, now, existing.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, `PLUGIN_STATUS_${targetStatus}`, 'INTEGRATION_PLUGIN', manifest.id, {
+        fromStatus: existing.status,
+        toStatus: targetStatus,
+      });
+
+      res.json({ success: true, data: { pluginId: manifest.id, status: targetStatus, updatedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.delete('/integrations/plugins/:pluginId', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const result = store.db
+        .prepare(`DELETE FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .run(u.tenantId, manifest.id);
+      if (Number(result.changes || 0) === 0) {
+        throw { statusCode: 404, code: 'PLUGIN_NOT_INSTALLED', message: 'Plugin is not installed for this tenant.' };
+      }
+      store.appendAudit(u.tenantId, u.id, u.role, 'PLUGIN_UNINSTALLED', 'INTEGRATION_PLUGIN', manifest.id, { code: manifest.code });
+      res.json({ success: true, data: { pluginId: manifest.id, uninstalled: true } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/integrations/plugins/:pluginId/sync', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const existing = store.db
+        .prepare(`SELECT * FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .get(u.tenantId, manifest.id) as any;
+      if (!existing) throw { statusCode: 404, code: 'PLUGIN_NOT_INSTALLED', message: 'Install and activate the plugin before running sync.' };
+      if (existing.status !== 'ACTIVE') {
+        throw { statusCode: 409, code: 'PLUGIN_NOT_ACTIVE', message: `Plugin must be ACTIVE to run sync (current: ${existing.status}).` };
+      }
+
+      const rawJur = String(req.body?.jurisdiction || manifest.supportedJurisdictions[0] || 'AE').toUpperCase();
+      if (!manifest.supportedJurisdictions.includes(rawJur as GCCJurisdiction)) {
+        throw { statusCode: 400, code: 'UNSUPPORTED_JURISDICTION', message: `Plugin '${manifest.code}' does not support jurisdiction '${rawJur}'.` };
+      }
+      const jurisdiction = rawJur as GCCJurisdiction;
+
+      const entityId = req.body?.legalEntityId ? String(req.body.legalEntityId).trim() : undefined;
+      if (entityId) {
+        store.assertEntityAccess(u.tenantId, u.id, entityId);
+      }
+
+      const currencyByJur: Record<string, string> = { AE: 'AED', SA: 'SAR', QA: 'QAR', BH: 'BHD', OM: 'OMR', KW: 'KWD' };
+      const mode = Array.isArray(req.body?.payloads) && req.body.payloads.length > 0 ? 'PAYLOAD_PUSH' : 'SANDBOX_SAMPLE';
+      const payloads: ExternalErpPayload[] =
+        mode === 'PAYLOAD_PUSH'
+          ? (req.body.payloads as ExternalErpPayload[]).slice(0, 50)
+          : [
+              {
+                externalSystem: manifest.systemType,
+                sourceTransactionId: `${manifest.code}-SBX-${Date.now()}-1`,
+                sourceSystemCompanyCode: '1000',
+                vendorMasterId: 'VND-UK-4410',
+                vendorName: 'Thames Advisory LLP (Synthetic)',
+                vendorCountryCode: 'GB',
+                customerCompanyCode: `GCC-${jurisdiction}`,
+                postingDate: new Date().toISOString().slice(0, 10),
+                grossAmount: 45000,
+                documentCurrency: currencyByJur[jurisdiction] || 'AED',
+                glAccountCode: '510200',
+                costCenter: 'CC-FIN-01',
+                lineItemDescription: 'Cross-border technical consulting services (sandbox)',
+                taxCodeHeader: 'WHT_CHK',
+                isIntercompanyPosting: false,
+              },
+              {
+                externalSystem: manifest.systemType,
+                sourceTransactionId: `${manifest.code}-SBX-${Date.now()}-2`,
+                sourceSystemCompanyCode: '1000',
+                vendorMasterId: 'VND-IC-9001',
+                vendorName: 'GCC Group IP Holdings (Synthetic)',
+                vendorCountryCode: 'IE',
+                customerCompanyCode: `GCC-${jurisdiction}`,
+                postingDate: new Date().toISOString().slice(0, 10),
+                grossAmount: 120000,
+                documentCurrency: currencyByJur[jurisdiction] || 'AED',
+                glAccountCode: '510800',
+                costCenter: 'CC-CORP-02',
+                lineItemDescription: 'Intercompany software license royalty fee (sandbox)',
+                taxCodeHeader: 'WHT_CHK',
+                isIntercompanyPosting: true,
+              },
+            ];
+
+      const result = orchestrator.ingestErpBatch(payloads, u.tenantId, jurisdiction, { entityId });
+      const syncStatus = result.taxPreChecksFailed > 0 ? 'COMPLETED_WITH_ERRORS' : 'COMPLETED';
+      const now = new Date().toISOString();
+      const summary = result.transactionsCreated.map((t) => ({
+        sourceReference: t.sourceReference,
+        vendorName: t.vendorName,
+        grossAmount: t.grossAmount,
+        currency: t.currency,
+        transactionType: t.transactionType,
+        preCheckStatus: t.preCheckStatus,
+        preCheckError: t.preCheckError || null,
+      }));
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_integration_sync_logs (
+            id, tenant_id, plugin_id, legal_entity_id, jurisdiction, system_type, mode, status,
+            records_received, records_validated, tax_prechecks_completed, tax_prechecks_failed,
+            audit_hash, duration_ms, payload_summary_json, created_by, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          result.syncId,
+          u.tenantId,
+          manifest.id,
+          entityId || null,
+          jurisdiction,
+          manifest.systemType,
+          mode,
+          syncStatus,
+          result.recordsReceived,
+          result.recordsValidated,
+          result.taxPreChecksTriggered,
+          result.taxPreChecksFailed,
+          result.auditTrailHash,
+          result.executionDurationMs,
+          JSON.stringify(summary),
+          u.id,
+          now
+        );
+
+      store.db
+        .prepare(`UPDATE e2e_tenant_plugin_installations SET last_sync_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(now, now, existing.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'PLUGIN_SYNC_EXECUTED', 'INTEGRATION_SYNC', result.syncId, {
+        pluginId: manifest.id,
+        mode,
+        jurisdiction,
+        recordsValidated: result.recordsValidated,
+        taxPreChecksFailed: result.taxPreChecksFailed,
+        auditHash: result.auditTrailHash,
+      });
+
+      res.status(201).json({
+        success: true,
+        data: {
+          syncId: result.syncId,
+          pluginId: manifest.id,
+          mode,
+          jurisdiction,
+          status: syncStatus,
+          recordsReceived: result.recordsReceived,
+          recordsValidated: result.recordsValidated,
+          taxPreChecksTriggered: result.taxPreChecksTriggered,
+          taxPreChecksFailed: result.taxPreChecksFailed,
+          auditTrailHash: result.auditTrailHash,
+          executionDurationMs: result.executionDurationMs,
+          summary,
+          createdAt: now,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/integrations/sync-logs', requirePerm('integration.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const limit = Math.min(100, Math.max(1, Number(req.query.limit || 25)));
+      const rows = store.db
+        .prepare(`SELECT * FROM e2e_integration_sync_logs WHERE tenant_id = ? ORDER BY created_at DESC LIMIT ?`)
+        .all(u.tenantId, limit) as any[];
+      const logs = rows.map((r) => ({
+        id: r.id,
+        pluginId: r.plugin_id,
+        legalEntityId: r.legal_entity_id,
+        jurisdiction: r.jurisdiction,
+        systemType: r.system_type,
+        mode: r.mode,
+        status: r.status,
+        recordsReceived: r.records_received,
+        recordsValidated: r.records_validated,
+        taxPreChecksCompleted: r.tax_prechecks_completed,
+        taxPreChecksFailed: r.tax_prechecks_failed,
+        auditTrailHash: r.audit_hash,
+        executionDurationMs: r.duration_ms,
+        summary: (() => { try { return JSON.parse(r.payload_summary_json || '[]'); } catch { return []; } })(),
+        createdBy: r.created_by,
+        createdAt: r.created_at,
+      }));
+      res.json({ success: true, data: { logs } });
     } catch (err) {
       handleError(res, err);
     }

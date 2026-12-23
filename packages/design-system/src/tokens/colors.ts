@@ -1,49 +1,50 @@
 /**
- * GCC Finance OS Design System — Core Colour Palette Tokens
- * Navy: #142C49 | Teal: #0E9F91 | Canvas: #F5F7FA | Surface: #FFFFFF
- * Text: #26364B | Muted: #64748B | Warning: #D99A2B | Critical: #C94B50
+ * GCC Finance OS Design System — Core Colour Palette Tokens (Option A)
+ * Navy Anchor: #10233F | Bronze Gold: #8E6B23 (AA text: #6E5118)
+ * Warm Canvas: #FAF8F3 | Surface: #FFFFFF | Border: #E5E2DA
+ * Text: #26364B | Muted: #64748B | Success: #226845 | Warning: #D99A2B | Critical: #C94B50
  */
 
 export const COLOR_TOKENS = {
   brand: {
-    primary: '#142C49',
-    primaryDark: '#0D1F35',
-    primaryTint: '#E8EEF5',
-    primarySoft: '#F0F4F8',
-    gold: '#D99A2B',
-    goldDark: '#8A5E0D',
-    goldTint: '#FDF6E7',
-    sage: '#0E9F91',
-    sageDark: '#0A7A6F',
-    sageTint: '#E6F6F4',
-    sageSoft: '#F0FAF9',
+    primary: '#10233F',
+    primaryDark: '#0A182C',
+    primaryTint: '#EBF1FF',
+    primarySoft: '#F3F6FA',
+    gold: '#8E6B23',
+    goldDark: '#6E5118',
+    goldTint: '#F7F1E3',
+    sage: '#226845',
+    sageDark: '#194E33',
+    sageTint: '#EBF7EE',
+    sageSoft: '#F3FAF5',
     ink: '#26364B',
-    slate: '#475569',
-    line: '#DCE3EC',
+    slate: '#505F76',
+    line: '#E5E2DA',
     white: '#FFFFFF',
-    surfaceAlt: '#F5F7FA',
-    pearl: '#F0F4F8',
-    pearlShadow: '#DCE3EC',
+    surfaceAlt: '#FAF8F3',
+    pearl: '#F5F2EB',
+    pearlShadow: '#E5E2DA',
   },
 
   palette: {
     light: {
-      background: '#F5F7FA',
+      background: '#FAF8F3',
       surface: '#FFFFFF',
-      surfaceElevated: '#F0F4F8',
+      surfaceElevated: '#FAF8F3',
       primaryText: '#26364B',
-      secondaryText: '#475569',
+      secondaryText: '#505F76',
       mutedText: '#64748B',
-      primaryAccent: '#142C49',
-      secondaryAccent: '#0E9F91',
-      tertiaryAccent: '#0E9F91',
-      softAccent: '#E8EEF5',
-      border: '#DCE3EC',
-      borderStrong: '#C2CDD9',
-      success: '#0E9F91',
+      primaryAccent: '#10233F',
+      secondaryAccent: '#8E6B23',
+      tertiaryAccent: '#226845',
+      softAccent: '#F7F1E3',
+      border: '#E5E2DA',
+      borderStrong: '#C9C5B9',
+      success: '#226845',
       warning: '#D99A2B',
       error: '#C94B50',
-      info: '#142C49',
+      info: '#3B82F6',
     },
     dark: {
       background: '#0B1626',
@@ -68,9 +69,9 @@ export const COLOR_TOKENS = {
   status: {
     success: {
       light: {
-        text: '#0A746A',
-        bg: '#E6F6F4',
-        border: '#B3E2DD',
+        text: '#226845',
+        bg: '#EBF7EE',
+        border: '#BDE0C9',
       },
       dark: {
         text: '#5BD6CA',
@@ -80,9 +81,9 @@ export const COLOR_TOKENS = {
     },
     warning: {
       light: {
-        text: '#8A5E0D',
-        bg: '#FDF6E7',
-        border: '#F2D8A3',
+        text: '#6E5118',
+        bg: '#FFEEDB',
+        border: '#F2D2A9',
       },
       dark: {
         text: '#F0C26C',
@@ -92,9 +93,9 @@ export const COLOR_TOKENS = {
     },
     critical: {
       light: {
-        text: '#9C3035',
-        bg: '#FCEEEE',
-        border: '#EDC2C4',
+        text: '#9C2F35',
+        bg: '#FFEDEB',
+        border: '#F0C2BF',
       },
       dark: {
         text: '#ED8F93',
@@ -104,9 +105,9 @@ export const COLOR_TOKENS = {
     },
     info: {
       light: {
-        text: '#142C49',
-        bg: '#E8EEF5',
-        border: '#C2D0E0',
+        text: '#011C38',
+        bg: '#EBF1FF',
+        border: '#C3D4F5',
       },
       dark: {
         text: '#99C0E6',
@@ -116,9 +117,9 @@ export const COLOR_TOKENS = {
     },
     neutral: {
       light: {
-        text: '#475569',
-        bg: '#F0F4F8',
-        border: '#DCE3EC',
+        text: '#505F76',
+        bg: '#F3F1EC',
+        border: '#E5E2DA',
       },
       dark: {
         text: '#B4C2D1',
@@ -130,18 +131,18 @@ export const COLOR_TOKENS = {
 
   charts: {
     light: {
-      primary: '#142C49',
-      secondary: '#0E9F91',
-      tertiary: '#D99A2B',
-      quaternary: '#64748B',
-      positive: '#0E9F91',
+      primary: '#10233F',
+      secondary: '#8E6B23',
+      tertiary: '#226845',
+      quaternary: '#7C4DFF',
+      positive: '#226845',
       negative: '#C94B50',
       neutral: '#64748B',
-      grid: 'rgba(220, 227, 236, 0.95)',
-      axis: '#64748B',
-      axisLine: '#C2CDD9',
-      tooltipBg: '#142C49',
-      tooltipBorder: '#0E9F91',
+      grid: 'rgba(229, 226, 218, 0.90)',
+      axis: '#505F76',
+      axisLine: '#E5E2DA',
+      tooltipBg: '#10233F',
+      tooltipBorder: '#8E6B23',
       tooltipText: '#FFFFFF',
     },
     dark: {

@@ -25,6 +25,7 @@ import {
 } from '../../data/consultancyData';
 import { ConsultancyUserPersona, ConsultancyRole } from '../../types/rbac';
 import { GCCCountry } from '../../types/architecture';
+import { CountryFlagIcon } from '../country';
 import { Language } from '../../i18n/translations';
 
 interface ConsultancyRbacViewProps {
@@ -329,7 +330,7 @@ export const ConsultancyRbacView: React.FC<ConsultancyRbacViewProps> = ({
                     : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-elevated)] hover:text-[var(--color-text-primary)]'
                 }`}
               >
-                <span>{cfg.flag}</span>
+                <CountryFlagIcon code={code} size="sm" decorative />
                 <span>{cfg.countryNameEn}</span>
                 <span className="font-mono text-[10px] opacity-80">({cfg.currency})</span>
               </button>

@@ -47,6 +47,25 @@ function getConfiguredBootstrapSecret(): string | null {
   return secret.length >= 16 ? secret : null;
 }
 
+/**
+ * Isolated temporary Demo Login Card control.
+ * - Can always be disabled via ENABLE_DEMO_LOGIN=false.
+ * - In production, strictly OFF unless BOTH ENABLE_DEMO_LOGIN=true AND ALLOW_DEMO_LOGIN_IN_PROD=true.
+ * - Never authenticates SUPER_ADMIN; strictly scoped to synthetic Tenant A TAX_DIRECTOR.
+ */
+function isDemoLoginEnabled(): boolean {
+  const flag = process.env.ENABLE_DEMO_LOGIN?.trim().toLowerCase();
+  if (flag === 'false' || flag === '0') return false;
+  if (process.env.NODE_ENV === 'production') {
+    const prodOptIn = process.env.ALLOW_DEMO_LOGIN_IN_PROD?.trim().toLowerCase();
+    return flag === 'true' && prodOptIn === 'true';
+  }
+  return true;
+}
+
+const DEMO_LOGIN_EMAIL = 'director@gccholdings.demo';
+const DEMO_LOGIN_ROLE: E2ERole = 'TAX_DIRECTOR';
+
 function b64url(input: Buffer | string): string {
   return Buffer.from(input)
     .toString('base64')
@@ -207,8 +226,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // =========================================================================
   // PUBLIC AUTH & FIRST-RUN BOOTSTRAP
   // =========================================================================
-  // Minimal public initialization status — never exposes emails, names, roles, or tenants.
+  // Minimal public initialization status — never exposes secrets or commercial user credentials.
   router.get('/auth/status', (_req, res) => {
+    const demoEnabled = isDemoLoginEnabled();
     res.json({
       success: true,
       data: {
@@ -218,6 +238,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         jwtAlgorithm: 'RS256',
         passwordHash: 'SCRYPT_PER_USER_SALT',
         geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
+        demoLoginEnabled: demoEnabled,
       },
     });
   });
@@ -253,12 +274,110 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       }
 
       const password = String(req.body?.password || '');
-      store.claimBootstrapPassword(password);
+      const sharedTestMode =
+        process.env.NODE_ENV !== 'production' &&
+        process.env.ALLOW_SHARED_TEST_BOOTSTRAP?.trim().toLowerCase() === 'true';
+      store.claimBootstrapPassword(password, { sharedTestMode });
       res.status(200).json({
         success: true,
         data: {
           claimed: true,
+          scope: sharedTestMode ? 'NON_PROD_SHARED_TEST' : 'SUPER_ADMIN_ONLY',
           message: 'Workspace initialized successfully.',
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Temporary, configurable single-click Demo Login (isolated from commercial credentials & never grants SUPER_ADMIN)
+  router.post('/auth/demo-login', loginRateLimit, (_req, res) => {
+    try {
+      if (!isDemoLoginEnabled()) {
+        throw {
+          statusCode: 403,
+          code: 'DEMO_LOGIN_DISABLED',
+          message: 'Demo login is disabled in this environment. Please sign in with your enterprise credentials.',
+        };
+      }
+
+      const user = store.db
+        .prepare(`SELECT * FROM e2e_users WHERE LOWER(email) = ? AND is_active = 1`)
+        .get(DEMO_LOGIN_EMAIL) as any;
+      if (!user) {
+        throw {
+          statusCode: 404,
+          code: 'DEMO_ACCOUNT_UNAVAILABLE',
+          message: 'Synthetic demo account is not provisioned in this workspace.',
+        };
+      }
+
+      const mem = store.db
+        .prepare(`SELECT * FROM e2e_memberships WHERE user_id = ? AND role_code = ? AND is_active = 1 LIMIT 1`)
+        .get(user.id, DEMO_LOGIN_ROLE) as any;
+      if (!mem) {
+        throw {
+          statusCode: 403,
+          code: 'DEMO_ROLE_MISMATCH',
+          message: 'Demo account membership does not match the approved non-admin demo role.',
+        };
+      }
+
+      const role = mem.role_code as E2ERole;
+      const accessToken = signRs256Jwt({
+        sub: user.id,
+        email: user.email,
+        tenantId: mem.tenant_id,
+        role,
+        isDemoSession: true,
+        jti: crypto.randomUUID(),
+      });
+      const tokenHash = sha256Hex(accessToken);
+      const refreshToken = crypto.randomBytes(40).toString('base64url');
+      const refreshHash = sha256Hex(refreshToken);
+      const familyId = `fam-demo-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      const expiresAt = new Date(Date.now() + 3600 * 1000).toISOString();
+      const refreshExpiresAt = new Date(Date.now() + 24 * 3600 * 1000).toISOString();
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_sessions (id, tenant_id, user_id, token_hash, role_code, is_revoked, issued_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, 0, ?, ?)`
+        )
+        .run(`ses-${crypto.randomUUID()}`, mem.tenant_id, user.id, tokenHash, role, now, expiresAt);
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, access_token_hash, role_code, is_revoked, issued_at, expires_at)
+           VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?)`
+        )
+        .run(`rft-${crypto.randomUUID()}`, mem.tenant_id, user.id, familyId, refreshHash, tokenHash, role, now, refreshExpiresAt);
+
+      store.appendAudit(mem.tenant_id, user.id, role, 'DEMO_LOGIN_SUCCESS', 'SESSION', tokenHash.slice(0, 12), {
+        email: user.email,
+        role,
+        isDemoSession: true,
+      });
+
+      res.json({
+        success: true,
+        data: {
+          accessToken,
+          refreshToken,
+          tokenType: 'Bearer',
+          expiresAt,
+          isDemoSession: true,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.full_name,
+            tenantId: mem.tenant_id,
+            role,
+            mfaEnabled: Boolean(user.mfa_enabled),
+            permissions: ROLE_PERMISSIONS_MAP[role] || [],
+          },
         },
       });
     } catch (err) {
@@ -335,8 +454,8 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         .run(`ses-${crypto.randomUUID()}`, mem.tenant_id, user.id, tokenHash, role, now, expiresAt);
 
       store.db
-        .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`)
-        .run(`rft-${crypto.randomUUID()}`, mem.tenant_id, user.id, familyId, refreshHash, role, now, refreshExpiresAt);
+        .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, access_token_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?)`)
+        .run(`rft-${crypto.randomUUID()}`, mem.tenant_id, user.id, familyId, refreshHash, tokenHash, role, now, refreshExpiresAt);
 
       store.appendAudit(mem.tenant_id, user.id, role, 'AUTH_LOGIN_SUCCESS', 'SESSION', tokenHash.slice(0, 12), { email });
 
@@ -398,9 +517,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
       store.runInTransaction(() => {
         store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1, replaced_by_hash = ? WHERE id = ?`).run(newRefreshHash, rec.id);
+        // DEF-D4-003: Revoke the previous access token linked to the rotated refresh token.
+        if (rec.access_token_hash) {
+          store.db
+            .prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE token_hash = ? AND tenant_id = ?`)
+            .run(rec.access_token_hash, rec.tenant_id);
+        }
         store.db
-          .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, 0, ?, ?)`)
-          .run(`rft-${crypto.randomUUID()}`, rec.tenant_id, user.id, rec.family_id, newRefreshHash, role, now, refreshExp);
+          .prepare(`INSERT INTO e2e_refresh_tokens (id, tenant_id, user_id, family_id, token_hash, replaced_by_hash, access_token_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, NULL, ?, ?, 0, ?, ?)`)
+          .run(`rft-${crypto.randomUUID()}`, rec.tenant_id, user.id, rec.family_id, newRefreshHash, newAccessHash, role, now, refreshExp);
         store.db
           .prepare(`INSERT INTO e2e_sessions (id, tenant_id, user_id, token_hash, role_code, is_revoked, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)`)
           .run(`ses-${crypto.randomUUID()}`, rec.tenant_id, user.id, newAccessHash, role, now, accessExp);
@@ -423,7 +548,20 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
   router.post('/auth/logout', (req: E2ERequest, res) => {
     const u = req.e2eUser!;
-    store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE token_hash = ?`).run(u.tokenHash);
+    store.runInTransaction(() => {
+      store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE token_hash = ? AND tenant_id = ?`).run(u.tokenHash, u.tenantId);
+      // DEF-D4-002: Revoke refresh token(s) linked to this session so logout invalidates refresh capability too.
+      store.db
+        .prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE access_token_hash = ? AND tenant_id = ?`)
+        .run(u.tokenHash, u.tenantId);
+      const suppliedRefresh = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '';
+      if (suppliedRefresh) {
+        const refreshHash = sha256Hex(suppliedRefresh);
+        store.db
+          .prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE token_hash = ? AND user_id = ? AND tenant_id = ?`)
+          .run(refreshHash, u.id, u.tenantId);
+      }
+    });
     store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_LOGOUT', 'SESSION', u.tokenHash.slice(0, 12), {});
     res.json({ success: true, data: { loggedOut: true } });
   });
@@ -572,6 +710,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             .run(companyId, u.tenantId, 'DEFAULT-GRP', 'Default Corporate Group', String(req.body?.baseCurrency || 'AED').toUpperCase(), new Date().toISOString());
         } else {
           companyId = defaultCmp.id;
+        }
+      } else {
+        // DEF-D4-001: Strictly enforce tenant ownership on supplied companyId
+        const ownedCmp = store.db
+          .prepare(`SELECT id FROM e2e_companies WHERE id = ? AND tenant_id = ?`)
+          .get(companyId, u.tenantId) as any;
+        if (!ownedCmp) {
+          store.appendAudit(u.tenantId, u.id, u.role, 'CROSS_TENANT_COMPANY_BLOCKED', 'COMPANY', companyId, {});
+          throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Specified company does not belong to the active tenant.' };
         }
       }
       const countryCode = String(req.body?.countryCode || 'AE').toUpperCase();

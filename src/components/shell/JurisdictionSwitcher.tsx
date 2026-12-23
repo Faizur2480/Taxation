@@ -1,13 +1,13 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { ChevronDown, Check, Lock, Shield, Globe } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { CountryFlagIcon } from '../country';
 
 export interface JurisdictionOption {
   code: string;
   code2: string;
   nameEn: string;
   nameAr: string;
-  flag: string;
   authorityShort: string;
   portal: string;
   currency: string;
@@ -19,7 +19,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'ALL',
     nameEn: 'All GCC (Consolidated)',
     nameAr: 'جميع دول الخليج (شامل)',
-    flag: '🌐',
     authorityShort: 'GCC-Wide',
     portal: 'Unified Multi-Jurisdiction Ledger',
     currency: 'USD',
@@ -29,7 +28,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'AE',
     nameEn: 'United Arab Emirates (UAE)',
     nameAr: 'الإمارات العربية المتحدة',
-    flag: '🇦🇪',
     authorityShort: 'FTA EmaraTax',
     portal: 'EmaraTax Digital Platform',
     currency: 'AED',
@@ -39,7 +37,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'QA',
     nameEn: 'State of Qatar',
     nameAr: 'دولة قطر',
-    flag: '🇶🇦',
     authorityShort: 'GTA Dhareeba',
     portal: 'Dhareeba Tax Portal',
     currency: 'QAR',
@@ -49,7 +46,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'SA',
     nameEn: 'Saudi Arabia (KSA)',
     nameAr: 'المملكة العربية السعودية',
-    flag: '🇸🇦',
     authorityShort: 'ZATCA',
     portal: 'ZATCA FATOORA & ERAD',
     currency: 'SAR',
@@ -59,7 +55,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'BH',
     nameEn: 'Kingdom of Bahrain',
     nameAr: 'مملكة البحرين',
-    flag: '🇧🇭',
     authorityShort: 'NBR',
     portal: 'NBR Tax Portal',
     currency: 'BHD',
@@ -69,7 +64,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'OM',
     nameEn: 'Sultanate of Oman',
     nameAr: 'سلطنة عُمان',
-    flag: '🇴🇲',
     authorityShort: 'OTA',
     portal: 'OTA Tax Gateway',
     currency: 'OMR',
@@ -79,7 +73,6 @@ export const GCC_JURISDICTION_OPTIONS: JurisdictionOption[] = [
     code2: 'KW',
     nameEn: 'State of Kuwait',
     nameAr: 'دولة الكويت',
-    flag: '🇰🇼',
     authorityShort: 'MoF',
     portal: 'Ministry of Finance Gateway',
     currency: 'KWD',
@@ -122,9 +115,7 @@ export const JurisdictionSwitcher: React.FC = () => {
             : `Assigned Jurisdiction: ${activeOption.nameEn}. Access strictly scoped to this country (${workspace.role}).`
         }
       >
-        <span className="text-base leading-none shrink-0" aria-hidden="true">
-          {activeOption.flag}
-        </span>
+        <CountryFlagIcon code={activeOption.code2} size="sm" decorative />
         <div className="flex flex-col text-start min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-[var(--color-text-primary)] truncate max-w-[130px] sm:max-w-[160px]">
@@ -166,9 +157,7 @@ export const JurisdictionSwitcher: React.FC = () => {
             : `Switch Workspace Jurisdiction (${allowedOptions.length} authorized)`
         }
       >
-        <span className="text-base leading-none shrink-0" aria-hidden="true">
-          {activeOption.flag}
-        </span>
+        <CountryFlagIcon code={activeOption.code2} size="sm" decorative />
         <div className="flex flex-col text-start min-w-0">
           <div className="flex items-center gap-1.5">
             <span className="text-xs font-bold text-[var(--color-text-primary)] truncate max-w-[130px] sm:max-w-[160px]">
@@ -238,7 +227,7 @@ export const JurisdictionSwitcher: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <span className="text-xl shrink-0">{country.flag}</span>
+                    <CountryFlagIcon code={country.code2} size="md" decorative />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-1.5">
                         <span className="text-xs font-semibold truncate">

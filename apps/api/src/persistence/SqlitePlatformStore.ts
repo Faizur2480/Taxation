@@ -750,6 +750,57 @@ export class SqlitePlatformStore {
         UNIQUE(tenant_id, case_number)
       );
 
+      CREATE TABLE IF NOT EXISTS e2e_client_kyc (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        country_code TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        risk_rating TEXT NOT NULL DEFAULT 'LOW',
+        checklist_json TEXT NOT NULL DEFAULT '[]',
+        ubo_info_json TEXT NOT NULL DEFAULT '[]',
+        assigned_reviewer_id TEXT REFERENCES e2e_users(id),
+        reviewed_by TEXT REFERENCES e2e_users(id),
+        review_decision_note TEXT,
+        reviewed_at TEXT,
+        expires_at TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, client_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_engagements (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        legal_entity_id TEXT REFERENCES e2e_legal_entities(id),
+        engagement_number TEXT NOT NULL,
+        title TEXT NOT NULL,
+        engagement_type TEXT NOT NULL,
+        country_code TEXT NOT NULL,
+        tax_scope_json TEXT NOT NULL DEFAULT '[]',
+        service_description TEXT,
+        fee_structure TEXT NOT NULL DEFAULT 'FIXED',
+        budget_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        partner_id TEXT REFERENCES e2e_users(id),
+        manager_id TEXT REFERENCES e2e_users(id),
+        specialist_ids_json TEXT NOT NULL DEFAULT '[]',
+        start_date TEXT,
+        end_date TEXT,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        deliverables_json TEXT NOT NULL DEFAULT '[]',
+        milestones_json TEXT NOT NULL DEFAULT '[]',
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, engagement_number)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_e2e_client_kyc_tenant ON e2e_client_kyc(tenant_id, client_id);
+      CREATE INDEX IF NOT EXISTS idx_e2e_engagements_tenant ON e2e_engagements(tenant_id, client_id, status);
+
       CREATE TABLE IF NOT EXISTS e2e_regulatory_sources (
         id TEXT PRIMARY KEY,
         source_code TEXT NOT NULL UNIQUE,

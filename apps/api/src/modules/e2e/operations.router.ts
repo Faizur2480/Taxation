@@ -10,6 +10,33 @@ import type { EnterpriseAuthUser } from './enterprise.router';
 const VALID_GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'BH', 'OM', 'KW']);
 const CLIENT_LIFECYCLE_STAGES = new Set(['PROSPECT', 'ONBOARDING', 'ACTIVE', 'REVIEW', 'OFFBOARDED', 'ARCHIVED']);
 const CASE_STATUSES = new Set(['OPEN', 'IN_PROGRESS', 'PENDING_CLIENT', 'ESCALATED', 'RESOLVED', 'CLOSED']);
+const KYC_STATUSES = new Set(['PENDING', 'IN_REVIEW', 'INFO_REQUESTED', 'APPROVED', 'REJECTED', 'EXPIRED']);
+const KYC_RISK_RATINGS = new Set(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']);
+const ENGAGEMENT_TYPES = new Set([
+  'CORPORATE_TAX',
+  'VAT',
+  'TAX_REGISTRATION',
+  'TAX_RETURN',
+  'TAX_FILING',
+  'ADVISORY',
+  'TRANSFER_PRICING',
+  'HEALTH_CHECK',
+  'AUDIT_ASSESSMENT',
+  'REPRESENTATION',
+  'OTHER',
+]);
+const FEE_STRUCTURES = new Set(['FIXED', 'TIME_BASED', 'MILESTONE', 'RETAINER']);
+const ENGAGEMENT_STATUSES = new Set(['DRAFT', 'ACTIVE', 'IN_REVIEW', 'COMPLETED', 'ARCHIVED']);
+
+function buildDefaultKycChecklist(countryCode: string) {
+  return [
+    { id: 'kyc-cr', label: `Commercial Registration / Trade License (${countryCode})`, category: 'CORPORATE', completed: false, evidenceNote: '' },
+    { id: 'kyc-trn', label: 'Tax Registration Certificate (VAT / CIT)', category: 'TAX_IDENTITY', completed: false, evidenceNote: '' },
+    { id: 'kyc-ubo', label: 'Ultimate Beneficial Ownership (UBO) Declaration', category: 'OWNERSHIP', completed: false, evidenceNote: '' },
+    { id: 'kyc-id', label: 'Authorized Signatory Passport / National ID', category: 'IDENTITY', completed: false, evidenceNote: '' },
+    { id: 'kyc-aml', label: 'AML / Sanctions Screening & Risk Assessment', category: 'AML', completed: false, evidenceNote: '' },
+  ];
+}
 const REG_STAGES = ['DETECTED', 'ANALYSED', 'REVIEWED', 'APPROVED', 'PUBLISHED'] as const;
 type RegStage = (typeof REG_STAGES)[number];
 
@@ -71,8 +98,13 @@ export function registerOperationsRoutes(
       const country = req.query.country ? String(req.query.country).toUpperCase() : null;
       const rows = store.db
         .prepare(
-          `SELECT c.*, (SELECT COUNT(*) FROM e2e_client_cases cc WHERE cc.client_id = c.id AND cc.tenant_id = c.tenant_id AND cc.status NOT IN ('RESOLVED','CLOSED')) AS open_case_count
+          `SELECT c.*,
+             (SELECT COUNT(*) FROM e2e_client_cases cc WHERE cc.client_id = c.id AND cc.tenant_id = c.tenant_id AND cc.status NOT IN ('RESOLVED','CLOSED')) AS open_case_count,
+             (SELECT COUNT(*) FROM e2e_engagements eng WHERE eng.client_id = c.id AND eng.tenant_id = c.tenant_id) AS engagement_count,
+             k.status AS kyc_status,
+             k.risk_rating AS kyc_risk_rating
            FROM e2e_clients c
+           LEFT JOIN e2e_client_kyc k ON k.client_id = c.id AND k.tenant_id = c.tenant_id
            WHERE c.tenant_id = ?
              AND (? IS NULL OR c.lifecycle_stage = ?)
              AND (? IS NULL OR c.country_code = ?)
@@ -96,6 +128,9 @@ export function registerOperationsRoutes(
         serviceScope: safeJsonParse<string[]>(r.service_scope_json, []),
         notes: r.notes,
         openCaseCount: Number(r.open_case_count || 0),
+        engagementCount: Number(r.engagement_count || 0),
+        kycStatus: r.kyc_status || 'PENDING',
+        kycRiskRating: r.kyc_risk_rating || r.risk_tier || 'LOW',
         createdAt: r.created_at,
         updatedAt: r.updated_at,
       }));
@@ -307,6 +342,444 @@ export function registerOperationsRoutes(
           highRiskClients,
         },
       });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // A2: CLIENT DETAIL, KYC/AML DUE DILIGENCE & ENGAGEMENT MANAGEMENT
+  // =========================================================================
+  router.get('/clients/:id', requirePerm('company.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const r = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!r) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const kyc = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(r.id, u.tenantId) as any;
+      const engagements = store.db
+        .prepare(`SELECT * FROM e2e_engagements WHERE client_id = ? AND tenant_id = ? ORDER BY updated_at DESC`)
+        .all(r.id, u.tenantId) as any[];
+      res.json({
+        success: true,
+        data: {
+          client: {
+            id: r.id,
+            clientCode: r.client_code,
+            legalNameEn: r.legal_name_en,
+            legalNameAr: r.legal_name_ar,
+            countryCode: r.country_code,
+            taxRegistrationNumber: r.tax_registration_number,
+            industrySector: r.industry_sector,
+            primaryContactName: r.primary_contact_name,
+            primaryContactEmail: r.primary_contact_email,
+            lifecycleStage: r.lifecycle_stage,
+            riskTier: r.risk_tier,
+            assignedManagerId: r.assigned_manager_id,
+            serviceScope: safeJsonParse<string[]>(r.service_scope_json, []),
+            notes: r.notes,
+            kycStatus: kyc?.status || 'PENDING',
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+          },
+          kyc: kyc
+            ? {
+                id: kyc.id,
+                clientId: kyc.client_id,
+                countryCode: kyc.country_code,
+                status: kyc.status,
+                riskRating: kyc.risk_rating,
+                checklist: safeJsonParse(kyc.checklist_json, []),
+                uboInfo: safeJsonParse(kyc.ubo_info_json, []),
+                assignedReviewerId: kyc.assigned_reviewer_id,
+                reviewedBy: kyc.reviewed_by,
+                reviewDecisionNote: kyc.review_decision_note,
+                reviewedAt: kyc.reviewed_at,
+                expiresAt: kyc.expires_at,
+                updatedAt: kyc.updated_at,
+              }
+            : null,
+          engagementsCount: engagements.length,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.patch('/clients/:id', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const existing = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!existing) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const legalNameEn = req.body?.legalNameEn !== undefined ? String(req.body.legalNameEn).trim() : existing.legal_name_en;
+      const primaryContactName = req.body?.primaryContactName !== undefined ? String(req.body.primaryContactName).trim() : existing.primary_contact_name;
+      const primaryContactEmail = req.body?.primaryContactEmail !== undefined ? String(req.body.primaryContactEmail).trim().toLowerCase() : existing.primary_contact_email;
+      const riskTier = req.body?.riskTier && KYC_RISK_RATINGS.has(String(req.body.riskTier).toUpperCase())
+        ? String(req.body.riskTier).toUpperCase()
+        : existing.risk_tier;
+      const notes = req.body?.notes !== undefined ? String(req.body.notes).trim() : existing.notes;
+      let assignedManagerId = existing.assigned_manager_id;
+      if (req.body?.assignedManagerId) {
+        const mgr = store.db
+          .prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`)
+          .get(u.tenantId, String(req.body.assignedManagerId).trim());
+        if (!mgr) throw { statusCode: 400, code: 'INVALID_ASSIGNEE', message: 'assignedManagerId must be an active member of this tenant.' };
+        assignedManagerId = String(req.body.assignedManagerId).trim();
+      }
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `UPDATE e2e_clients SET legal_name_en = ?, primary_contact_name = ?, primary_contact_email = ?, risk_tier = ?, assigned_manager_id = ?, notes = ?, updated_at = ?
+           WHERE id = ? AND tenant_id = ?`
+        )
+        .run(legalNameEn, primaryContactName, primaryContactEmail, riskTier, assignedManagerId, notes, now, existing.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_UPDATED', 'CLIENT', existing.id, { riskTier, assignedManagerId });
+      res.json({ success: true, data: { id: existing.id, legalNameEn, riskTier, assignedManagerId, updatedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/clients/:id/kyc', requirePerm('company.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const client = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!client) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const kyc = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(client.id, u.tenantId) as any;
+      if (!kyc) {
+        return res.json({
+          success: true,
+          data: {
+            id: null,
+            clientId: client.id,
+            countryCode: client.country_code,
+            status: 'PENDING',
+            riskRating: client.risk_tier || 'LOW',
+            checklist: buildDefaultKycChecklist(client.country_code),
+            uboInfo: [],
+            assignedReviewerId: null,
+            reviewedBy: null,
+            reviewDecisionNote: null,
+            reviewedAt: null,
+            expiresAt: null,
+          },
+        });
+      }
+      res.json({
+        success: true,
+        data: {
+          id: kyc.id,
+          clientId: kyc.client_id,
+          countryCode: kyc.country_code,
+          status: kyc.status,
+          riskRating: kyc.risk_rating,
+          checklist: safeJsonParse(kyc.checklist_json, []),
+          uboInfo: safeJsonParse(kyc.ubo_info_json, []),
+          assignedReviewerId: kyc.assigned_reviewer_id,
+          reviewedBy: kyc.reviewed_by,
+          reviewDecisionNote: kyc.review_decision_note,
+          reviewedAt: kyc.reviewed_at,
+          expiresAt: kyc.expires_at,
+          updatedAt: kyc.updated_at,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.put('/clients/:id/kyc', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const client = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!client) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const existing = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(client.id, u.tenantId) as any;
+      const riskRating = req.body?.riskRating && KYC_RISK_RATINGS.has(String(req.body.riskRating).toUpperCase())
+        ? String(req.body.riskRating).toUpperCase()
+        : existing?.risk_rating || client.risk_tier || 'LOW';
+      const checklist = Array.isArray(req.body?.checklist)
+        ? req.body.checklist
+        : existing
+          ? safeJsonParse(existing.checklist_json, buildDefaultKycChecklist(client.country_code))
+          : buildDefaultKycChecklist(client.country_code);
+      const uboInfo = Array.isArray(req.body?.uboInfo)
+        ? req.body.uboInfo
+        : existing
+          ? safeJsonParse(existing.ubo_info_json, [])
+          : [];
+      const requestedStatus = req.body?.status ? String(req.body.status).toUpperCase() : null;
+      const nextStatus = requestedStatus && ['PENDING', 'IN_REVIEW'].includes(requestedStatus)
+        ? requestedStatus
+        : existing?.status === 'APPROVED'
+          ? 'APPROVED'
+          : 'IN_REVIEW';
+
+      let assignedReviewerId = existing?.assigned_reviewer_id || null;
+      if (req.body?.assignedReviewerId) {
+        const rev = store.db
+          .prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`)
+          .get(u.tenantId, String(req.body.assignedReviewerId).trim());
+        if (!rev) throw { statusCode: 400, code: 'INVALID_ASSIGNEE', message: 'assignedReviewerId must belong to this tenant.' };
+        assignedReviewerId = String(req.body.assignedReviewerId).trim();
+      }
+      const now = new Date().toISOString();
+      const kycId = existing?.id || `kyc-${crypto.randomUUID()}`;
+      if (existing) {
+        store.db
+          .prepare(
+            `UPDATE e2e_client_kyc SET status = ?, risk_rating = ?, checklist_json = ?, ubo_info_json = ?, assigned_reviewer_id = ?, updated_at = ?
+             WHERE id = ? AND tenant_id = ?`
+          )
+          .run(nextStatus, riskRating, JSON.stringify(checklist), JSON.stringify(uboInfo), assignedReviewerId, now, existing.id, u.tenantId);
+      } else {
+        store.db
+          .prepare(
+            `INSERT INTO e2e_client_kyc (
+              id, tenant_id, client_id, country_code, status, risk_rating, checklist_json, ubo_info_json,
+              assigned_reviewer_id, created_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(kycId, u.tenantId, client.id, client.country_code, nextStatus, riskRating, JSON.stringify(checklist), JSON.stringify(uboInfo), assignedReviewerId, u.id, now, now);
+      }
+      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_KYC_UPDATED', 'CLIENT_KYC', kycId, { clientId: client.id, status: nextStatus, riskRating });
+      res.json({
+        success: true,
+        data: { id: kycId, clientId: client.id, countryCode: client.country_code, status: nextStatus, riskRating, checklist, uboInfo, assignedReviewerId, updatedAt: now },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/clients/:id/kyc/decision', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const client = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!client) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const decision = String(req.body?.decision || '').toUpperCase();
+      if (!KYC_STATUSES.has(decision) || !['APPROVED', 'REJECTED', 'INFO_REQUESTED'].includes(decision)) {
+        throw { statusCode: 400, code: 'INVALID_KYC_DECISION', message: 'decision must be APPROVED, REJECTED, or INFO_REQUESTED.' };
+      }
+      const note = req.body?.reviewDecisionNote ? String(req.body.reviewDecisionNote).trim() : null;
+      const expiresAt = req.body?.expiresAt
+        ? String(req.body.expiresAt).trim()
+        : decision === 'APPROVED'
+          ? new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().slice(0, 10)
+          : null;
+      const now = new Date().toISOString();
+      const existing = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(client.id, u.tenantId) as any;
+      const kycId = existing?.id || `kyc-${crypto.randomUUID()}`;
+
+      store.runInTransaction(() => {
+        if (existing) {
+          store.db
+            .prepare(
+              `UPDATE e2e_client_kyc SET status = ?, reviewed_by = ?, review_decision_note = ?, reviewed_at = ?, expires_at = COALESCE(?, expires_at), updated_at = ?
+               WHERE id = ? AND tenant_id = ?`
+            )
+            .run(decision, u.id, note, now, expiresAt, now, existing.id, u.tenantId);
+        } else {
+          store.db
+            .prepare(
+              `INSERT INTO e2e_client_kyc (
+                id, tenant_id, client_id, country_code, status, risk_rating, checklist_json, ubo_info_json,
+                reviewed_by, review_decision_note, reviewed_at, expires_at, created_by, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?)`
+            )
+            .run(kycId, u.tenantId, client.id, client.country_code, decision, client.risk_tier || 'LOW', JSON.stringify(buildDefaultKycChecklist(client.country_code)), u.id, note, now, expiresAt, u.id, now, now);
+        }
+        if (decision === 'APPROVED' && client.lifecycle_stage === 'ONBOARDING') {
+          store.db.prepare(`UPDATE e2e_clients SET lifecycle_stage = 'ACTIVE', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, client.id, u.tenantId);
+        }
+      });
+
+      store.appendAudit(u.tenantId, u.id, u.role, `CLIENT_KYC_${decision}`, 'CLIENT_KYC', kycId, { clientId: client.id, decision, expiresAt });
+      res.json({ success: true, data: { id: kycId, clientId: client.id, status: decision, reviewedBy: u.id, reviewDecisionNote: note, reviewedAt: now, expiresAt } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/engagements', requirePerm('company.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const clientId = req.query.clientId ? String(req.query.clientId).trim() : null;
+      const countryCode = req.query.countryCode ? String(req.query.countryCode).trim().toUpperCase() : null;
+      const status = req.query.status ? String(req.query.status).trim().toUpperCase() : null;
+      const rows = store.db
+        .prepare(
+          `SELECT e.*, c.client_code, c.legal_name_en AS client_name_en, c.legal_name_ar AS client_name_ar,
+                  p.full_name AS partner_name, m.full_name AS manager_name
+           FROM e2e_engagements e
+           JOIN e2e_clients c ON c.id = e.client_id AND c.tenant_id = e.tenant_id
+           LEFT JOIN e2e_users p ON p.id = e.partner_id
+           LEFT JOIN e2e_users m ON m.id = e.manager_id
+           WHERE e.tenant_id = ?
+             AND (? IS NULL OR e.client_id = ?)
+             AND (? IS NULL OR e.country_code = ?)
+             AND (? IS NULL OR e.status = ?)
+           ORDER BY e.updated_at DESC`
+        )
+        .all(u.tenantId, clientId, clientId, countryCode, countryCode, status, status) as any[];
+
+      const engagements = rows.map((r) => ({
+        id: r.id,
+        clientId: r.client_id,
+        clientCode: r.client_code,
+        clientNameEn: r.client_name_en,
+        clientNameAr: r.client_name_ar,
+        legalEntityId: r.legal_entity_id,
+        engagementNumber: r.engagement_number,
+        title: r.title,
+        engagementType: r.engagement_type,
+        countryCode: r.country_code,
+        taxScope: safeJsonParse<string[]>(r.tax_scope_json, []),
+        serviceDescription: r.service_description,
+        feeStructure: r.fee_structure,
+        budgetMinor: Number(r.budget_minor || 0),
+        currencyCode: r.currency_code,
+        partnerId: r.partner_id,
+        partnerName: r.partner_name || null,
+        managerId: r.manager_id,
+        managerName: r.manager_name || null,
+        specialistIds: safeJsonParse<string[]>(r.specialist_ids_json, []),
+        startDate: r.start_date,
+        endDate: r.end_date,
+        status: r.status,
+        deliverables: safeJsonParse(r.deliverables_json, []),
+        milestones: safeJsonParse(r.milestones_json, []),
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+      }));
+      res.json({ success: true, data: { engagements } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/engagements', requirePerm('company.create'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const clientId = String(req.body?.clientId || '').trim();
+      const title = String(req.body?.title || '').trim();
+      if (!clientId || !title) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'clientId and title are required.' };
+      }
+      const client = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(clientId, u.tenantId) as any;
+      if (!client) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found in your organization.' };
+
+      const legalEntityId = req.body?.legalEntityId ? String(req.body.legalEntityId).trim() : null;
+      if (legalEntityId) {
+        store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
+      }
+
+      const engagementType = String(req.body?.engagementType || 'VAT').trim().toUpperCase();
+      if (!ENGAGEMENT_TYPES.has(engagementType)) {
+        throw { statusCode: 400, code: 'INVALID_ENGAGEMENT_TYPE', message: `Unsupported engagementType '${engagementType}'.` };
+      }
+      const countryCode = String(req.body?.countryCode || client.country_code || 'AE').trim().toUpperCase();
+      if (!VALID_GCC_COUNTRIES.has(countryCode)) {
+        throw { statusCode: 400, code: 'INVALID_COUNTRY', message: 'countryCode must be one of AE, SA, QA, BH, OM, KW.' };
+      }
+      const feeStructure = FEE_STRUCTURES.has(String(req.body?.feeStructure || 'FIXED').toUpperCase())
+        ? String(req.body?.feeStructure || 'FIXED').toUpperCase()
+        : 'FIXED';
+      const budgetMinor = Math.max(0, Math.round(Number(req.body?.budgetMinor || 0)));
+      const currencyCode = String(req.body?.currencyCode || 'AED').trim().toUpperCase();
+      const taxScope = Array.isArray(req.body?.taxScope) ? req.body.taxScope.map((s: any) => String(s).trim()).filter(Boolean) : [engagementType];
+      const serviceDescription = req.body?.serviceDescription ? String(req.body.serviceDescription).trim() : null;
+
+      const validateMember = (userId: string | null) => {
+        if (!userId) return null;
+        const m = store.db.prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`).get(u.tenantId, userId);
+        if (!m) throw { statusCode: 400, code: 'INVALID_ASSIGNEE', message: `Team member '${userId}' is not an active member of this tenant.` };
+        return userId;
+      };
+      const partnerId = validateMember(req.body?.partnerId ? String(req.body.partnerId).trim() : null);
+      const managerId = validateMember(req.body?.managerId ? String(req.body.managerId).trim() : u.id);
+      const specialistIds = Array.isArray(req.body?.specialistIds)
+        ? req.body.specialistIds.map((id: any) => validateMember(String(id).trim())).filter(Boolean)
+        : [];
+
+      const id = `eng-${crypto.randomUUID()}`;
+      const engagementNumber = `ENG-${countryCode}-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const now = new Date().toISOString();
+      const status = req.body?.status && ENGAGEMENT_STATUSES.has(String(req.body.status).toUpperCase())
+        ? String(req.body.status).toUpperCase()
+        : 'ACTIVE';
+
+      store.db
+        .prepare(
+          `INSERT INTO e2e_engagements (
+            id, tenant_id, client_id, legal_entity_id, engagement_number, title, engagement_type,
+            country_code, tax_scope_json, service_description, fee_structure, budget_minor, currency_code,
+            partner_id, manager_id, specialist_ids_json, start_date, end_date, status,
+            deliverables_json, milestones_json, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          id, u.tenantId, client.id, legalEntityId, engagementNumber, title, engagementType,
+          countryCode, JSON.stringify(taxScope), serviceDescription, feeStructure, budgetMinor, currencyCode,
+          partnerId, managerId, JSON.stringify(specialistIds),
+          req.body?.startDate || now.slice(0, 10), req.body?.endDate || null, status,
+          JSON.stringify(Array.isArray(req.body?.deliverables) ? req.body.deliverables : []),
+          JSON.stringify(Array.isArray(req.body?.milestones) ? req.body.milestones : []),
+          u.id, now, now
+        );
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'ENGAGEMENT_CREATED', 'ENGAGEMENT', id, { clientId: client.id, engagementNumber, engagementType, partnerId, managerId, specialistIds });
+      res.status(201).json({
+        success: true,
+        data: {
+          id,
+          clientId: client.id,
+          legalEntityId,
+          engagementNumber,
+          title,
+          engagementType,
+          countryCode,
+          taxScope,
+          feeStructure,
+          budgetMinor,
+          currencyCode,
+          partnerId,
+          managerId,
+          specialistIds,
+          status,
+          createdAt: now,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/engagements/:id/team', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const eng = store.db.prepare(`SELECT * FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!eng) throw { statusCode: 404, code: 'ENGAGEMENT_NOT_FOUND', message: 'Engagement not found.' };
+
+      const validateMember = (userId: string | null) => {
+        if (!userId) return null;
+        const m = store.db.prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`).get(u.tenantId, userId);
+        if (!m) throw { statusCode: 400, code: 'INVALID_ASSIGNEE', message: `Team member '${userId}' is not an active member of this tenant.` };
+        return userId;
+      };
+
+      const partnerId = req.body?.partnerId !== undefined ? validateMember(req.body.partnerId ? String(req.body.partnerId).trim() : null) : eng.partner_id;
+      const managerId = req.body?.managerId !== undefined ? validateMember(req.body.managerId ? String(req.body.managerId).trim() : null) : eng.manager_id;
+      const specialistIds = Array.isArray(req.body?.specialistIds)
+        ? req.body.specialistIds.map((id: any) => validateMember(String(id).trim())).filter(Boolean)
+        : safeJsonParse<string[]>(eng.specialist_ids_json, []);
+
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`UPDATE e2e_engagements SET partner_id = ?, manager_id = ?, specialist_ids_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(partnerId, managerId, JSON.stringify(specialistIds), now, eng.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'ENGAGEMENT_TEAM_ASSIGNED', 'ENGAGEMENT', eng.id, { partnerId, managerId, specialistIds });
+      res.json({ success: true, data: { id: eng.id, partnerId, managerId, specialistIds, updatedAt: now } });
     } catch (err) {
       handleError(res, err);
     }

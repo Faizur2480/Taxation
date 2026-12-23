@@ -137,6 +137,26 @@ export function normalizeCountryCode(raw?: string | null): CanonicalCountryCode 
   return null;
 }
 
+/**
+ * Normalizes a country code for flag rendering:
+ * - Maps GCC aliases and alpha-3 codes (e.g., `QR` -> `QA`, `UAE` -> `AE`, `KSA` -> `SA`, `ALL_GCC` -> `ALL`).
+ * - Accepts any well-formed two-letter ISO 3166-1 alpha-2 code (uppercase) for broader country coverage.
+ * - Returns `null` for empty, numeric, or malformed inputs.
+ */
+export function normalizeIsoAlpha2(raw?: string | null): string | null {
+  if (!raw) return null;
+  const cleaned = String(raw).trim().toUpperCase();
+  if (!cleaned) return null;
+
+  const gccMatch = normalizeCountryCode(cleaned);
+  if (gccMatch) return gccMatch;
+
+  if (/^[A-Z]{2}$/.test(cleaned)) {
+    return cleaned;
+  }
+  return null;
+}
+
 export function getCountryMeta(raw?: string | null): CountryMetadata | null {
   const code = normalizeCountryCode(raw);
   return code ? COUNTRY_REGISTRY[code] : null;

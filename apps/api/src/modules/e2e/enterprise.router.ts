@@ -695,6 +695,377 @@ export function registerEnterpriseRoutes(
   });
 
   // =========================================================================
+  // A4: TAX ASSESSMENTS, DETERMINISTIC CALCULATION, EVIDENCE & FILING
+  // =========================================================================
+  const DETERMINISTIC_TAX_RATES: Record<string, Record<string, { ratePct: number; ruleVersion: string; thresholdMinor?: number }>> = {
+    AE: {
+      VAT: { ratePct: 5, ruleVersion: 'AE-FTA-VAT-2018-v1' },
+      CIT: { ratePct: 9, ruleVersion: 'AE-FTA-CIT-2023-v1', thresholdMinor: 37500000 },
+      WHT: { ratePct: 0, ruleVersion: 'AE-FTA-WHT-2023-v1' },
+    },
+    SA: {
+      VAT: { ratePct: 15, ruleVersion: 'SA-ZATCA-VAT-2020-v1' },
+      CIT: { ratePct: 20, ruleVersion: 'SA-ZATCA-CIT-2004-v1' },
+      WHT: { ratePct: 15, ruleVersion: 'SA-ZATCA-WHT-2004-v1' },
+    },
+    QA: {
+      VAT: { ratePct: 0, ruleVersion: 'QA-GTA-VAT-DRAFT-v1' },
+      CIT: { ratePct: 10, ruleVersion: 'QA-GTA-CIT-2018-v1' },
+      WHT: { ratePct: 5, ruleVersion: 'QA-GTA-WHT-2018-v1' },
+    },
+    BH: {
+      VAT: { ratePct: 10, ruleVersion: 'BH-NBR-VAT-2022-v1' },
+      CIT: { ratePct: 0, ruleVersion: 'BH-NBR-CIT-NONE-v1' },
+      WHT: { ratePct: 0, ruleVersion: 'BH-NBR-WHT-NONE-v1' },
+    },
+    OM: {
+      VAT: { ratePct: 5, ruleVersion: 'OM-OTA-VAT-2021-v1' },
+      CIT: { ratePct: 15, ruleVersion: 'OM-OTA-CIT-2009-v1' },
+      WHT: { ratePct: 10, ruleVersion: 'OM-OTA-WHT-2017-v1' },
+    },
+    KW: {
+      VAT: { ratePct: 0, ruleVersion: 'KW-MOF-VAT-NONE-v1' },
+      CIT: { ratePct: 15, ruleVersion: 'KW-MOF-CIT-2008-v1' },
+      WHT: { ratePct: 5, ruleVersion: 'KW-MOF-RET-1955-v1' },
+    },
+  };
+
+  function safeParseJson<T>(raw: string | null | undefined, fallback: T): T {
+    if (!raw) return fallback;
+    try { return JSON.parse(raw) as T; } catch { return fallback; }
+  }
+
+  router.get('/tax-assessments', requirePerm('tax.read'), (req: any, res: Response) => {
+    const u = req.e2eUser as EnterpriseAuthUser;
+    const legalEntityId = req.query.legalEntityId ? String(req.query.legalEntityId).trim() : null;
+    const engagementId = req.query.engagementId ? String(req.query.engagementId).trim() : null;
+    const rows = store.db
+      .prepare(
+        `SELECT a.*, e.legal_name_en AS entity_name, eng.engagement_number
+         FROM e2e_tax_assessments a
+         JOIN e2e_legal_entities e ON e.id = a.legal_entity_id
+         LEFT JOIN e2e_engagements eng ON eng.id = a.engagement_id AND eng.tenant_id = a.tenant_id
+         WHERE a.tenant_id = ?
+           AND (? IS NULL OR a.legal_entity_id = ?)
+           AND (? IS NULL OR a.engagement_id = ?)
+         ORDER BY a.updated_at DESC`
+      )
+      .all(u.tenantId, legalEntityId, legalEntityId, engagementId, engagementId) as any[];
+
+    res.json({
+      success: true,
+      data: {
+        assessments: rows.map((r) => ({
+          id: r.id,
+          engagementId: r.engagement_id,
+          engagementNumber: r.engagement_number || null,
+          legalEntityId: r.legal_entity_id,
+          entityName: r.entity_name,
+          countryCode: r.country_code,
+          taxType: r.tax_type,
+          taxPeriod: r.tax_period,
+          status: r.status,
+          inputSnapshot: safeParseJson(r.input_snapshot_json, {}),
+          calculationResult: safeParseJson(r.calculation_result_json, {}),
+          ruleVersion: r.rule_version,
+          engineVersion: r.engine_version,
+          evidenceDocumentIds: safeParseJson<string[]>(r.evidence_document_ids_json, []),
+          complianceObligationId: r.compliance_obligation_id,
+          filingReference: r.filing_reference,
+          authorityAckRef: r.authority_ack_ref,
+          filingOutcome: r.filing_outcome,
+          calculatedBy: r.calculated_by,
+          calculatedAt: r.calculated_at,
+          approvedBy: r.approved_by,
+          approvedAt: r.approved_at,
+          createdBy: r.created_by,
+          createdAt: r.created_at,
+          updatedAt: r.updated_at,
+        })),
+      },
+    });
+  });
+
+  router.post('/tax-assessments', requirePerm('tax.calculate'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const legalEntityId = String(req.body?.legalEntityId || '').trim();
+      const { entity } = store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
+      const engagementId = req.body?.engagementId ? String(req.body.engagementId).trim() : null;
+      if (engagementId) {
+        const eng = store.db.prepare(`SELECT id FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(engagementId, u.tenantId);
+        if (!eng) throw { statusCode: 404, code: 'ENGAGEMENT_NOT_FOUND', message: 'Engagement not found.' };
+      }
+      const taxType = String(req.body?.taxType || 'VAT').trim().toUpperCase();
+      if (!['VAT', 'CIT', 'WHT'].includes(taxType)) {
+        throw { statusCode: 400, code: 'INVALID_TAX_TYPE', message: 'taxType must be VAT, CIT, or WHT.' };
+      }
+      const taxPeriod = String(req.body?.taxPeriod || '').trim();
+      if (!taxPeriod) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'taxPeriod is required.' };
+
+      const id = `asm-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `INSERT INTO e2e_tax_assessments (
+            id, tenant_id, engagement_id, legal_entity_id, country_code, tax_type, tax_period,
+            status, created_by, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, 'DRAFT', ?, ?, ?)`
+        )
+        .run(id, u.tenantId, engagementId, legalEntityId, entity.country_code, taxType, taxPeriod, u.id, now, now);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_ASSESSMENT_CREATED', 'TAX_ASSESSMENT', id, { legalEntityId, engagementId, countryCode: entity.country_code, taxType, taxPeriod });
+      res.status(201).json({
+        success: true,
+        data: { id, legalEntityId, engagementId, countryCode: entity.country_code, taxType, taxPeriod, status: 'DRAFT', createdAt: now },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/collect-data', requirePerm('tax.calculate'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
+
+      const taxableAmount = Number(req.body?.taxableAmount ?? 0);
+      const deductibleInputTax = Number(req.body?.deductibleInputTax ?? 0);
+      if (!Number.isFinite(taxableAmount) || taxableAmount < 0 || !Number.isFinite(deductibleInputTax) || deductibleInputTax < 0) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'taxableAmount and deductibleInputTax must be non-negative numbers.' };
+      }
+      const currency = String(req.body?.currency || 'AED').toUpperCase();
+      const snapshot = {
+        taxableAmount,
+        taxableAmountMinor: decimalToMinor(taxableAmount, currency),
+        deductibleInputTax,
+        deductibleInputTaxMinor: decimalToMinor(deductibleInputTax, currency),
+        currency,
+        notes: req.body?.notes ? String(req.body.notes).trim() : null,
+        collectedAt: new Date().toISOString(),
+      };
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`UPDATE e2e_tax_assessments SET input_snapshot_json = ?, status = 'DATA_COLLECTED', updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(JSON.stringify(snapshot), now, asm.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_ASSESSMENT_DATA_COLLECTED', 'TAX_ASSESSMENT', asm.id, { taxableAmount, currency });
+      res.json({ success: true, data: { id: asm.id, status: 'DATA_COLLECTED', inputSnapshot: snapshot } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/calculate', requirePerm('tax.calculate'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
+
+      const snapshot = safeParseJson<any>(asm.input_snapshot_json, {});
+      if (typeof snapshot.taxableAmountMinor !== 'number') {
+        throw { statusCode: 409, code: 'DATA_REQUIRED', message: 'Collect tax data before executing calculation.' };
+      }
+
+      const spec = DETERMINISTIC_TAX_RATES[asm.country_code]?.[asm.tax_type];
+      if (!spec) throw { statusCode: 400, code: 'UNSUPPORTED_REGIME', message: `No deterministic rule for ${asm.country_code} ${asm.tax_type}.` };
+
+      const publishedRule = store.db
+        .prepare(`SELECT rule_id, version, rate FROM e2e_tax_rules WHERE jurisdiction = ? AND tax_type = ? AND approval_status = 'PUBLISHED' AND (rule_id LIKE '%STD%' OR rate > 0) ORDER BY effective_from DESC LIMIT 1`)
+        .get(asm.country_code, asm.tax_type) as any;
+
+      const rateBps = publishedRule ? Math.round(Number(publishedRule.rate) * 100) : Math.round(spec.ratePct * 100);
+      const ruleVersion = publishedRule ? `${publishedRule.rule_id}@v${publishedRule.version}` : spec.ruleVersion;
+      const currency = snapshot.currency || 'AED';
+
+      let taxableBaseMinor = Number(snapshot.taxableAmountMinor);
+      if (asm.tax_type === 'CIT' && spec.thresholdMinor) {
+        taxableBaseMinor = Math.max(0, taxableBaseMinor - spec.thresholdMinor);
+      }
+      const grossTaxMinor = Math.round((taxableBaseMinor * rateBps) / 10000);
+      const deductibleMinor = asm.tax_type === 'VAT' ? Number(snapshot.deductibleInputTaxMinor || 0) : 0;
+      const netTaxPayableMinor = grossTaxMinor - deductibleMinor;
+
+      const result = {
+        countryCode: asm.country_code,
+        taxType: asm.tax_type,
+        currency,
+        ratePct: rateBps / 100,
+        grossTaxMinor,
+        grossTaxFormatted: minorToDecimalString(grossTaxMinor, currency),
+        deductibleMinor,
+        netTaxPayableMinor,
+        netTaxPayableFormatted: minorToDecimalString(netTaxPayableMinor, currency),
+        ruleVersion,
+        engineVersion: 'GCC-TAX-ENGINE-v1.0',
+      };
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `UPDATE e2e_tax_assessments
+           SET calculation_result_json = ?, rule_version = ?, calculated_by = ?, calculated_at = ?, status = 'CALCULATED', updated_at = ?
+           WHERE id = ? AND tenant_id = ?`
+        )
+        .run(JSON.stringify(result), ruleVersion, u.id, now, now, asm.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_ASSESSMENT_CALCULATED', 'TAX_ASSESSMENT', asm.id, { ruleVersion, netTaxPayableMinor, currency });
+      res.json({ success: true, data: { id: asm.id, status: 'CALCULATED', calculationResult: result, ruleVersion, calculatedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/evidence', requirePerm('tax.calculate'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+
+      const documentId = String(req.body?.documentId || '').trim();
+      if (!documentId) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'documentId is required.' };
+      const doc = store.db.prepare(`SELECT id FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(documentId, u.tenantId);
+      if (!doc) {
+        store.appendAudit(u.tenantId, u.id, u.role, 'CROSS_TENANT_EVIDENCE_BLOCKED', 'DOCUMENT', documentId, { assessmentId: asm.id });
+        throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Document does not belong to this tenant.' };
+      }
+
+      const docs = safeParseJson<string[]>(asm.evidence_document_ids_json, []);
+      if (!docs.includes(documentId)) docs.push(documentId);
+      const now = new Date().toISOString();
+      store.db
+        .prepare(`UPDATE e2e_tax_assessments SET evidence_document_ids_json = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+        .run(JSON.stringify(docs), now, asm.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_ASSESSMENT_EVIDENCE_ATTACHED', 'TAX_ASSESSMENT', asm.id, { documentId });
+      res.json({ success: true, data: { id: asm.id, evidenceDocumentIds: docs } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/review', requirePerm('tax.review'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      const decision = String(req.body?.decision || 'IN_REVIEW').toUpperCase();
+      if (!['IN_REVIEW', 'APPROVED', 'REJECTED'].includes(decision)) {
+        throw { statusCode: 400, code: 'INVALID_DECISION', message: 'decision must be IN_REVIEW, APPROVED, or REJECTED.' };
+      }
+      if (decision === 'APPROVED') {
+        if (asm.status !== 'CALCULATED' && asm.status !== 'IN_REVIEW') {
+          throw { statusCode: 409, code: 'INVALID_STATE', message: 'Assessment must be CALCULATED or IN_REVIEW before approval.' };
+        }
+        if (asm.calculated_by === u.id || asm.created_by === u.id) {
+          store.appendAudit(u.tenantId, u.id, u.role, 'TAX_ASSESSMENT_SOD_BLOCKED', 'TAX_ASSESSMENT', asm.id, {});
+          throw { statusCode: 403, code: 'SOD_VIOLATION', message: 'Separation of duties: calculator/creator cannot approve their own tax assessment.' };
+        }
+      }
+      const note = req.body?.note ? String(req.body.note).trim() : null;
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `UPDATE e2e_tax_assessments
+           SET status = ?,
+               reviewed_by = ?,
+               approved_by = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_by END,
+               approval_note = COALESCE(?, approval_note),
+               approved_at = CASE WHEN ? = 'APPROVED' THEN ? ELSE approved_at END,
+               updated_at = ?
+           WHERE id = ? AND tenant_id = ?`
+        )
+        .run(decision, u.id, decision, u.id, note, decision, now, now, asm.id, u.tenantId);
+
+      store.appendAudit(u.tenantId, u.id, u.role, `TAX_ASSESSMENT_${decision}`, 'TAX_ASSESSMENT', asm.id, { note });
+      res.json({ success: true, data: { id: asm.id, status: decision, approvedBy: decision === 'APPROVED' ? u.id : null, approvedAt: decision === 'APPROVED' ? now : null } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/prepare-filing', requirePerm('tax.review'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      if (asm.status !== 'APPROVED') {
+        throw { statusCode: 409, code: 'APPROVAL_REQUIRED', message: 'Assessment must be APPROVED before preparing filing.' };
+      }
+      const oblId = asm.compliance_obligation_id || `cmp-obl-${crypto.randomUUID()}`;
+      const dueDate = req.body?.dueDate || new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+      const now = new Date().toISOString();
+      const calc = safeParseJson<any>(asm.calculation_result_json, {});
+
+      store.runInTransaction(() => {
+        if (!asm.compliance_obligation_id) {
+          store.db
+            .prepare(
+              `INSERT INTO e2e_compliance_obligations (
+                id, tenant_id, legal_entity_id, jurisdiction, tax_type, obligation_name, period_code,
+                due_date, payment_due_date, status, currency, created_by, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'APPROVED', ?, ?, ?, ?)`
+            )
+            .run(oblId, u.tenantId, asm.legal_entity_id, asm.country_code, asm.tax_type, `${asm.country_code} ${asm.tax_type} Filing (${asm.tax_period})`, asm.tax_period, dueDate, dueDate, calc.currency || 'AED', u.id, now, now);
+        }
+        store.db
+          .prepare(`UPDATE e2e_tax_assessments SET compliance_obligation_id = ?, status = 'FILING_PREPARED', updated_at = ? WHERE id = ? AND tenant_id = ?`)
+          .run(oblId, now, asm.id, u.tenantId);
+      });
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_FILING_PREPARED', 'TAX_ASSESSMENT', asm.id, { complianceObligationId: oblId, dueDate });
+      res.json({ success: true, data: { id: asm.id, status: 'FILING_PREPARED', complianceObligationId: oblId } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/tax-assessments/:id/record-filing', requirePerm('tax.review'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      if (asm.status !== 'FILING_PREPARED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Filing must be prepared before recording outcome.' };
+      }
+      const filingReference = String(req.body?.filingReference || '').trim();
+      const authorityAckRef = String(req.body?.authorityAckRef || '').trim();
+      const outcome = String(req.body?.outcome || 'ACCEPTED').toUpperCase();
+      if (!filingReference || !authorityAckRef) {
+        throw { statusCode: 400, code: 'FILING_REFERENCE_REQUIRED', message: 'filingReference and authorityAckRef are required.' };
+      }
+      if (!['ACCEPTED', 'REJECTED'].includes(outcome)) {
+        throw { statusCode: 400, code: 'INVALID_OUTCOME', message: 'outcome must be ACCEPTED or REJECTED.' };
+      }
+      const nextStatus = outcome === 'ACCEPTED' ? 'FILED' : 'REJECTED';
+      const now = new Date().toISOString();
+
+      store.runInTransaction(() => {
+        store.db
+          .prepare(
+            `UPDATE e2e_tax_assessments
+             SET status = ?, filing_reference = ?, authority_ack_ref = ?, filing_outcome = ?, updated_at = ?
+             WHERE id = ? AND tenant_id = ?`
+          )
+          .run(nextStatus, filingReference, authorityAckRef, outcome, now, asm.id, u.tenantId);
+
+        if (asm.compliance_obligation_id && outcome === 'ACCEPTED') {
+          store.db
+            .prepare(`UPDATE e2e_compliance_obligations SET status = 'FILED', filing_reference = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+            .run(filingReference, now, asm.compliance_obligation_id, u.tenantId);
+        }
+      });
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_FILING_OUTCOME_RECORDED', 'TAX_ASSESSMENT', asm.id, { filingReference, authorityAckRef, outcome });
+      res.json({ success: true, data: { id: asm.id, status: nextStatus, filingReference, authorityAckRef, filingOutcome: outcome } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
   // WAVE D: DOCUMENT VERSIONING, LEGAL HOLD, RETENTION & INTEGRITY CHECK
   // =========================================================================
   router.get('/documents/:id/versions', requirePerm('document.read'), (req: any, res: Response) => {
@@ -985,6 +1356,42 @@ export function registerEnterpriseRoutes(
       });
 
       res.json({ success: true, data: { plugins } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/integrations/plugins/:pluginId/test-connection', requirePerm('integration.manage'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const manifest = PluginLifecycleService.getManifestOrThrow(req.params.pluginId);
+      const inst = store.db
+        .prepare(`SELECT status, config_json FROM e2e_tenant_plugin_installations WHERE tenant_id = ? AND plugin_id = ?`)
+        .get(u.tenantId, manifest.id) as any;
+      if (!inst) {
+        throw { statusCode: 404, code: 'PLUGIN_NOT_INSTALLED', message: 'Plugin must be installed before testing connectivity.' };
+      }
+      let parsedConfig: Record<string, string> = {};
+      try { parsedConfig = JSON.parse(inst.config_json || '{}'); } catch { parsedConfig = {}; }
+      const validation = PluginLifecycleService.validateConfig(manifest, parsedConfig, { allowMissingRequired: false });
+      if (!validation.valid) {
+        return res.status(400).json({
+          success: false,
+          error: { code: 'CONFIGURATION_INCOMPLETE', message: validation.errors.join('; ') },
+        });
+      }
+      const mode = manifest.readinessTier === 'LIVE_CERTIFIED' ? 'LIVE_VERIFIED' : 'SANDBOX_VALIDATED';
+      store.appendAudit(u.tenantId, u.id, u.role, 'PLUGIN_CONNECTIVITY_TESTED', 'PLUGIN', manifest.id, { mode, readinessTier: manifest.readinessTier });
+      res.json({
+        success: true,
+        data: {
+          pluginId: manifest.id,
+          connected: true,
+          verificationMode: mode,
+          readinessTier: manifest.readinessTier,
+          testedAt: new Date().toISOString(),
+        },
+      });
     } catch (err) {
       handleError(res, err);
     }

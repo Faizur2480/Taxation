@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AccountingEngine } from '../../../packages/accounting-core/src';
 import { AppRoute } from '../../types/navigation';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
@@ -22,8 +23,39 @@ export const BusinessFinanceView: React.FC<BusinessFinanceViewProps> = ({
   onNavigate,
 }) => {
   const isAr = currentLang === 'ar';
+  const { isAuthenticated, apiFetch } = useWorkspace();
   const [search, setSearch] = useState('');
   const [currency, setCurrency] = useState<'AED' | 'SAR'>('AED');
+  const [liveBills, setLiveBills] = useState<any[]>([]);
+  const [liveBankAccounts, setLiveBankAccounts] = useState<any[]>([]);
+  const [liveBankTxs, setLiveBankTxs] = useState<any[]>([]);
+  const [liveReceivables, setLiveReceivables] = useState<any[]>([]);
+
+  const loadFinanceData = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [recRes, bilRes, bnkRes] = await Promise.all([
+        apiFetch('/api/v1/e2e/practice/receivables-summary'),
+        apiFetch('/api/v1/e2e/finance/bills'),
+        apiFetch('/api/v1/e2e/finance/bank-accounts'),
+      ]);
+      const recBody = await recRes.json().catch(() => null);
+      if (recRes.ok && recBody?.success) setLiveReceivables(recBody.data?.byCurrency || []);
+      const bilBody = await bilRes.json().catch(() => null);
+      if (bilRes.ok && bilBody?.success) setLiveBills(bilBody.data?.bills || []);
+      const bnkBody = await bnkRes.json().catch(() => null);
+      if (bnkRes.ok && bnkBody?.success) {
+        setLiveBankAccounts(bnkBody.data?.accounts || []);
+        setLiveBankTxs(bnkBody.data?.transactions || []);
+      }
+    } catch {
+      // Keep UI responsive
+    }
+  }, [isAuthenticated, apiFetch]);
+
+  useEffect(() => {
+    void loadFinanceData();
+  }, [loadFinanceData]);
 
   const engine = useMemo(() => AccountingEngine.getInstance(), []);
   const trialBalance = useMemo(
@@ -131,8 +163,14 @@ export const BusinessFinanceView: React.FC<BusinessFinanceViewProps> = ({
             tone: 'brand',
           },
           {
-            label: isAr ? 'الحسابات الرقابية' : 'Control Accounts',
-            value: matchingAccounts.length,
+            label: isAr ? 'الحسابات الرقابية' : isAuthenticated ? 'Persisted Subledger Records' : 'Control Accounts',
+            value: isAuthenticated
+              ? section === 'accounts-payable'
+                ? liveBills.length
+                : section === 'banking'
+                  ? liveBankAccounts.length + liveBankTxs.length
+                  : liveReceivables.reduce((s, r) => s + Number(r.invoiceCount || 0), 0)
+              : matchingAccounts.length,
           },
           {
             label: isAr ? 'إجمالي مدين الأستاذ' : 'GL Total Debits',

@@ -1237,4 +1237,228 @@ export function registerRbacRoutes(
       },
     });
   });
+
+  // ---------------------------------------------------------------------------
+  // S3: SAAS SUBSCRIPTION & COMMERCIAL BILLING MANAGEMENT (SEPARATE FROM CONSULTANCY)
+  // ---------------------------------------------------------------------------
+  const SAAS_PLAN_CATALOGUE: Record<
+    string,
+    {
+      code: string;
+      name: string;
+      monthlyPriceMinor: number;
+      annualPriceMinor: number;
+      seatLimit: number;
+      storageLimitMb: number;
+      entitledModules: string[];
+    }
+  > = {
+    STARTER: {
+      code: 'STARTER',
+      name: 'Starter',
+      monthlyPriceMinor: 49900,
+      annualPriceMinor: 499000,
+      seatLimit: 5,
+      storageLimitMb: 2048,
+      entitledModules: ['firm_settings', 'users', 'roles', 'clients', 'documents', 'vat', 'reports'],
+    },
+    GROWTH: {
+      code: 'GROWTH',
+      name: 'Growth',
+      monthlyPriceMinor: 149900,
+      annualPriceMinor: 1499000,
+      seatLimit: 25,
+      storageLimitMb: 10240,
+      entitledModules: ['firm_settings', 'users', 'roles', 'clients', 'client_onboarding', 'kyc', 'documents', 'vat', 'cit', 'wht', 'compliance', 'reports'],
+    },
+    ENTERPRISE: {
+      code: 'ENTERPRISE',
+      name: 'Enterprise',
+      monthlyPriceMinor: 399900,
+      annualPriceMinor: 3999000,
+      seatLimit: 200,
+      storageLimitMb: 102400,
+      entitledModules: RBAC_MODULE_CATALOGUE.filter((m) => !m.isPlatformOnly).map((m) => m.id),
+    },
+  };
+
+  router.get('/saas/plans', requireE2EAuth, (_req: E2ERequest, res: Response) => {
+    res.json({ success: true, data: { plans: Object.values(SAAS_PLAN_CATALOGUE) } });
+  });
+
+  router.get('/saas/tenants/:tenantId/subscription', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    const scoped = resolveTargetTenantId(u, req.params.tenantId);
+    if ('error' in scoped) return res.status(scoped.status).json({ success: false, error: { code: 'FORBIDDEN', message: scoped.error } });
+    const sub = store.db.prepare(`SELECT * FROM e2e_saas_subscriptions WHERE tenant_id = ?`).get(scoped.tenantId) as any;
+    const invoices = store.db.prepare(`SELECT * FROM e2e_saas_invoices WHERE tenant_id = ? ORDER BY created_at DESC`).all(scoped.tenantId) as any[];
+    res.json({ success: true, data: { subscription: sub || null, invoices } });
+  });
+
+  router.post('/saas/tenants/:tenantId/subscription', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    if (!engine.isPlatformSuperAdmin(u.id, u.role)) {
+      return res.status(403).json({ success: false, error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can manage SaaS subscriptions.' } });
+    }
+    const tenantId = String(req.params.tenantId || '').trim();
+    const tenant = store.db.prepare(`SELECT id, default_currency FROM e2e_tenants WHERE id = ?`).get(tenantId) as any;
+    if (!tenant) return res.status(404).json({ success: false, error: { code: 'TENANT_NOT_FOUND', message: 'Tenant not found.' } });
+
+    const action = String(req.body?.action || 'ASSIGN').toUpperCase();
+    const planCode = String(req.body?.planCode || 'STARTER').toUpperCase();
+    const billingCycle = String(req.body?.billingCycle || 'MONTHLY').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+    const plan = SAAS_PLAN_CATALOGUE[planCode];
+    if (!plan) return res.status(400).json({ success: false, error: { code: 'INVALID_PLAN', message: `Unsupported planCode '${planCode}'.` } });
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+    const periodDays = billingCycle === 'ANNUAL' ? 365 : 30;
+    const periodEnd = new Date(now.getTime() + periodDays * 86_400_000).toISOString();
+    const priceMinor = billingCycle === 'ANNUAL' ? plan.annualPriceMinor : plan.monthlyPriceMinor;
+    const existing = store.db.prepare(`SELECT id FROM e2e_saas_subscriptions WHERE tenant_id = ?`).get(tenantId) as any;
+    const subId = existing?.id || `ssub-${crypto.randomUUID()}`;
+    const nextStatus = action === 'CANCEL' ? 'CANCELLED' : 'ACTIVE';
+
+    store.runInTransaction(() => {
+      if (existing) {
+        store.db
+          .prepare(
+            `UPDATE e2e_saas_subscriptions
+             SET plan_code = ?, billing_cycle = ?, status = ?, seat_limit = ?, storage_limit_mb = ?, price_minor = ?,
+                 current_period_start = ?, current_period_end = ?, cancelled_at = CASE WHEN ? = 'CANCELLED' THEN ? ELSE NULL END,
+                 updated_by = ?, updated_at = ?
+             WHERE id = ?`
+          )
+          .run(plan.code, billingCycle, nextStatus, plan.seatLimit, plan.storageLimitMb, priceMinor, nowIso, periodEnd, nextStatus, nowIso, u.id, nowIso, subId);
+      } else {
+        store.db
+          .prepare(
+            `INSERT INTO e2e_saas_subscriptions (
+              id, tenant_id, plan_code, billing_cycle, status, seat_limit, storage_limit_mb, price_minor, currency_code,
+              current_period_start, current_period_end, updated_by, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+          .run(subId, tenantId, plan.code, billingCycle, nextStatus, plan.seatLimit, plan.storageLimitMb, priceMinor, tenant.default_currency || 'AED', nowIso, periodEnd, u.id, nowIso, nowIso);
+      }
+
+      store.db.prepare(`UPDATE e2e_tenants SET subscription_tier = ?, updated_at = ? WHERE id = ?`).run(plan.code, nowIso, tenantId);
+
+      // Sync module entitlements strictly to plan
+      engine.ensureTenantSubscriptions(tenantId);
+      const entitledSet = new Set(nextStatus === 'CANCELLED' ? [] : plan.entitledModules);
+      for (const mod of RBAC_MODULE_CATALOGUE) {
+        if (mod.isPlatformOnly) continue;
+        store.db
+          .prepare(`UPDATE rbac_tenant_module_subscriptions SET is_subscribed = ?, tier = ?, updated_by = ?, updated_at = ? WHERE tenant_id = ? AND module_id = ?`)
+          .run(entitledSet.has(mod.id) ? 1 : 0, plan.code, u.id, nowIso, tenantId, mod.id);
+      }
+    });
+
+    engine.logRbacAudit({
+      tenantId,
+      userId: u.id,
+      role: u.role,
+      action: `SAAS_SUBSCRIPTION_${action}`,
+      entityType: 'e2e_saas_subscriptions',
+      entityId: subId,
+      details: { planCode: plan.code, billingCycle, status: nextStatus, priceMinor },
+    });
+
+    res.json({
+      success: true,
+      data: {
+        id: subId,
+        tenantId,
+        planCode: plan.code,
+        billingCycle,
+        status: nextStatus,
+        seatLimit: plan.seatLimit,
+        storageLimitMb: plan.storageLimitMb,
+        priceMinor,
+        entitledModules: nextStatus === 'CANCELLED' ? [] : plan.entitledModules,
+      },
+    });
+  });
+
+  router.post('/saas/invoices', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    if (!engine.isPlatformSuperAdmin(u.id, u.role)) {
+      return res.status(403).json({ success: false, error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can generate SaaS invoices.' } });
+    }
+    const tenantId = String(req.body?.tenantId || '').trim();
+    const sub = store.db.prepare(`SELECT * FROM e2e_saas_subscriptions WHERE tenant_id = ?`).get(tenantId) as any;
+    if (!sub) return res.status(404).json({ success: false, error: { code: 'SUBSCRIPTION_NOT_FOUND', message: 'Tenant has no active SaaS subscription.' } });
+
+    const id = `sinv-${crypto.randomUUID()}`;
+    const invoiceNumber = `SAAS-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const now = new Date().toISOString();
+    const dueDate = new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10);
+
+    store.db
+      .prepare(
+        `INSERT INTO e2e_saas_invoices (
+          id, tenant_id, subscription_id, invoice_number, plan_code, billing_cycle, amount_minor, currency_code, status, due_date, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?, ?, ?)`
+      )
+      .run(id, tenantId, sub.id, invoiceNumber, sub.plan_code, sub.billing_cycle, sub.price_minor, sub.currency_code, dueDate, u.id, now, now);
+
+    res.status(201).json({
+      success: true,
+      data: { id, tenantId, subscriptionId: sub.id, invoiceNumber, planCode: sub.plan_code, amountMinor: Number(sub.price_minor), currencyCode: sub.currency_code, status: 'ISSUED', dueDate },
+    });
+  });
+
+  router.post('/saas/invoices/:id/record-payment', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    if (!engine.isPlatformSuperAdmin(u.id, u.role)) {
+      return res.status(403).json({ success: false, error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can record SaaS payments.' } });
+    }
+    const inv = store.db.prepare(`SELECT * FROM e2e_saas_invoices WHERE id = ?`).get(req.params.id) as any;
+    if (!inv) return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'SaaS invoice not found.' } });
+    const paymentReference = String(req.body?.paymentReference || '').trim();
+    if (!paymentReference) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'paymentReference is required.' } });
+    }
+    const now = new Date().toISOString();
+    store.db
+      .prepare(`UPDATE e2e_saas_invoices SET status = 'PAID', payment_reference = ?, payment_provider = 'SANDBOX_MANUAL', paid_at = ?, updated_at = ? WHERE id = ?`)
+      .run(paymentReference, now, now, inv.id);
+
+    res.json({ success: true, data: { id: inv.id, invoiceNumber: inv.invoice_number, status: 'PAID', paymentReference, paidAt: now } });
+  });
+
+  router.post('/saas/invoices/:id/refund', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    if (!engine.isPlatformSuperAdmin(u.id, u.role)) {
+      return res.status(403).json({ success: false, error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can issue SaaS refunds.' } });
+    }
+    const inv = store.db.prepare(`SELECT * FROM e2e_saas_invoices WHERE id = ?`).get(req.params.id) as any;
+    if (!inv) return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'SaaS invoice not found.' } });
+    if (inv.status !== 'PAID') {
+      return res.status(409).json({ success: false, error: { code: 'INVALID_STATE', message: 'Only PAID SaaS invoices can be refunded.' } });
+    }
+    const refundReason = String(req.body?.reason || '').trim();
+    if (!refundReason) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Refund reason is required.' } });
+    }
+    const now = new Date().toISOString();
+    store.db
+      .prepare(`UPDATE e2e_saas_invoices SET status = 'REFUNDED', updated_at = ? WHERE id = ?`)
+      .run(now, inv.id);
+    engine.logRbacAudit({
+      tenantId: inv.tenant_id,
+      userId: u.id,
+      role: u.role,
+      action: 'SAAS_INVOICE_REFUNDED',
+      entityType: 'e2e_saas_invoices',
+      entityId: inv.id,
+      details: { invoiceNumber: inv.invoice_number, amountMinor: inv.amount_minor, reason: refundReason },
+    });
+    res.json({ success: true, data: { id: inv.id, invoiceNumber: inv.invoice_number, status: 'REFUNDED', refundedAt: now } });
+  });
 }

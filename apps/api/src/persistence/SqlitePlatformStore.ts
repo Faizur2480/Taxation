@@ -750,6 +750,288 @@ export class SqlitePlatformStore {
         UNIQUE(tenant_id, case_number)
       );
 
+      CREATE TABLE IF NOT EXISTS e2e_client_kyc (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        country_code TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        risk_rating TEXT NOT NULL DEFAULT 'LOW',
+        checklist_json TEXT NOT NULL DEFAULT '[]',
+        ubo_info_json TEXT NOT NULL DEFAULT '[]',
+        assigned_reviewer_id TEXT REFERENCES e2e_users(id),
+        reviewed_by TEXT REFERENCES e2e_users(id),
+        review_decision_note TEXT,
+        reviewed_at TEXT,
+        expires_at TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, client_id)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_engagements (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        legal_entity_id TEXT REFERENCES e2e_legal_entities(id),
+        engagement_number TEXT NOT NULL,
+        title TEXT NOT NULL,
+        engagement_type TEXT NOT NULL,
+        country_code TEXT NOT NULL,
+        tax_scope_json TEXT NOT NULL DEFAULT '[]',
+        service_description TEXT,
+        fee_structure TEXT NOT NULL DEFAULT 'FIXED',
+        budget_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        partner_id TEXT REFERENCES e2e_users(id),
+        manager_id TEXT REFERENCES e2e_users(id),
+        specialist_ids_json TEXT NOT NULL DEFAULT '[]',
+        start_date TEXT,
+        end_date TEXT,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        deliverables_json TEXT NOT NULL DEFAULT '[]',
+        milestones_json TEXT NOT NULL DEFAULT '[]',
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, engagement_number)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_e2e_client_kyc_tenant ON e2e_client_kyc(tenant_id, client_id);
+      CREATE INDEX IF NOT EXISTS idx_e2e_engagements_tenant ON e2e_engagements(tenant_id, client_id, status);
+
+      CREATE TABLE IF NOT EXISTS e2e_tasks (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT REFERENCES e2e_clients(id),
+        engagement_id TEXT REFERENCES e2e_engagements(id),
+        legal_entity_id TEXT REFERENCES e2e_legal_entities(id),
+        title TEXT NOT NULL,
+        description TEXT,
+        category TEXT NOT NULL DEFAULT 'TAX_COMPLIANCE',
+        priority TEXT NOT NULL DEFAULT 'NORMAL',
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        assigned_to_user_id TEXT REFERENCES e2e_users(id),
+        due_date TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_timesheets (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        user_id TEXT NOT NULL REFERENCES e2e_users(id),
+        client_id TEXT REFERENCES e2e_clients(id),
+        engagement_id TEXT REFERENCES e2e_engagements(id),
+        task_id TEXT REFERENCES e2e_tasks(id),
+        work_date TEXT NOT NULL,
+        minutes INTEGER NOT NULL,
+        billable INTEGER NOT NULL DEFAULT 1,
+        category TEXT NOT NULL DEFAULT 'TAX_FILING',
+        description TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        submitted_at TEXT,
+        reviewed_by TEXT REFERENCES e2e_users(id),
+        review_note TEXT,
+        reviewed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_e2e_tasks_tenant ON e2e_tasks(tenant_id, engagement_id, status);
+      CREATE INDEX IF NOT EXISTS idx_e2e_timesheets_tenant ON e2e_timesheets(tenant_id, user_id, status);
+
+      CREATE TABLE IF NOT EXISTS e2e_tax_assessments (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        engagement_id TEXT REFERENCES e2e_engagements(id),
+        legal_entity_id TEXT NOT NULL REFERENCES e2e_legal_entities(id),
+        country_code TEXT NOT NULL,
+        tax_type TEXT NOT NULL,
+        tax_period TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        input_snapshot_json TEXT NOT NULL DEFAULT '{}',
+        calculation_result_json TEXT NOT NULL DEFAULT '{}',
+        rule_version TEXT,
+        engine_version TEXT NOT NULL DEFAULT 'GCC-TAX-ENGINE-v1.0',
+        evidence_document_ids_json TEXT NOT NULL DEFAULT '[]',
+        compliance_obligation_id TEXT REFERENCES e2e_compliance_obligations(id),
+        filing_reference TEXT,
+        authority_ack_ref TEXT,
+        filing_outcome TEXT,
+        calculated_by TEXT REFERENCES e2e_users(id),
+        calculated_at TEXT,
+        reviewed_by TEXT REFERENCES e2e_users(id),
+        approved_by TEXT REFERENCES e2e_users(id),
+        approval_note TEXT,
+        approved_at TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_e2e_tax_assessments_tenant ON e2e_tax_assessments(tenant_id, legal_entity_id, status);
+
+      CREATE TABLE IF NOT EXISTS e2e_consultancy_invoices (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        engagement_id TEXT REFERENCES e2e_engagements(id),
+        invoice_number TEXT NOT NULL,
+        fee_structure TEXT NOT NULL DEFAULT 'FIXED',
+        description TEXT NOT NULL,
+        subtotal_minor INTEGER NOT NULL,
+        tax_minor INTEGER NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL,
+        paid_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        due_date TEXT,
+        issued_at TEXT,
+        journal_entry_id TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, invoice_number)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_consultancy_receipts (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        invoice_id TEXT NOT NULL REFERENCES e2e_consultancy_invoices(id),
+        receipt_number TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        payment_method TEXT NOT NULL DEFAULT 'BANK_TRANSFER',
+        payment_reference TEXT NOT NULL,
+        reconciled INTEGER NOT NULL DEFAULT 0,
+        reconciled_at TEXT,
+        journal_entry_id TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        UNIQUE(tenant_id, receipt_number)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_ap_vendors (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        vendor_code TEXT NOT NULL,
+        vendor_name TEXT NOT NULL,
+        country_code TEXT NOT NULL DEFAULT 'AE',
+        tax_number TEXT,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        UNIQUE(tenant_id, vendor_code)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_ap_bills (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        vendor_id TEXT NOT NULL REFERENCES e2e_ap_vendors(id),
+        bill_number TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        tax_minor INTEGER NOT NULL DEFAULT 0,
+        total_minor INTEGER NOT NULL,
+        paid_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        status TEXT NOT NULL DEFAULT 'DRAFT',
+        due_date TEXT,
+        approved_by TEXT REFERENCES e2e_users(id),
+        approved_at TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, vendor_id, bill_number)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_bank_accounts (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        account_name TEXT NOT NULL,
+        bank_name TEXT NOT NULL,
+        iban TEXT NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        balance_minor INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_bank_transactions (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        bank_account_id TEXT NOT NULL REFERENCES e2e_bank_accounts(id),
+        tx_date TEXT NOT NULL,
+        direction TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        reference TEXT NOT NULL,
+        description TEXT,
+        matched_receipt_id TEXT REFERENCES e2e_consultancy_receipts(id),
+        matched_bill_id TEXT REFERENCES e2e_ap_bills(id),
+        reconciled INTEGER NOT NULL DEFAULT 0,
+        reconciled_by TEXT REFERENCES e2e_users(id),
+        reconciled_at TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_e2e_consultancy_inv_tenant ON e2e_consultancy_invoices(tenant_id, client_id, status);
+      CREATE INDEX IF NOT EXISTS idx_e2e_bank_tx_tenant ON e2e_bank_transactions(tenant_id, bank_account_id, reconciled);
+
+      CREATE TABLE IF NOT EXISTS e2e_consultancy_credit_notes (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        invoice_id TEXT NOT NULL REFERENCES e2e_consultancy_invoices(id),
+        credit_note_number TEXT NOT NULL UNIQUE,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        reason TEXT NOT NULL,
+        journal_entry_id TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_saas_subscriptions (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL UNIQUE REFERENCES e2e_tenants(id),
+        plan_code TEXT NOT NULL DEFAULT 'STARTER',
+        billing_cycle TEXT NOT NULL DEFAULT 'MONTHLY',
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        seat_limit INTEGER NOT NULL DEFAULT 5,
+        storage_limit_mb INTEGER NOT NULL DEFAULT 1024,
+        price_minor INTEGER NOT NULL DEFAULT 0,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        current_period_start TEXT NOT NULL,
+        current_period_end TEXT NOT NULL,
+        cancelled_at TEXT,
+        updated_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_saas_invoices (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        subscription_id TEXT NOT NULL REFERENCES e2e_saas_subscriptions(id),
+        invoice_number TEXT NOT NULL UNIQUE,
+        plan_code TEXT NOT NULL,
+        billing_cycle TEXT NOT NULL,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        status TEXT NOT NULL DEFAULT 'ISSUED',
+        payment_reference TEXT,
+        payment_provider TEXT,
+        paid_at TEXT,
+        due_date TEXT NOT NULL,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS e2e_regulatory_sources (
         id TEXT PRIMARY KEY,
         source_code TEXT NOT NULL UNIQUE,

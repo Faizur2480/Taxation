@@ -1381,6 +1381,22 @@ export function registerOrganizationRoutes(
         throw { statusCode: 409, code: 'INVITATION_ALREADY_PENDING', message: 'A pending invitation already exists for this email.' };
       }
 
+      // Enforce SaaS seat_limit if a subscription is active for this tenant
+      const saasSub = store.db
+        .prepare(`SELECT seat_limit, status FROM e2e_saas_subscriptions WHERE tenant_id = ?`)
+        .get(u.tenantId) as { seat_limit: number; status: string } | undefined;
+      if (saasSub && saasSub.status === 'ACTIVE') {
+        const activeMembers = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_memberships WHERE tenant_id = ? AND is_active = 1`).get(u.tenantId) as any)?.cnt ?? 0;
+        const pendingInvites = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_organization_invitations WHERE tenant_id = ? AND status = 'PENDING'`).get(u.tenantId) as any)?.cnt ?? 0;
+        if (Number(activeMembers) + Number(pendingInvites) >= Number(saasSub.seat_limit)) {
+          throw {
+            statusCode: 403,
+            code: 'SEAT_LIMIT_EXCEEDED',
+            message: `SaaS plan seat limit (${saasSub.seat_limit}) reached. Upgrade your subscription to invite more users.`,
+          };
+        }
+      }
+
       const id = `inv-${crypto.randomUUID()}`;
       const rawToken = crypto.randomBytes(24).toString('base64url');
       const tokenHash = sha256Hex(rawToken);

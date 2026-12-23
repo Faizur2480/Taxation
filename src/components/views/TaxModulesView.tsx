@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   Scale,
   FileCheck,
@@ -22,6 +22,7 @@ import { Language } from '../../i18n/translations';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { GCCCountry } from '../../types/architecture';
 import { CountryFlagIcon } from '../country';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface TaxModuleProps {
   moduleType: 'cit' | 'vat' | 'wht' | 'tp' | 'pe' | 'treaties';
@@ -927,6 +928,121 @@ export const TaxModuleView: React.FC<TaxModuleProps> = ({
           </Card>
         </div>
       )}
+
+      <PersistedTaxAssessmentBar
+        moduleType={moduleType}
+        selectedEntity={selectedEntity}
+        currency={activeSpec.currency}
+        isArabic={isArabic}
+      />
     </div>
+  );
+};
+
+const PersistedTaxAssessmentBar: React.FC<{
+  moduleType: string;
+  selectedEntity: LegalEntity | null;
+  currency: string;
+  isArabic: boolean;
+}> = ({ moduleType, selectedEntity, currency, isArabic }) => {
+  const { isAuthenticated, apiFetch } = useWorkspace();
+  const [assessments, setAssessments] = useState<any[]>([]);
+  const [period, setPeriod] = useState('2026-Q3');
+  const [taxableAmount, setTaxableAmount] = useState('500000');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+
+  const taxType = moduleType === 'cit' ? 'CIT' : moduleType === 'wht' ? 'WHT' : 'VAT';
+
+  const loadAssessments = useCallback(async () => {
+    if (!isAuthenticated || !selectedEntity?.id) return;
+    const res = await apiFetch(`/api/v1/e2e/tax-assessments?legalEntityId=${encodeURIComponent(selectedEntity.id)}`);
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success) {
+      setAssessments((body.data?.assessments || []).filter((a: any) => a.taxType === taxType));
+    }
+  }, [isAuthenticated, apiFetch, selectedEntity?.id, taxType]);
+
+  useEffect(() => {
+    void loadAssessments();
+  }, [loadAssessments]);
+
+  if (!isAuthenticated || !['vat', 'cit', 'wht'].includes(moduleType)) {
+    return null;
+  }
+
+  const handleRunAssessment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedEntity?.id) return;
+    setBusy(true);
+    setMsg(null);
+    try {
+      const createRes = await apiFetch('/api/v1/e2e/tax-assessments', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ legalEntityId: selectedEntity.id, taxType, taxPeriod: period }),
+      });
+      const created = await createRes.json().catch(() => null);
+      if (!createRes.ok || !created?.success) {
+        setMsg(created?.error?.message || 'Failed to create assessment.');
+        return;
+      }
+      const asmId = created.data.id;
+      await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/collect-data`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ taxableAmount: Number(taxableAmount), deductibleInputTax: 0, currency }),
+      });
+      const calcRes = await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/calculate`, { method: 'POST' });
+      const calcBody = await calcRes.json().catch(() => null);
+      if (calcRes.ok && calcBody?.success) {
+        setMsg(
+          `Persisted ${taxType} assessment (${calcBody.data.ruleVersion}): Net Payable ${calcBody.data.calculationResult.netTaxPayableFormatted} ${currency}`
+        );
+        await loadAssessments();
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card
+      title={isArabic ? 'التقييم الضريبي المحفوظ (Server Engine)' : `Persisted ${taxType} Tax Assessments`}
+      subtitle={selectedEntity ? `${selectedEntity.legalNameEn} (${selectedEntity.countryCode})` : 'Select a legal entity'}
+    >
+      <div className="space-y-3 text-xs">
+        <form onSubmit={handleRunAssessment} className="flex flex-wrap items-end gap-3">
+          <label className="space-y-1">
+            <span className="text-[11px] text-[var(--color-text-secondary)]">Period</span>
+            <input value={period} onChange={(e) => setPeriod(e.target.value)} className="h-8 px-2.5 input-enterprise text-xs w-28" required />
+          </label>
+          <label className="space-y-1">
+            <span className="text-[11px] text-[var(--color-text-secondary)]">Taxable Base ({currency})</span>
+            <input type="number" min="0" value={taxableAmount} onChange={(e) => setTaxableAmount(e.target.value)} className="h-8 px-2.5 input-enterprise text-xs w-40 font-mono" required />
+          </label>
+          <Button type="submit" variant="primary" size="sm" disabled={busy || !selectedEntity}>
+            {busy ? 'Calculating...' : `Create & Calculate ${taxType} Assessment`}
+          </Button>
+        </form>
+        {msg && <div className="text-emerald-700 font-medium">{msg}</div>}
+        {assessments.length > 0 && (
+          <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">
+            {assessments.slice(0, 5).map((a) => (
+              <div key={a.id} className="px-3 py-2 flex items-center justify-between gap-2">
+                <div>
+                  <span className="font-mono font-semibold">{a.taxPeriod}</span>
+                  <span className="text-[var(--color-text-muted)] ms-2">Rule: {a.ruleVersion || 'Pending'}</span>
+                </div>
+                <div className="flex items-center gap-3 font-mono">
+                  <span>{a.calculationResult?.netTaxPayableFormatted ? `${a.calculationResult.netTaxPayableFormatted} ${a.calculationResult.currency}` : '—'}</span>
+                  <span className="px-1.5 py-0.5 rounded bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[10px]">{a.status}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </Card>
   );
 };

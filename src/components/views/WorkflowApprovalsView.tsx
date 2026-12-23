@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
 import { CheckSquare, CheckCircle2, XCircle, AlertTriangle, Clock } from 'lucide-react';
 import { WorkflowEngineService } from '../../../packages/workflow-engine/src/engine/WorkflowEngineService';
 import { Language } from '../../i18n/translations';
@@ -63,24 +63,76 @@ const INITIAL_QUEUE: LocalApprovalItem[] = [
 
 export const WorkflowApprovalsView: React.FC<WorkflowApprovalsViewProps> = ({ currentLang }) => {
   const isAr = currentLang === 'ar';
-  const { currentPersona, workspace } = useWorkspace();
+  const { currentPersona, workspace, isAuthenticated, isRestrictedPreview, apiFetch } = useWorkspace();
   const wfService = useMemo(() => WorkflowEngineService.getInstance(), []);
   const engineInstances = useMemo(
     () => (workspace.tenantId ? wfService.listInstances(workspace.tenantId) : []),
     [wfService, workspace.tenantId]
   );
 
-  const [queue, setQueue] = useState<LocalApprovalItem[]>(INITIAL_QUEUE);
+  const [queue, setQueue] = useState<LocalApprovalItem[]>(isRestrictedPreview ? INITIAL_QUEUE : []);
   const [explicitAck, setExplicitAck] = useState<Record<string, boolean>>({});
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [filter, setFilter] = useState<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
   const [feedback, setFeedback] = useState<string | null>(null);
 
+  const fetchLiveWorkflows = useCallback(async () => {
+    if (!isAuthenticated) {
+      setQueue(isRestrictedPreview ? INITIAL_QUEUE : []);
+      return;
+    }
+    try {
+      const res = await apiFetch('/api/v1/e2e/workflows');
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        const rows = (body.data || []) as any[];
+        setQueue(
+          rows.map((w) => ({
+            id: w.id,
+            ref: w.reference_id || w.id,
+            title: w.title || `${w.workflow_type || 'APPROVAL'} · ${w.current_step || 'REVIEW'}`,
+            jurisdiction: w.jurisdiction_code || 'AE',
+            category: w.workflow_type || 'APPROVAL',
+            amount: w.amount_formatted || '—',
+            submitter: w.created_by_email || w.created_by || 'System',
+            dueDate: (w.created_at || '').slice(0, 10) || '—',
+            tier: `Step: ${w.current_step || 'REVIEW'}`,
+            status: (w.status === 'APPROVED' ? 'APPROVED' : w.status === 'REJECTED' ? 'REJECTED' : 'PENDING') as LocalApprovalItem['status'],
+          }))
+        );
+      }
+    } catch {
+      // Keep existing state
+    }
+  }, [isAuthenticated, isRestrictedPreview, apiFetch]);
+
+  useEffect(() => {
+    void fetchLiveWorkflows();
+  }, [fetchLiveWorkflows]);
+
   const visibleItems = queue.filter((i) => filter === 'ALL' || i.status === filter);
 
-  const takeAction = (item: LocalApprovalItem, action: LocalApprovalItem['status']) => {
+  const takeAction = async (item: LocalApprovalItem, action: LocalApprovalItem['status']) => {
     if (action === 'APPROVED' && !explicitAck[item.id]) {
       setFeedback(`Confirm review checkbox before approving ${item.ref}.`);
+      return;
+    }
+    if (isAuthenticated) {
+      const res = await apiFetch(`/api/v1/e2e/workflows/${item.id}/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision: action === 'APPROVED' ? 'APPROVE' : action === 'REJECTED' ? 'REJECT' : 'REQUEST_CHANGES',
+          comment: notes[item.id] || `Decision ${action} via Approvals Queue`,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        setFeedback(body?.error?.message || `Unable to update ${item.ref}.`);
+        return;
+      }
+      setFeedback(`${item.ref} ${action} (persisted).`);
+      await fetchLiveWorkflows();
       return;
     }
     setQueue((prev) => prev.map((q) => (q.id === item.id ? { ...q, status: action } : q)));

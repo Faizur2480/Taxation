@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Plus, Lock, CheckCircle2 } from 'lucide-react';
+import React, { useMemo, useState, useEffect, useCallback } from 'react';
+import { Plus, Lock, CheckCircle2, AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { GCCCountry } from '../../types/architecture';
 import { ConsultancyClient, ConsultancyUserPersona } from '../../types/rbac';
 import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
@@ -29,23 +30,158 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
   currentLang,
 }) => {
   const isAr = currentLang === 'ar';
+  const { isAuthenticated, isRestrictedPreview, apiFetch, authUser } = useWorkspace();
   const [search, setSearch] = useState('');
   const [countryFilter, setCountryFilter] = useState<string>(selectedCountry);
-  const [localClients, setLocalClients] = useState<ConsultancyClient[]>(clients);
+  const [liveClients, setLiveClients] = useState<(ConsultancyClient & { kycStatus?: string; engagementCount?: number })[]>([]);
+  const [loadingClients, setLoadingClients] = useState(false);
+  const [clientsError, setClientsError] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
-  const [selectedClient, setSelectedClient] = useState<ConsultancyClient | null>(null);
+  const [selectedClient, setSelectedClient] = useState<(ConsultancyClient & { kycStatus?: string; engagementCount?: number }) | null>(null);
   const [newName, setNewName] = useState('');
+  const [newCode, setNewCode] = useState('');
   const [newCountry, setNewCountry] = useState<GCCCountry>('AE');
   const [newIndustry, setNewIndustry] = useState('Advisory Services');
   const [newCr, setNewCr] = useState('');
+  const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
 
+  // KYC Drawer state
+  const [kycLoading, setKycLoading] = useState(false);
+  const [kycSaving, setKycSaving] = useState(false);
+  const [kycStatus, setKycStatus] = useState<string>('PENDING');
+  const [kycRiskRating, setKycRiskRating] = useState<string>('LOW');
+  const [kycChecklist, setKycChecklist] = useState<Array<{ id: string; label: string; category: string; completed: boolean; evidenceNote?: string }>>([]);
+  const [kycNote, setKycNote] = useState('');
+
+  const fetchLiveClients = useCallback(async () => {
+    if (!isAuthenticated || mode !== 'clients') return;
+    setLoadingClients(true);
+    setClientsError(null);
+    try {
+      const res = await apiFetch('/api/v1/e2e/clients');
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        setClientsError(body?.error?.message || 'Unable to load clients.');
+        return;
+      }
+      const rows = (body.data?.clients || []) as any[];
+      const mapped = rows.map((r) => {
+        const cc = (r.countryCode || 'AE') as GCCCountry;
+        const cfg = GCC_COUNTRY_CONFIGS[cc] || GCC_COUNTRY_CONFIGS.AE;
+        return {
+          id: r.id,
+          code: r.clientCode,
+          nameEn: r.legalNameEn,
+          nameAr: r.legalNameAr || r.legalNameEn,
+          country: cc,
+          industry: r.industrySector || 'Commercial',
+          commercialRegNumber: r.taxRegistrationNumber || '—',
+          tinOrTrn: r.taxRegistrationNumber || '—',
+          taxAuthority: cfg.taxAuthorityShort,
+          primaryCurrency: cfg.currency,
+          annualRevenueLocal: 0,
+          contactPerson: r.primaryContactName || '—',
+          contactEmail: r.primaryContactEmail || '—',
+          status: (r.lifecycleStage === 'ACTIVE' ? 'ACTIVE' : r.lifecycleStage === 'REVIEW' ? 'AUDIT_IN_PROGRESS' : 'ONBOARDING') as ConsultancyClient['status'],
+          taxTypes: (Array.isArray(r.serviceScope) && r.serviceScope.length > 0 ? r.serviceScope : ['CIT', 'VAT']) as ConsultancyClient['taxTypes'],
+          assignedStaffIds: r.assignedManagerId ? [r.assignedManagerId] : [],
+          kycStatus: r.kycStatus || 'PENDING',
+          engagementCount: Number(r.engagementCount || 0),
+        };
+      });
+      setLiveClients(mapped);
+    } catch {
+      setClientsError('Network error while loading clients.');
+    } finally {
+      setLoadingClients(false);
+    }
+  }, [isAuthenticated, mode, apiFetch]);
+
+  useEffect(() => {
+    void fetchLiveClients();
+  }, [fetchLiveClients]);
+
+  const openClientDetail = useCallback(
+    async (c: ConsultancyClient & { kycStatus?: string; engagementCount?: number }) => {
+      setSelectedClient(c);
+      setKycNote('');
+      if (!isAuthenticated) {
+        setKycStatus('PENDING');
+        setKycChecklist([]);
+        return;
+      }
+      setKycLoading(true);
+      try {
+        const res = await apiFetch(`/api/v1/e2e/clients/${c.id}/kyc`);
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.success && body.data) {
+          setKycStatus(body.data.status || 'PENDING');
+          setKycRiskRating(body.data.riskRating || 'LOW');
+          setKycChecklist(Array.isArray(body.data.checklist) ? body.data.checklist : []);
+          setKycNote(body.data.reviewDecisionNote || '');
+        }
+      } finally {
+        setKycLoading(false);
+      }
+    },
+    [isAuthenticated, apiFetch]
+  );
+
+  const handleSaveKyc = async () => {
+    if (!selectedClient || !isAuthenticated) return;
+    setKycSaving(true);
+    try {
+      const res = await apiFetch(`/api/v1/e2e/clients/${selectedClient.id}/kyc`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          riskRating: kycRiskRating,
+          checklist: kycChecklist,
+          status: 'IN_REVIEW',
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        setKycStatus(body.data.status);
+        setNotice(isAr ? 'تم حفظ حالة التحقق من العميل (KYC).' : `Saved KYC checklist for ${selectedClient.nameEn}.`);
+        void fetchLiveClients();
+      }
+    } finally {
+      setKycSaving(false);
+    }
+  };
+
+  const handleKycDecision = async (decision: 'APPROVED' | 'INFO_REQUESTED' | 'REJECTED') => {
+    if (!selectedClient || !isAuthenticated) return;
+    setKycSaving(true);
+    try {
+      const res = await apiFetch(`/api/v1/e2e/clients/${selectedClient.id}/kyc/decision`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          decision,
+          reviewDecisionNote: kycNote.trim() || `KYC ${decision} by reviewer`,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        setKycStatus(body.data.status);
+        setNotice(
+          isAr
+            ? `تم تحديث قرار KYC إلى ${decision}.`
+            : `KYC decision recorded: ${decision} for ${selectedClient.nameEn}.`
+        );
+        void fetchLiveClients();
+      }
+    } finally {
+      setKycSaving(false);
+    }
+  };
+
   const visibleClients = useMemo(() => {
-    const merged = [
-      ...localClients.filter((c) => !clients.some((orig) => orig.id === c.id)),
-      ...clients,
-    ];
-    return merged.filter((c) => {
+    const source = isAuthenticated ? liveClients : isRestrictedPreview ? clients : [];
+    return source.filter((c) => {
       const matchCountry = countryFilter === 'ALL' || c.country === countryFilter;
       const q = search.trim().toLowerCase();
       const matchSearch =
@@ -56,7 +192,7 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
         c.industry.toLowerCase().includes(q);
       return matchCountry && matchSearch;
     });
-  }, [clients, localClients, countryFilter, search]);
+  }, [isAuthenticated, isRestrictedPreview, liveClients, clients, countryFilter, search]);
 
   const visibleEntities = useMemo(() => {
     return entities.filter((e) => {
@@ -71,37 +207,53 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
     });
   }, [entities, countryFilter, search]);
 
-  const handleAddClient = (e: React.FormEvent) => {
+  const handleAddClient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newName.trim()) return;
+    if (!isAuthenticated) {
+      setNotice(isAr ? 'وضع المعاينة للقراءة فقط. سجّل الدخول لإنشاء عملاء فعليين.' : 'Read-only preview: sign in to persist new clients.');
+      return;
+    }
     const cfg = GCC_COUNTRY_CONFIGS[newCountry];
-    const created: ConsultancyClient = {
-      id: `cli-new-${Date.now()}`,
-      code: `CLT-${newCountry}-${Math.floor(100 + Math.random() * 899)}`,
-      nameEn: newName.trim(),
-      nameAr: newName.trim(),
-      country: newCountry,
-      industry: newIndustry.trim() || 'Commercial',
-      commercialRegNumber: newCr.trim() || `CR-${Date.now().toString().slice(-6)}`,
-      tinOrTrn: `TIN-${Date.now().toString().slice(-8)}`,
-      taxAuthority: cfg.taxAuthorityShort,
-      primaryCurrency: cfg.currency,
-      annualRevenueLocal: 0,
-      contactPerson: currentPersona.nameEn,
-      contactEmail: currentPersona.email,
-      status: 'ONBOARDING',
-      taxTypes: ['CIT', 'VAT'],
-      assignedStaffIds: [currentPersona.id],
-    };
-    setLocalClients((prev) => [created, ...prev]);
-    setNewName('');
-    setNewCr('');
-    setShowAdd(false);
-    setNotice(
-      isAr
-        ? `تم تسجيل العميل "${created.nameEn}" في ${cfg.countryNameAr} (${cfg.currency}).`
-        : `Onboarded client "${created.nameEn}" in ${cfg.countryNameEn} (${cfg.currency}).`
-    );
+    const generatedCode = (newCode.trim() || `CLT-${newCountry}-${Date.now().toString().slice(-5)}`).toUpperCase();
+    setSubmitting(true);
+    setClientsError(null);
+    try {
+      const res = await apiFetch('/api/v1/e2e/clients', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientCode: generatedCode,
+          legalNameEn: newName.trim(),
+          legalNameAr: newName.trim(),
+          countryCode: newCountry,
+          taxRegistrationNumber: newCr.trim() || null,
+          industrySector: newIndustry.trim() || 'Commercial',
+          primaryContactName: authUser?.fullName || currentPersona.nameEn,
+          primaryContactEmail: authUser?.email || currentPersona.email,
+          serviceScope: ['CIT', 'VAT'],
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        setClientsError(body?.error?.message || 'Failed to create client.');
+        return;
+      }
+      setNewName('');
+      setNewCode('');
+      setNewCr('');
+      setShowAdd(false);
+      setNotice(
+        isAr
+          ? `تم تسجيل العميل "${body.data.legalNameEn}" في ${cfg.countryNameAr} (${cfg.currency}).`
+          : `Onboarded persisted client "${body.data.legalNameEn}" in ${cfg.countryNameEn} (${cfg.currency}).`
+      );
+      await fetchLiveClients();
+    } catch {
+      setClientsError('Network error while creating client.');
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -158,6 +310,13 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
           <button type="button" onClick={() => setNotice(null)} className="underline cursor-pointer">
             {isAr ? 'إغلاق' : 'Dismiss'}
           </button>
+        </div>
+      )}
+
+      {clientsError && (
+        <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+          <AlertCircle className="w-4 h-4 shrink-0" />
+          <span>{clientsError}</span>
         </div>
       )}
 
@@ -252,10 +411,20 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {visibleClients.map((c) => (
+                {loadingClients && (
+                  <tr>
+                    <td colSpan={7} className="py-8 text-center text-[var(--color-text-muted)]">
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        {isAr ? 'جارٍ تحميل العملاء...' : 'Loading persisted clients...'}
+                      </span>
+                    </td>
+                  </tr>
+                )}
+                {!loadingClients && visibleClients.map((c) => (
                   <tr
                     key={c.id}
-                    onClick={() => setSelectedClient(c)}
+                    onClick={() => void openClientDetail(c)}
                     className="hover:bg-[var(--color-surface-elevated)]/70 cursor-pointer transition-colors"
                   >
                     <td className="py-3 px-4">
@@ -288,7 +457,7 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                     </td>
                   </tr>
                 ))}
-                {visibleClients.length === 0 && (
+                {!loadingClients && visibleClients.length === 0 && (
                   <tr>
                     <td colSpan={7} className="py-8 text-center text-[var(--color-text-muted)]">
                       {isAr ? 'لا يوجد عملاء مطابقون للبحث' : 'No clients match your current filter.'}
@@ -415,6 +584,86 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                 </div>
               </div>
             </div>
+
+            {isAuthenticated && (
+              <div className="pt-4 border-t border-[var(--color-border)] space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold text-[var(--color-text-muted)] flex items-center gap-1.5">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[var(--color-accent-primary)]" />
+                    {isAr ? 'التحقق من العميل ومكافحة غسل الأموال (KYC/AML)' : 'KYC / AML Due Diligence'}
+                  </span>
+                  <StatusBadge
+                    size="compact"
+                    status={kycStatus === 'APPROVED' ? 'active' : kycStatus === 'REJECTED' ? 'blocked' : 'in_review'}
+                    label={kycStatus}
+                  />
+                </div>
+
+                {kycLoading ? (
+                  <div className="py-3 text-[var(--color-text-muted)] flex items-center gap-2">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    <span>{isAr ? 'جارٍ تحميل قائمة التحقق...' : 'Loading KYC checklist...'}</span>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[11px] text-[var(--color-text-secondary)]">
+                        {isAr ? 'تصنيف المخاطر:' : 'Risk Rating:'}
+                      </span>
+                      <select
+                        value={kycRiskRating}
+                        onChange={(e) => setKycRiskRating(e.target.value)}
+                        className="h-7 px-2 rounded border border-[var(--color-border)] bg-[var(--color-surface)] text-[11px]"
+                      >
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
+                        <option value="CRITICAL">CRITICAL</option>
+                      </select>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      {kycChecklist.map((item, idx) => (
+                        <label key={item.id} className="flex items-start gap-2 p-2 rounded border border-[var(--color-border)] bg-[var(--color-surface-elevated)]/40 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(item.completed)}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setKycChecklist((prev) => prev.map((it, i) => (i === idx ? { ...it, completed: checked } : it)));
+                            }}
+                            className="mt-0.5"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-[11px] font-medium text-[var(--color-text-primary)]">{item.label}</div>
+                            <div className="text-[10px] font-mono text-[var(--color-text-muted)]">{item.category}</div>
+                          </div>
+                        </label>
+                      ))}
+                    </div>
+
+                    <input
+                      value={kycNote}
+                      onChange={(e) => setKycNote(e.target.value)}
+                      placeholder={isAr ? 'ملاحظات المراجع...' : 'Reviewer decision note...'}
+                      className="w-full h-8 px-2.5 input-enterprise text-xs"
+                    />
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button variant="outline" size="sm" disabled={kycSaving} onClick={() => void handleSaveKyc()}>
+                        {isAr ? 'حفظ القائمة' : 'Save Checklist'}
+                      </Button>
+                      <Button variant="primary" size="sm" disabled={kycSaving} onClick={() => void handleKycDecision('APPROVED')}>
+                        {isAr ? 'اعتماد KYC' : 'Approve KYC'}
+                      </Button>
+                      <Button variant="outline" size="sm" disabled={kycSaving} onClick={() => void handleKycDecision('INFO_REQUESTED')}>
+                        {isAr ? 'طلب مستندات' : 'Request Info'}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </DrawerPanel>

@@ -41,6 +41,7 @@ import {
 import { AppRoute } from '../../types/navigation';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { CountryFlagIcon } from '../country';
 
 interface SidebarProps {
   currentRoute: AppRoute;
@@ -131,34 +132,80 @@ const PRIMARY_NAV: PrimaryNavDef[] = [
   },
 ];
 
-const SECONDARY_MODULES: Array<{
+interface SecondaryModuleDef {
   id: AppRoute;
   labelEn: string;
   labelAr: string;
   icon: React.ReactNode;
   requiredPermission?: string;
-}> = [
-  { id: 'live-workflow', labelEn: 'Live E2E Workflow', labelAr: 'التدفق المباشر', icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'companies', labelEn: 'Companies & Entities', labelAr: 'الشركات والكيانات', icon: <Building2 className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'entities', labelEn: 'Legal Entities', labelAr: 'الكيانات القانونية', icon: <FolderTree className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'journals', labelEn: 'Journals', labelAr: 'قيود اليومية', icon: <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'accounts-payable', labelEn: 'Accounts Payable', labelAr: 'الذمم الدائنة', icon: <ArrowUpRight className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'accounts-receivable', labelEn: 'Accounts Receivable', labelAr: 'الذمم المدينة', icon: <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'banking', labelEn: 'Banking', labelAr: 'البنوك والتسويات', icon: <Landmark className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'clients', labelEn: 'Client Portfolio', labelAr: 'محفظة العملاء', icon: <Users className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'engagements', labelEn: 'Engagements', labelAr: 'التعاقدات', icon: <Briefcase className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'tasks-timesheets', labelEn: 'Tasks & Timesheets', labelAr: 'المهام والساعات', icon: <Clock className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'billing', labelEn: 'Billing', labelAr: 'الفوترة', icon: <Receipt className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'ai-copilot', labelEn: 'AI Finance Copilot', labelAr: 'المساعد المالي الذكي', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'ai-employees', labelEn: 'AI Employees', labelAr: 'الموظفون الرقميون', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'regulatory', labelEn: 'Regulatory Hub', labelAr: 'التغييرات التشريعية', icon: <BookOpen className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'scenarios', labelEn: 'Scenario Modeler', labelAr: 'محاكي السيناريوهات', icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'notifications-center', labelEn: 'Notifications Queue', labelAr: 'مركز الإشعارات', icon: <Bell className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'integrations', labelEn: 'ERP Integrations', labelAr: 'ربط الأنظمة', icon: <Network className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'mobile-app', labelEn: 'Mobile Companion', labelAr: 'تطبيق الهاتف', icon: <Smartphone className="w-3.5 h-3.5 shrink-0" /> },
-  { id: 'settings', labelEn: 'Access & Security', labelAr: 'الوصول والأمان', icon: <Lock className="w-3.5 h-3.5 shrink-0" />, requiredPermission: 'admin:all' },
-  { id: 'design-system', labelEn: 'Design System', labelAr: 'نظام التصميم', icon: <Palette className="w-3.5 h-3.5 shrink-0" /> },
+}
+
+interface SecondaryGroupDef {
+  id: 'platform_admin' | 'client_engagement' | 'finance_entities' | 'advisory_intelligence' | 'integrations_system';
+  labelEn: string;
+  labelAr: string;
+  modules: SecondaryModuleDef[];
+}
+
+const SECONDARY_GROUPS: SecondaryGroupDef[] = [
+  {
+    id: 'platform_admin',
+    labelEn: 'Platform Administration',
+    labelAr: 'إدارة المنصة',
+    modules: [
+      { id: 'settings', labelEn: 'Access & Security', labelAr: 'الوصول والأمان', icon: <Lock className="w-3.5 h-3.5 shrink-0" />, requiredPermission: 'admin:all' },
+      { id: 'regulatory', labelEn: 'Regulatory Hub', labelAr: 'التغييرات التشريعية', icon: <BookOpen className="w-3.5 h-3.5 shrink-0" /> },
+    ],
+  },
+  {
+    id: 'client_engagement',
+    labelEn: 'Client & Engagement',
+    labelAr: 'العملاء والتعاقدات',
+    modules: [
+      { id: 'clients', labelEn: 'Client Portfolio', labelAr: 'محفظة العملاء', icon: <Users className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'engagements', labelEn: 'Engagements', labelAr: 'التعاقدات', icon: <Briefcase className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'tasks-timesheets', labelEn: 'Tasks & Timesheets', labelAr: 'المهام والساعات', icon: <Clock className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'billing', labelEn: 'Billing', labelAr: 'الفوترة', icon: <Receipt className="w-3.5 h-3.5 shrink-0" /> },
+    ],
+  },
+  {
+    id: 'finance_entities',
+    labelEn: 'Finance & Entities',
+    labelAr: 'المالية والكيانات',
+    modules: [
+      { id: 'companies', labelEn: 'Companies & Entities', labelAr: 'الشركات والكيانات', icon: <Building2 className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'entities', labelEn: 'Legal Entities', labelAr: 'الكيانات القانونية', icon: <FolderTree className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'journals', labelEn: 'Journals', labelAr: 'قيود اليومية', icon: <FileSpreadsheet className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'accounts-payable', labelEn: 'Accounts Payable', labelAr: 'الذمم الدائنة', icon: <ArrowUpRight className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'accounts-receivable', labelEn: 'Accounts Receivable', labelAr: 'الذمم المدينة', icon: <ArrowDownLeft className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'banking', labelEn: 'Banking', labelAr: 'البنوك والتسويات', icon: <Landmark className="w-3.5 h-3.5 shrink-0" /> },
+    ],
+  },
+  {
+    id: 'advisory_intelligence',
+    labelEn: 'Advisory & Intelligence',
+    labelAr: 'الاستشارات والذكاء',
+    modules: [
+      { id: 'ai-copilot', labelEn: 'AI Finance Copilot', labelAr: 'المساعد المالي الذكي', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'ai-employees', labelEn: 'AI Employees', labelAr: 'الموظفون الرقميون', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'scenarios', labelEn: 'Scenario Modeler', labelAr: 'محاكي السيناريوهات', icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'notifications-center', labelEn: 'Notifications Queue', labelAr: 'مركز الإشعارات', icon: <Bell className="w-3.5 h-3.5 shrink-0" /> },
+    ],
+  },
+  {
+    id: 'integrations_system',
+    labelEn: 'Integrations & System',
+    labelAr: 'التكاملات والنظام',
+    modules: [
+      { id: 'live-workflow', labelEn: 'Live E2E Workflow', labelAr: 'التدفق المباشر', icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'integrations', labelEn: 'ERP Integrations', labelAr: 'ربط الأنظمة', icon: <Network className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'mobile-app', labelEn: 'Mobile Companion', labelAr: 'تطبيق الهاتف', icon: <Smartphone className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'design-system', labelEn: 'Design System', labelAr: 'نظام التصميم', icon: <Palette className="w-3.5 h-3.5 shrink-0" /> },
+    ],
+  },
 ];
+
+const SECONDARY_MODULES: SecondaryModuleDef[] = SECONDARY_GROUPS.flatMap((g) => g.modules);
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentRoute,
@@ -170,13 +217,53 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { workspace, isAuthenticated } = useWorkspace();
+  const { isAuthenticated, effectiveAccess, canAccessRoute } = useWorkspace();
   const [taxExpanded, setTaxExpanded] = useState<boolean>(
     ['tax-workspace', 'tax-cit', 'tax-vat', 'tax-wht', 'tax-tp', 'tax-pe', 'tax-treaties', 'tax-precheck'].includes(currentRoute)
   );
   const [moreExpanded, setMoreExpanded] = useState<boolean>(
-    SECONDARY_MODULES.some((m) => m.id === currentRoute)
+    SECONDARY_MODULES.some((m) => m.id === currentRoute) || Boolean(effectiveAccess?.isPlatformSuperAdmin)
   );
+
+  // Derive active RBAC role scope badge cleanly from authoritative backend effectiveAccess
+  const scopeMeta = (() => {
+    if (!isAuthenticated || !effectiveAccess) return null;
+    if (effectiveAccess.isPlatformSuperAdmin) {
+      return {
+        labelEn: 'Global Platform Admin',
+        labelAr: 'مشرف المنصة العالمي',
+        countryCode: 'ALL',
+        accentClass: 'text-[#F2CF88] bg-[#B8862B]/15 border-[#B8862B]/35',
+      };
+    }
+    if (effectiveAccess.isFirmAdminCountries.length > 0) {
+      const cc = effectiveAccess.isFirmAdminCountries[0];
+      return {
+        labelEn: `Firm Admin · ${effectiveAccess.isFirmAdminCountries.join('/')}`,
+        labelAr: `مدير مكتب · ${effectiveAccess.isFirmAdminCountries.join('/')}`,
+        countryCode: cc,
+        accentClass: 'text-[#93C5FD] bg-[#1E3A5F] border-[#2C5282]',
+      };
+    }
+    const primaryRole = effectiveAccess.roles[0];
+    if (primaryRole?.roleCategory === 'CLIENT') {
+      return {
+        labelEn: `Client Portal · ${primaryRole.countryCode}`,
+        labelAr: `بوابة العميل · ${primaryRole.countryCode}`,
+        countryCode: primaryRole.countryCode,
+        accentClass: 'text-[#6EE7B7] bg-[#143D32] border-[#1F6B54]',
+      };
+    }
+    if (primaryRole) {
+      return {
+        labelEn: isArabic ? primaryRole.roleNameAr : `${primaryRole.roleNameEn}`,
+        labelAr: primaryRole.roleNameAr,
+        countryCode: effectiveAccess.countryCode !== 'ALL' ? effectiveAccess.countryCode : primaryRole.countryCode,
+        accentClass: 'text-[#CBD5E1] bg-white/8 border-white/15',
+      };
+    }
+    return null;
+  })();
 
   // Live backend status probe (never hardcoded)
   const [healthState, setHealthState] = useState<{
@@ -318,15 +405,38 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       )}
 
+      {/* Compact RBAC Scope Indicator */}
+      {!isCollapsed && scopeMeta && (
+        <div className="px-3 pb-2 shrink-0">
+          <div
+            data-testid="sidebar-role-scope"
+            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-[10.5px] font-medium ${scopeMeta.accentClass}`}
+          >
+            <CountryFlagIcon code={scopeMeta.countryCode} size="xs" decorative />
+            <span className="truncate">{isArabic ? scopeMeta.labelAr : scopeMeta.labelEn}</span>
+          </div>
+        </div>
+      )}
+
       {/* Navigation Links */}
       <nav
         aria-label={isArabic ? 'التنقل الرئيسي' : 'Main Navigation'}
         className="relative z-10 flex-1 overflow-y-auto px-2.5 py-2 space-y-1"
       >
-        {PRIMARY_NAV.map((item) => {
-          const isChildActive = item.children?.some((c) => c.id === currentRoute) ?? false;
+        {PRIMARY_NAV.filter((item) => {
+          if (!isAuthenticated || !effectiveAccess) return true;
+          if (item.children && item.children.length > 0) {
+            return canAccessRoute(item.id) || item.children.some((c) => canAccessRoute(c.id));
+          }
+          return canAccessRoute(item.id);
+        }).map((item) => {
+          const visibleChildren =
+            item.children && isAuthenticated && effectiveAccess
+              ? item.children.filter((c) => canAccessRoute(c.id))
+              : item.children;
+          const isChildActive = visibleChildren?.some((c) => c.id === currentRoute) ?? false;
           const isActive = currentRoute === item.id;
-          const hasChildren = Boolean(item.children && item.children.length > 0);
+          const hasChildren = Boolean(visibleChildren && visibleChildren.length > 0);
 
           return (
             <div key={item.id}>
@@ -379,7 +489,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {/* Tax Workspace expandable sub-items */}
               {hasChildren && !isCollapsed && taxExpanded && (
                 <div className="mt-1 ms-4 ps-3 border-s border-white/15 space-y-0.5">
-                  {item.children!.map((child) => {
+                  {visibleChildren!.map((child) => {
                     const activeSub = currentRoute === child.id;
                     return (
                       <button
@@ -404,47 +514,59 @@ export const Sidebar: React.FC<SidebarProps> = ({
           );
         })}
 
-        {/* Preserved Secondary Platform Modules */}
+        {/* Segregated Role & Permission-Driven Module Groups */}
         {!isCollapsed && (
-          <div className="pt-3 mt-3 border-t border-white/10">
+          <div className="pt-3 mt-3 border-t border-white/10 space-y-1">
             <button
               type="button"
               onClick={() => setMoreExpanded((prev) => !prev)}
               className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[#8FA3BD] hover:text-white transition-colors cursor-pointer"
             >
-              <span>{isArabic ? 'وحدات المنصة الإضافية' : 'Platform & Operations'}</span>
+              <span>{isArabic ? 'وحدات المنصة والوصول' : 'Modules by Domain'}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${moreExpanded ? 'rotate-180' : ''}`}
                 aria-hidden="true"
               />
             </button>
             {moreExpanded && (
-              <div className="mt-1 space-y-0.5">
-                {SECONDARY_MODULES.map((mod) => {
-                  const isActive = currentRoute === mod.id;
-                  const isRestricted =
-                    mod.requiredPermission === 'admin:all' &&
-                    (!isAuthenticated || !workspace.isSuperAdmin);
+              <div className="mt-1 space-y-2.5">
+                {SECONDARY_GROUPS.map((group) => {
+                  const visibleMods = group.modules.filter((mod) => {
+                    if (!isAuthenticated || !effectiveAccess) return true;
+                    return canAccessRoute(mod.id);
+                  });
+                  if (visibleMods.length === 0) return null;
                   return (
-                    <button
-                      key={mod.id}
-                      type="button"
-                      aria-current={isActive ? 'page' : undefined}
-                      onClick={() => handleSelectRoute(mod.id)}
-                      className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${
-                        isActive
-                          ? 'bg-[#B8862B] text-white font-medium'
-                          : 'text-[#B2C3D8] hover:text-white hover:bg-white/5'
-                      }`}
-                    >
-                      <span className="opacity-80">{mod.icon}</span>
-                      <span className="truncate flex-1 text-start">
-                        {isArabic ? mod.labelAr : mod.labelEn}
-                      </span>
-                      {isRestricted && (
-                        <Lock className="w-3 h-3 text-[#8FA3BD] shrink-0" aria-hidden="true" />
-                      )}
-                    </button>
+                    <div key={group.id} className="space-y-0.5">
+                      <div className="px-3 pt-1 pb-0.5 text-[9.5px] font-semibold uppercase tracking-wider text-[#7A91AD]">
+                        {isArabic ? group.labelAr : group.labelEn}
+                      </div>
+                      {visibleMods.map((mod) => {
+                        const isActive = currentRoute === mod.id;
+                        const isRestricted = Boolean(mod.id === 'settings' && !isAuthenticated);
+                        return (
+                          <button
+                            key={mod.id}
+                            type="button"
+                            aria-current={isActive ? 'page' : undefined}
+                            onClick={() => handleSelectRoute(mod.id)}
+                            className={`w-full flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${
+                              isActive
+                                ? 'bg-[#B8862B] text-white font-medium'
+                                : 'text-[#B2C3D8] hover:text-white hover:bg-white/5'
+                            }`}
+                          >
+                            <span className="opacity-80">{mod.icon}</span>
+                            <span className="truncate flex-1 text-start">
+                              {isArabic ? mod.labelAr : mod.labelEn}
+                            </span>
+                            {isRestricted && (
+                              <Lock className="w-3 h-3 text-[#8FA3BD] shrink-0" aria-hidden="true" />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
                   );
                 })}
               </div>

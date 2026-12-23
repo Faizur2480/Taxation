@@ -6,10 +6,12 @@ import {
   Building2,
   ChevronDown,
   Lock,
+  FlaskConical,
 } from 'lucide-react';
-import { CountryFlagIcon } from '../country';
+import { CountrySelect } from '../country';
 import { NotificationCenter } from './NotificationCenter';
 import { UserMenu } from './UserMenu';
+import { EntitySelector } from './EntitySelector';
 import {
   OrganizationTenant,
   DEMO_ORGANIZATIONS,
@@ -23,7 +25,7 @@ import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface TopNavProps {
-  currentOrg: OrganizationTenant;
+  currentOrg: OrganizationTenant | null;
   onSelectOrg: (org: OrganizationTenant) => void;
   entities: LegalEntity[];
   selectedEntity: LegalEntity | null;
@@ -41,19 +43,12 @@ interface TopNavProps {
   onOpenCommandPalette: () => void;
 }
 
-const JURISDICTION_LABELS: Array<{ code: GCCCountry | 'ALL'; en: string; ar: string }> = [
-  { code: 'ALL', en: 'All GCC', ar: 'جميع دول الخليج' },
-  { code: 'AE', en: 'UAE', ar: 'الإمارات' },
-  { code: 'SA', en: 'KSA', ar: 'السعودية' },
-  { code: 'QA', en: 'Qatar', ar: 'قطر' },
-  { code: 'BH', en: 'Bahrain', ar: 'البحرين' },
-  { code: 'OM', en: 'Oman', ar: 'عُمان' },
-  { code: 'KW', en: 'Kuwait', ar: 'الكويت' },
-];
-
 export const TopNav: React.FC<TopNavProps> = ({
   currentOrg,
   onSelectOrg,
+  entities,
+  selectedEntity,
+  onSelectEntity,
   selectedCountry,
   onSelectCountry,
   currentPersona,
@@ -69,18 +64,22 @@ export const TopNav: React.FC<TopNavProps> = ({
     financialPeriod,
     setFinancialPeriod,
     isRestrictedPreview,
+    isDemoSession,
     isAuthenticated,
     organizations,
     activeOrganization,
     switchOrganization,
+    entitiesLoading,
+    entitiesError,
   } = useWorkspace();
 
   const hasLiveOrgs = isAuthenticated && organizations.length > 0;
+  const showPreviewOrgs = isRestrictedPreview && !isAuthenticated;
 
   return (
     <header className="h-[68px] px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-20 flex items-center justify-between gap-3 no-print">
-      {/* Start: Mobile menu + Organization / Entity / FY Selectors matching screenshot */}
-      <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+      {/* Start: Mobile menu + Organization / Entity / Jurisdiction / FY Selectors */}
+      <div className="flex items-center gap-2 min-w-0">
         <button
           type="button"
           onClick={onOpenMobileSidebar}
@@ -90,12 +89,19 @@ export const TopNav: React.FC<TopNavProps> = ({
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
-        {/* Organization Selector (live multi-tenant switcher when authenticated) */}
+        {/* Organization Selector — never substitutes demo organizations in authenticated mode */}
         <div className="relative flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
           <Building2 className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-2" aria-hidden="true" />
           <select
             aria-label={isArabic ? 'اختر المؤسسة' : 'Select organization'}
-            value={hasLiveOrgs ? (activeOrganization?.id || organizations[0].id) : currentOrg.id}
+            disabled={isAuthenticated && !hasLiveOrgs}
+            value={
+              hasLiveOrgs
+                ? activeOrganization?.id || organizations[0].id
+                : showPreviewOrgs
+                  ? currentOrg?.id || DEMO_ORGANIZATIONS[0].id
+                  : ''
+            }
             onChange={(e) => {
               const targetId = e.target.value;
               if (hasLiveOrgs) {
@@ -117,45 +123,30 @@ export const TopNav: React.FC<TopNavProps> = ({
                     }
                   }
                 });
-              } else {
+              } else if (showPreviewOrgs) {
                 const found = DEMO_ORGANIZATIONS.find((o) => o.id === targetId);
                 if (found) onSelectOrg(found);
               }
             }}
-            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[195px] truncate"
+            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 focus:outline-none cursor-pointer max-w-[130px] sm:max-w-[180px] truncate disabled:opacity-60 disabled:cursor-default"
           >
-            {hasLiveOrgs
-              ? organizations.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {org.tenantName} ({org.roleCode})
-                  </option>
-                ))
-              : DEMO_ORGANIZATIONS.map((org) => (
-                  <option key={org.id} value={org.id}>
-                    {isArabic ? org.nameAr : org.nameEn}
-                  </option>
-                ))}
-          </select>
-          <ChevronDown
-            className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute end-2.5"
-            aria-hidden="true"
-          />
-        </div>
-
-        {/* Entity / Jurisdiction Selector (All GCC) */}
-        <div className="relative hidden sm:flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
-          <CountryFlagIcon code={selectedCountry} size="xs" decorative className="me-2" />
-          <select
-            aria-label={isArabic ? 'اختر الدولة الخليجية' : 'Select GCC jurisdiction'}
-            value={selectedCountry}
-            onChange={(e) => onSelectCountry(e.target.value as GCCCountry | 'ALL')}
-            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 focus:outline-none cursor-pointer"
-          >
-            {JURISDICTION_LABELS.map((j) => (
-              <option key={j.code} value={j.code}>
-                {isArabic ? j.ar : j.en}
+            {hasLiveOrgs ? (
+              organizations.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.tenantName} ({org.roleCode})
+                </option>
+              ))
+            ) : showPreviewOrgs ? (
+              DEMO_ORGANIZATIONS.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {isArabic ? org.nameAr : org.nameEn}
+                </option>
+              ))
+            ) : (
+              <option value="">
+                {isArabic ? 'المؤسسة الحالية' : 'Active Organization'}
               </option>
-            ))}
+            )}
           </select>
           <ChevronDown
             className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute end-2.5"
@@ -163,14 +154,42 @@ export const TopNav: React.FC<TopNavProps> = ({
           />
         </div>
 
-        {/* Financial Year Selector (FY 2026) */}
-        <div className="relative hidden lg:flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
-          <Calendar className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-2" aria-hidden="true" />
+        {/* Authoritative Legal Entity Selector */}
+        <div className="hidden md:block">
+          <EntitySelector
+            entities={entities}
+            selectedEntity={selectedEntity}
+            onSelectEntity={onSelectEntity}
+            currentLang={currentLang}
+            loading={entitiesLoading}
+            error={entitiesError}
+          />
+        </div>
+
+        {/* GCC Jurisdiction Filter (custom dropdown with SVG flags on every option) */}
+        <div className="hidden sm:block">
+          <CountrySelect
+            value={selectedCountry}
+            onChange={(code) => onSelectCountry(code as GCCCountry | 'ALL')}
+            includeAll
+            allLabelEn="All GCC"
+            allLabelAr="جميع دول الخليج"
+            labelFormat="short"
+            currentLang={currentLang}
+            compact
+            ariaLabel={isArabic ? 'اختر الدولة الخليجية' : 'Select GCC jurisdiction'}
+            buttonClassName="min-w-[116px] border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]"
+          />
+        </div>
+
+        {/* Financial Year Selector */}
+        <div className="relative hidden xl:flex items-center h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
+          <Calendar className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-1.5" aria-hidden="true" />
           <select
             aria-label={isArabic ? 'اختر السنة المالية' : 'Select financial year'}
             value={financialPeriod}
             onChange={(e) => setFinancialPeriod(e.target.value)}
-            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 tabular-nums focus:outline-none cursor-pointer"
+            className="appearance-none bg-transparent text-[12.5px] font-medium text-[var(--text-primary)] pe-4 tabular-nums focus:outline-none cursor-pointer"
           >
             {FINANCIAL_PERIODS.map((p) => (
               <option key={p.id} value={p.id}>
@@ -179,34 +198,45 @@ export const TopNav: React.FC<TopNavProps> = ({
             ))}
           </select>
           <ChevronDown
-            className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute end-2.5"
+            className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute end-2"
             aria-hidden="true"
           />
         </div>
       </div>
 
-      {/* End: Global Search, Preview Notice, Lang Toggle, Notifications, User Profile */}
-      <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+      {/* End: Environment Badge, Global Search, Lang Toggle, Notifications, User Profile */}
+      <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+        {isDemoSession && isAuthenticated && (
+          <span
+            data-testid="demo-session-badge"
+            title={isArabic ? 'جلسة تجريبية ببيانات افتراضية' : 'Authenticated synthetic demo session'}
+            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#FBF2DD] border border-[#EED49B] text-[11px] font-medium text-[#8C6111] whitespace-nowrap"
+          >
+            <FlaskConical className="w-3 h-3" aria-hidden="true" />
+            <span>{isArabic ? 'جلسة تجريبية' : 'Demo Session'}</span>
+          </span>
+        )}
+
         {isRestrictedPreview && (
           <span
             title={isArabic ? 'وضع القراءة فقط — الصلاحيات الإدارية معطلة' : 'Read-only non-privileged preview'}
-            className="hidden xl:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#FBF2DD] border border-[#EED49B] text-[11px] font-medium text-[#8C6111] whitespace-nowrap"
+            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#FBF2DD] border border-[#EED49B] text-[11px] font-medium text-[#8C6111] whitespace-nowrap"
           >
             <Lock className="w-3 h-3" aria-hidden="true" />
             <span>{isArabic ? 'معاينة قراءة فقط' : 'Read-Only Preview'}</span>
           </span>
         )}
 
-        {/* Global Search pill matching screenshot */}
+        {/* Global Search */}
         <button
           type="button"
           onClick={onOpenCommandPalette}
           aria-label={isArabic ? 'البحث في المعاملات والمستندات' : 'Search transactions, documents'}
-          className="hidden md:flex items-center gap-2.5 h-9 w-[210px] lg:w-[270px] px-3.5 rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] text-[12.5px] text-[var(--text-muted)] transition-colors cursor-pointer"
+          className="hidden md:flex items-center gap-2 h-9 w-[190px] lg:w-[230px] px-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] text-[12.5px] text-[var(--text-muted)] transition-colors cursor-pointer"
         >
-          <Search className="w-4 h-4 text-[#5B6B82] shrink-0" aria-hidden="true" />
+          <Search className="w-3.5 h-3.5 text-[#5B6B82] shrink-0" aria-hidden="true" />
           <span className="truncate flex-1 text-start">
-            {isArabic ? 'ابحث في المعاملات والمستندات...' : 'Search transactions, documents...'}
+            {isArabic ? 'ابحث في المعاملات...' : 'Search...'}
           </span>
         </button>
 
@@ -214,12 +244,12 @@ export const TopNav: React.FC<TopNavProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           aria-label={isArabic ? 'بحث' : 'Search'}
-          className="md:hidden h-9 w-9 flex items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] cursor-pointer"
+          className="md:hidden h-9 w-9 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] cursor-pointer"
         >
           <Search className="w-4 h-4" aria-hidden="true" />
         </button>
 
-        {/* Compact Language Switcher for effortless EN/AR RTL testing */}
+        {/* Compact Language Switcher */}
         <button
           type="button"
           onClick={onToggleLang}

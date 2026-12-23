@@ -308,8 +308,84 @@ async function run() {
         ntfRetry.status === 200 &&
         crossNtfRead.status === 404 &&
         crossNtfRetry.status === 404 &&
-        ntfMetrics.status === 200,
-      `ntf1=${ntf1.status}, ntf2=${ntf2.status}(dedup=${ntf2.json?.data?.deduplicated}), crossRead=${crossNtfRead.status}`
+        ntfMetrics.status === 200 &&
+        ntfMetrics.json?.data?.scope === 'SELF',
+      `ntf1=${ntf1.status}, ntf2=${ntf2.status}(dedup=${ntf2.json?.data?.deduplicated}), crossRead=${crossNtfRead.status}, scope=${ntfMetrics.json?.data?.scope}`
+    );
+
+    // RG1-004: Notification metrics authorization (positive & negative baseline-delta tests)
+    const acctBeforeRes = await req('/notifications/metrics', 'GET', undefined, acctTok2);
+    const adminSelfBeforeRes = await req('/notifications/metrics', 'GET', undefined, adminTok2);
+    const adminTenantBeforeRes = await req('/notifications/metrics?scope=tenant', 'GET', undefined, adminTok2);
+    const auditDenialsBefore = Number(
+      (
+        store.db
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM e2e_audit_logs
+             WHERE tenant_id = ? AND action = 'AUTHZ_DENIED' AND record_type = 'NOTIFICATION_METRICS'`
+          )
+          .get(SEEDED_TENANT_A) as { cnt: number }
+      ).cnt
+    );
+
+    const privateAlertRes = await req(
+      '/notifications/dispatch',
+      'POST',
+      {
+        recipientUserId: 'u-superadmin',
+        category: 'HIGH_RISK_TRANSACTION',
+        urgency: 'CRITICAL',
+        titleEn: 'Private Admin-Only Alert',
+        messageEn: 'Must not leak into ordinary user metrics.',
+        channels: ['IN_APP'],
+      },
+      adminTok2
+    );
+    const acctSelfMetrics = await req('/notifications/metrics', 'GET', undefined, acctTok2);
+    const acctTenantDenied = await req('/notifications/metrics?scope=tenant', 'GET', undefined, acctTok2);
+    const dirTenantDenied = await req('/notifications/metrics?scope=tenant', 'GET', undefined, dirTok);
+    const invalidScope = await req('/notifications/metrics?scope=global', 'GET', undefined, adminTok2);
+    const adminSelfMetrics = await req('/notifications/metrics', 'GET', undefined, adminTok2);
+    const adminTenantMetrics = await req('/notifications/metrics?scope=tenant', 'GET', undefined, adminTok2);
+    const tenantBAdminTenantMetrics = await req('/notifications/metrics?scope=tenant', 'GET', undefined, tenantBTok);
+    const auditDenialsAfter = Number(
+      (
+        store.db
+          .prepare(
+            `SELECT COUNT(*) AS cnt FROM e2e_audit_logs
+             WHERE tenant_id = ? AND action = 'AUTHZ_DENIED' AND record_type = 'NOTIFICATION_METRICS'`
+          )
+          .get(SEEDED_TENANT_A) as { cnt: number }
+      ).cnt
+    );
+
+    const acctBefore = Number(acctBeforeRes.json?.data?.unreadCount ?? -1);
+    const adminSelfBefore = Number(adminSelfBeforeRes.json?.data?.unreadCount ?? -1);
+    const adminTenantBefore = Number(adminTenantBeforeRes.json?.data?.unreadCount ?? -1);
+    const acctUnread = Number(acctSelfMetrics.json?.data?.unreadCount ?? -1);
+    const adminSelfUnread = Number(adminSelfMetrics.json?.data?.unreadCount ?? -1);
+    const adminTenantUnread = Number(adminTenantMetrics.json?.data?.unreadCount ?? -1);
+    const tenantBUnread = Number(tenantBAdminTenantMetrics.json?.data?.unreadCount ?? -1);
+
+    assertCheck(
+      '4b. RG1-004: Notification metrics enforce SELF scope, admin-only TENANT scope (403 + audit), invalid scope (400) & tenant isolation',
+      privateAlertRes.status === 201 &&
+        acctSelfMetrics.status === 200 &&
+        acctSelfMetrics.json?.data?.scope === 'SELF' &&
+        acctUnread === acctBefore &&
+        adminSelfMetrics.status === 200 &&
+        adminSelfMetrics.json?.data?.scope === 'SELF' &&
+        adminSelfUnread === adminSelfBefore + 1 &&
+        acctTenantDenied.status === 403 &&
+        dirTenantDenied.status === 403 &&
+        invalidScope.status === 400 &&
+        adminTenantMetrics.status === 200 &&
+        adminTenantMetrics.json?.data?.scope === 'TENANT' &&
+        adminTenantUnread === adminTenantBefore + 1 &&
+        tenantBAdminTenantMetrics.status === 200 &&
+        tenantBUnread === 0 &&
+        auditDenialsAfter === auditDenialsBefore + 2,
+      `acct=${acctBefore}->${acctUnread}, adminSelf=${adminSelfBefore}->${adminSelfUnread}, adminTenant=${adminTenantBefore}->${adminTenantUnread}, acctTenant=${acctTenantDenied.status}, dirTenant=${dirTenantDenied.status}, badScope=${invalidScope.status}, tenantB=${tenantBUnread}, authzAuditDelta=${auditDenialsAfter - auditDenialsBefore}`
     );
 
     // Module 9: Financial Summary + Cross-Tenant Block

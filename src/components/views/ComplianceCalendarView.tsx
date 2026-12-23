@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import * as echarts from 'echarts';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -24,6 +25,9 @@ import { ComplianceObligationItem, ComplianceTaskStatus } from '../../../package
 import { GCCCountry } from '../../types/architecture';
 import { GCCJurisdiction } from '../../../packages/types/src';
 import { Language } from '../../i18n/translations';
+import { EChartsWrapper } from '../charts/EChartsWrapper';
+import { CountryFlagIcon } from '../country';
+import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
 
 interface ComplianceCalendarViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -37,6 +41,7 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
+  const { isDark } = useTheme();
   const complianceService = ComplianceCalendarService.getInstance();
 
   const [activeViewMode, setActiveViewMode] = useState<'MONTH' | 'QUARTER' | 'YEAR' | 'MOBILE_TIMELINE'>('MONTH');
@@ -63,6 +68,83 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
     }
     return summary.obligations;
   }, [activeViewMode, mobileFilterTab, summary, mobileView]);
+
+  const axisColor = isDark ? '#A6B5C9' : '#5B6B82';
+  const gridColor = isDark ? 'rgba(49,78,112,0.45)' : '#EAE5DA';
+
+  const statusDonutOption: echarts.EChartsOption = useMemo(() => {
+    const counts = { FILED: 0, DUE_SOON: 0, OVERDUE: 0, OTHER: 0 };
+    for (const o of summary.obligations) {
+      if (o.status === 'FILED') counts.FILED++;
+      else if (o.status === 'DUE_SOON') counts.DUE_SOON++;
+      else if (o.status === 'OVERDUE') counts.OVERDUE++;
+      else counts.OTHER++;
+    }
+    const data = [
+      { value: counts.FILED, name: isArabic ? 'تم التقديم' : 'Filed', itemStyle: { color: '#1E7E5A' } },
+      { value: counts.DUE_SOON, name: isArabic ? 'مستحق قريباً' : 'Due Soon', itemStyle: { color: '#C59B27' } },
+      { value: counts.OVERDUE, name: isArabic ? 'متأخر' : 'Overdue', itemStyle: { color: '#B42318' } },
+      { value: counts.OTHER, name: isArabic ? 'مجدول' : 'Scheduled', itemStyle: { color: '#10233F' } },
+    ].filter((d) => d.value > 0);
+    return {
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#10233F',
+        borderColor: '#B8862B',
+        borderWidth: 1,
+        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+        formatter: '{b}: <b>{c}</b> ({d}%)',
+      },
+      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: axisColor, fontSize: 10.5 } },
+      series: [{
+        type: 'pie',
+        radius: ['48%', '72%'],
+        center: ['50%', '42%'],
+        label: { show: false },
+        itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
+        data: data.length > 0 ? data : [{ value: 1, name: 'None', itemStyle: { color: '#CBD5E1' } }],
+      }],
+    };
+  }, [summary.obligations, isArabic, isDark, axisColor]);
+
+  const byJurBarOption: echarts.EChartsOption = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const o of summary.obligations) {
+      map.set(o.jurisdiction, (map.get(o.jurisdiction) || 0) + 1);
+    }
+    const keys = Array.from(map.keys()).sort();
+    return {
+      tooltip: {
+        trigger: 'axis',
+        axisPointer: { type: 'shadow' },
+        backgroundColor: '#10233F',
+        borderColor: '#B8862B',
+        borderWidth: 1,
+        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+      },
+      grid: { left: 10, right: 10, top: 18, bottom: 8, containLabel: true },
+      xAxis: {
+        type: 'category',
+        data: keys,
+        axisLabel: { color: axisColor, fontSize: 11, fontWeight: 600 },
+        axisLine: { lineStyle: { color: gridColor } },
+        axisTick: { show: false },
+      },
+      yAxis: {
+        type: 'value',
+        minInterval: 1,
+        axisLabel: { color: axisColor, fontSize: 11 },
+        splitLine: { lineStyle: { color: gridColor } },
+      },
+      series: [{
+        name: isArabic ? 'الالتزامات' : 'Obligations',
+        type: 'bar',
+        barMaxWidth: 28,
+        itemStyle: { color: '#B8862B', borderRadius: [3, 3, 0, 0] },
+        data: keys.map((k) => map.get(k) || 0),
+      }],
+    };
+  }, [summary.obligations, isArabic, axisColor, gridColor]);
 
   const handleOpenFiling = (task: ComplianceObligationItem) => {
     setActiveFilingTask(task);
@@ -140,6 +222,22 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
         </div>
       </div>
 
+      {/* Compliance Analytics Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <div className="text-xs font-semibold text-[var(--color-text-primary)] mb-1">
+            {isArabic ? 'حالة الإقرارات والالتزامات' : 'Filing Status Distribution'}
+          </div>
+          <EChartsWrapper option={statusDonutOption} height={195} ariaLabel="Compliance filing status donut chart" isRTL={isArabic} />
+        </div>
+        <div className="lg:col-span-7 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <div className="text-xs font-semibold text-[var(--color-text-primary)] mb-1">
+            {isArabic ? 'الالتزامات حسب الدولة الخليجية' : 'Obligations by GCC Jurisdiction'}
+          </div>
+          <EChartsWrapper option={byJurBarOption} height={195} ariaLabel="Obligations by GCC jurisdiction bar chart" isRTL={isArabic} />
+        </div>
+      </div>
+
       {/* Mobile Sub-Tab Bar if in MOBILE_TIMELINE mode */}
       {activeViewMode === 'MOBILE_TIMELINE' && (
         <div className="flex items-center gap-1 p-1 bg-[var(--color-surface)] rounded-[var(--radius-standard)] border border-[var(--color-border)]">
@@ -176,8 +274,9 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="space-y-1.5 flex-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)] border border-[var(--color-accent-primary)]/20">
-                    {item.jurisdiction}
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)] border border-[var(--color-accent-primary)]/20">
+                    <CountryFlagIcon code={item.jurisdiction} size="xs" decorative />
+                    <span>{item.jurisdiction}</span>
                   </span>
                   <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] border border-[var(--color-border)]">
                     {item.frequency}

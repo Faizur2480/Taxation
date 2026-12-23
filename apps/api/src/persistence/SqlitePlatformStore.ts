@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import { runRbacMigration } from '../modules/e2e/rbac.migration';
 
 export type E2ERole =
   | 'SUPER_ADMIN'
@@ -864,6 +865,9 @@ export class SqlitePlatformStore {
     }
 
     recordMig.run('005_enterprise_operations_modules', 'Password reset tokens, client operations, regulatory intelligence, idempotent notifications, and workflow assignment/escalation', now);
+
+    // 006: Global Platform Super Admin + 6 GCC country role catalogues + module/subscription entitlements
+    runRbacMigration(this.db);
   }
 
   private tokenize(text: string): string[] {

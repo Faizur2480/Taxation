@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { CheckSquare, CheckCircle2, XCircle, AlertTriangle, Clock } from 'lucide-react';
 import { WorkflowEngineService } from '../../../packages/workflow-engine/src/engine/WorkflowEngineService';
-import { DEMO_TENANT } from '../../../packages/database/src/seed/demoData';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
@@ -64,9 +63,12 @@ const INITIAL_QUEUE: LocalApprovalItem[] = [
 
 export const WorkflowApprovalsView: React.FC<WorkflowApprovalsViewProps> = ({ currentLang }) => {
   const isAr = currentLang === 'ar';
-  const { currentPersona } = useWorkspace();
+  const { currentPersona, workspace } = useWorkspace();
   const wfService = useMemo(() => WorkflowEngineService.getInstance(), []);
-  const engineInstances = useMemo(() => wfService.listInstances(DEMO_TENANT.id), [wfService]);
+  const engineInstances = useMemo(
+    () => (workspace.tenantId ? wfService.listInstances(workspace.tenantId) : []),
+    [wfService, workspace.tenantId]
+  );
 
   const [queue, setQueue] = useState<LocalApprovalItem[]>(INITIAL_QUEUE);
   const [explicitAck, setExplicitAck] = useState<Record<string, boolean>>({});

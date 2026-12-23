@@ -1,11 +1,14 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import * as echarts from 'echarts';
 import { BarChart3, Download } from 'lucide-react';
 import { AccountingEngine } from '../../../packages/accounting-core/src';
 import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { GCCCountry } from '../../types/architecture';
 import { ConsultancyClient } from '../../types/rbac';
 import { Language } from '../../i18n/translations';
-import { CountryDisplay } from '../country';
+import { CountryDisplay, CountrySelect } from '../country';
+import { EChartsWrapper } from '../charts/EChartsWrapper';
+import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
 
 interface ExecutiveReportsViewProps {
   currentLang: Language;
@@ -13,12 +16,23 @@ interface ExecutiveReportsViewProps {
   clients: ConsultancyClient[];
 }
 
+const JUR_COLORS: Record<string, string> = {
+  AE: '#10233F',
+  SA: '#1E7E5A',
+  QA: '#7D2448',
+  BH: '#B8862B',
+  OM: '#3B6291',
+  KW: '#6D4C7D',
+};
+
 export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   currentLang,
   tenantId,
   clients,
 }) => {
   const isAr = currentLang === 'ar';
+  const { isDark } = useTheme();
+  const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const accounting = useMemo(() => AccountingEngine.getInstance(), []);
   const tbAed = useMemo(() => accounting.getTrialBalance(tenantId, { currency: 'AED' }), [accounting, tenantId]);
 
@@ -35,10 +49,107 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
         vatRate: cfg.standardVatRate,
         citRate: cfg.standardCitRate,
         clientCount: list.length,
+        mandateCount: list.reduce((sum, c) => sum + (c.taxTypes?.length || 0), 0),
         totalExposure,
       };
     });
   }, [clients]);
+
+  const filteredCountries = useMemo(() => {
+    return countryFilter === 'ALL' ? byCountry : byCountry.filter((r) => r.code === countryFilter);
+  }, [byCountry, countryFilter]);
+
+  const axisColor = isDark ? '#A6B5C9' : '#5B6B82';
+  const gridColor = isDark ? 'rgba(49,78,112,0.45)' : '#EAE5DA';
+
+  const barOption: echarts.EChartsOption = useMemo(() => ({
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+      backgroundColor: '#10233F',
+      borderColor: '#B8862B',
+      borderWidth: 1,
+      textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+    },
+    legend: {
+      top: 0,
+      icon: 'roundRect',
+      itemWidth: 10,
+      itemHeight: 10,
+      textStyle: { color: axisColor, fontSize: 11 },
+    },
+    grid: { left: 12, right: 12, top: 32, bottom: 10, containLabel: true },
+    xAxis: {
+      type: 'category',
+      data: filteredCountries.map((r) => r.code),
+      axisLabel: { color: axisColor, fontSize: 11, fontWeight: 600 },
+      axisLine: { lineStyle: { color: gridColor } },
+      axisTick: { show: false },
+    },
+    yAxis: {
+      type: 'value',
+      minInterval: 1,
+      axisLabel: { color: axisColor, fontSize: 11 },
+      splitLine: { lineStyle: { color: gridColor } },
+    },
+    series: [
+      {
+        name: isAr ? 'العملاء' : 'Clients',
+        type: 'bar',
+        barMaxWidth: 26,
+        itemStyle: { color: '#10233F', borderRadius: [3, 3, 0, 0] },
+        data: filteredCountries.map((r) => r.clientCount),
+      },
+      {
+        name: isAr ? 'التفويضات الضريبية' : 'Tax Mandates',
+        type: 'bar',
+        barMaxWidth: 26,
+        itemStyle: { color: '#B8862B', borderRadius: [3, 3, 0, 0] },
+        data: filteredCountries.map((r) => r.mandateCount),
+      },
+    ],
+  }), [filteredCountries, isAr, axisColor, gridColor]);
+
+  const donutOption: echarts.EChartsOption = useMemo(() => {
+    const items = filteredCountries
+      .filter((r) => r.clientCount > 0)
+      .map((r) => ({
+        value: r.clientCount,
+        name: `${r.code} (${r.authority})`,
+        itemStyle: { color: JUR_COLORS[r.code] || '#10233F' },
+      }));
+    if (items.length === 0) {
+      items.push({ value: 1, name: isAr ? 'لا توجد بيانات' : 'No Clients', itemStyle: { color: '#CBD5E1' } });
+    }
+    return {
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: '#10233F',
+        borderColor: '#B8862B',
+        borderWidth: 1,
+        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+        formatter: '{b}: <b>{c}</b> ({d}%)',
+      },
+      legend: {
+        bottom: 0,
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8,
+        textStyle: { color: axisColor, fontSize: 10.5 },
+      },
+      series: [
+        {
+          name: isAr ? 'توزيع العملاء' : 'Client Distribution',
+          type: 'pie',
+          radius: ['48%', '72%'],
+          center: ['50%', '43%'],
+          label: { show: false },
+          itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
+          data: items,
+        },
+      ],
+    };
+  }, [filteredCountries, isAr, isDark, axisColor]);
 
   const triggerDownload = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -59,8 +170,8 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   };
 
   const exportCsv = () => {
-    const header = 'Jurisdiction,Authority,Currency,VAT Rate %,CIT Rate,Clients,Annual Exposure\n';
-    const rows = byCountry
+    const header = 'Jurisdiction,Authority,Currency,VAT Rate %,CIT Rate,Clients,Mandates,Annual Exposure\n';
+    const rows = filteredCountries
       .map((r) =>
         [
           escapeCsvCell(r.country),
@@ -69,6 +180,7 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           r.vatRate,
           escapeCsvCell(r.citRate),
           r.clientCount,
+          r.mandateCount,
           r.totalExposure,
         ].join(',')
       )
@@ -80,16 +192,20 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
     const payload = {
       generatedAt: new Date().toISOString(),
       tenantId,
+      countryFilter,
       trialBalanceSummaryAED: {
         isBalanced: tbAed.isBalanced,
         postedJournalCount: tbAed.postedJournalCount,
         totalDebits: tbAed.totalDebits,
         totalCredits: tbAed.totalCredits,
       },
-      jurisdictions: byCountry,
+      jurisdictions: filteredCountries,
     };
     triggerDownload('gcc-tax-executive-summary.json', JSON.stringify(payload, null, 2), 'application/json');
   };
+
+  const totalMandates = filteredCountries.reduce((s, r) => s + r.mandateCount, 0);
+  const vatEnabledCount = filteredCountries.filter((r) => r.vatRate > 0).length;
 
   return (
     <div className="space-y-6">
@@ -100,11 +216,24 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
             <span>{isAr ? 'التقارير الضريبية والمحاسبية' : 'Executive Tax & Ledger Reports'}</span>
           </h1>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            Six GCC jurisdictions and posted double-entry ledger totals.
+            {isAr ? 'ملخص الولايات القضائية الخليجية الست وإجمالي دفتر الأستاذ.' : 'Six GCC jurisdictions and posted double-entry ledger totals.'}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <CountrySelect
+            value={countryFilter}
+            onChange={setCountryFilter}
+            includeAll
+            allLabelEn="All GCC"
+            allLabelAr="جميع دول الخليج"
+            labelFormat="short"
+            currentLang={currentLang}
+            compact
+            ariaLabel={isAr ? 'تصفية حسب الدولة' : 'Filter by jurisdiction'}
+            className="min-w-[130px]"
+            buttonClassName="h-8 text-xs"
+          />
           <button
             type="button"
             onClick={exportCsv}
@@ -122,8 +251,8 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
         </div>
       </div>
 
-      {/* Trial Balance Roll-up */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      {/* KPI Strip */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">AED Ledger Status</div>
           <div className="text-lg font-semibold text-[var(--status-success-fg)] mt-1">{tbAed.isBalanced ? 'Reconciled' : 'Variance'}</div>
@@ -133,8 +262,32 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">{tbAed.totalDebits.toLocaleString()} AED</div>
         </div>
         <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">Active GCC Clients</div>
-          <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">{clients.length}</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">Active Clients / Mandates</div>
+          <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">
+            {filteredCountries.reduce((s, r) => s + r.clientCount, 0)} / {totalMandates}
+          </div>
+        </div>
+        <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">VAT-Enabled Jurisdictions</div>
+          <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">
+            {vatEnabledCount} / {filteredCountries.length}
+          </div>
+        </div>
+      </div>
+
+      {/* Analytics Charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <div className="text-sm font-semibold text-[var(--color-text-primary)] mb-2">
+            {isAr ? 'العملاء والتفويضات الضريبية حسب الدولة' : 'Clients & Tax Mandates by Jurisdiction'}
+          </div>
+          <EChartsWrapper option={barOption} height={240} ariaLabel="Clients and mandates bar chart" isRTL={isAr} />
+        </div>
+        <div className="lg:col-span-5 p-4 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
+          <div className="text-sm font-semibold text-[var(--color-text-primary)] mb-2">
+            {isAr ? 'توزيع محفظة العملاء' : 'Portfolio Distribution by Authority'}
+          </div>
+          <EChartsWrapper option={donutOption} height={240} ariaLabel="Client portfolio donut chart" isRTL={isAr} />
         </div>
       </div>
 
@@ -157,7 +310,7 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--color-border)]/60">
-              {byCountry.map((r) => (
+              {filteredCountries.map((r) => (
                 <tr key={r.code} className="hover:bg-[var(--color-surface-elevated)]/40">
                   <td className="py-3 px-4 font-medium text-[var(--color-text-primary)] whitespace-nowrap">
                     <CountryDisplay code={r.code} variant="code-name" size="xs" currentLang={currentLang} />
@@ -177,3 +330,4 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
     </div>
   );
 };
+

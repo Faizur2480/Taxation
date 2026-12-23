@@ -21,6 +21,7 @@ import { PageHeader } from '../ui';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
+import { CountrySelect } from '../country';
 
 type OrgTab = 'overview' | 'structure' | 'branches' | 'organizations' | 'members';
 
@@ -404,12 +405,18 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                 </select>
               </label>
 
-              <label className="space-y-1">
+              <div className="space-y-1">
                 <span className="font-semibold text-[var(--color-text-primary)]">{isAr ? 'الدولة الأساسية' : 'Primary Jurisdiction'}</span>
-                <select disabled={!canEditOrg} value={orgCountry} onChange={(e) => setOrgCountry(e.target.value)} className="w-full h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-sm disabled:opacity-60">
-                  {GCC_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{isAr ? c.ar : c.en} ({c.code})</option>)}
-                </select>
-              </label>
+                <CountrySelect
+                  disabled={!canEditOrg}
+                  value={orgCountry}
+                  onChange={setOrgCountry}
+                  currentLang={currentLang}
+                  labelFormat="code-name"
+                  compact
+                  ariaLabel={isAr ? 'الدولة الأساسية' : 'Primary Jurisdiction'}
+                />
+              </div>
 
               <label className="space-y-1">
                 <span className="font-semibold text-[var(--color-text-primary)]">{isAr ? 'العملة الافتراضية' : 'Default Reporting Currency'}</span>
@@ -592,9 +599,14 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                 >
                   <input required value={entName} onChange={(e) => setEntName(e.target.value)} placeholder="Legal entity name (EN)" className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]" />
                   <input required value={entCr} onChange={(e) => setEntCr(e.target.value)} placeholder="CR / License number" className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] font-mono" />
-                  <select value={entCountry} onChange={(e) => setEntCountry(e.target.value)} className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-                    {GCC_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{isAr ? c.ar : c.en} ({c.cur})</option>)}
-                  </select>
+                  <CountrySelect
+                    value={entCountry}
+                    onChange={setEntCountry}
+                    currentLang={currentLang}
+                    labelFormat="code-name-currency"
+                    compact
+                    ariaLabel={isAr ? 'دولة الكيان القانوني' : 'Legal entity country'}
+                  />
                   <select value={entType} onChange={(e) => setEntType(e.target.value)} className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] font-mono">
                     {ENTITY_TYPES.map((t) => <option key={t} value={t}>{t}</option>)}
                   </select>
@@ -857,9 +869,14 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                   <option value="CONSULTANCY">{isAr ? 'مكتب استشارات ضريبية' : 'Tax Consultancy'}</option>
                   <option value="SELF_SERVICE_CORPORATE">{isAr ? 'شركة ذاتية الخدمة' : 'Self-Service Corporate'}</option>
                 </select>
-                <select value={newOrgCountry} onChange={(e) => setNewOrgCountry(e.target.value)} className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-                  {GCC_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{isAr ? c.ar : c.en} ({c.cur})</option>)}
-                </select>
+                <CountrySelect
+                  value={newOrgCountry}
+                  onChange={setNewOrgCountry}
+                  currentLang={currentLang}
+                  labelFormat="code-name-currency"
+                  compact
+                  ariaLabel={isAr ? 'الدولة الأساسية للمؤسسة الجديدة' : 'New organization country'}
+                />
                 <div className="sm:col-span-2 flex justify-end">
                   <Button type="submit" variant="primary" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} disabled={busy === 'create-org'}>
                     {isAr ? 'إنشاء المؤسسة' : 'Create Organization'}
@@ -1028,10 +1045,17 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                 <select value={invRole} onChange={(e) => setInvRole(e.target.value)} className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] font-mono">
                   {INVITE_ROLES.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
-                <select value={invJur} onChange={(e) => setInvJur(e.target.value)} className="h-9 px-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)]">
-                  <option value="ALL">All GCC</option>
-                  {GCC_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
-                </select>
+                <CountrySelect
+                  value={invJur}
+                  onChange={setInvJur}
+                  includeAll
+                  allLabelEn="All GCC"
+                  allLabelAr="جميع دول الخليج"
+                  labelFormat="code-name"
+                  currentLang={currentLang}
+                  compact
+                  ariaLabel={isAr ? 'نطاق الدولة للدعوة' : 'Invitation jurisdiction'}
+                />
                 <div className="sm:col-span-2 flex justify-end">
                   <Button type="submit" variant="primary" size="sm" leftIcon={<Plus className="w-3.5 h-3.5" />} disabled={busy === 'send-inv'}>
                     {isAr ? 'إرسال دعوة' : 'Create Invitation'}

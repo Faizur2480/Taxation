@@ -12,7 +12,9 @@ const __dirname = path.dirname(__filename);
 
 async function startServer() {
   const isProduction = process.env.NODE_ENV === 'production';
-  const port = Number(process.env.PORT || 3000);
+  const port = isProduction
+    ? Number(process.env.PORT || 3000)
+    : Number(process.env.DEV_PORT || 3000);
 
   // 0. Validate persistent JWT signing key configuration (fails closed in production/strict mode)
   const jwtStatus = validateJwtStartupConfiguration(process.env);
@@ -145,7 +147,7 @@ async function startServer() {
   }
 
   // 5. Start listening & wire graceful shutdown
-  const server = app.listen(port, () => {
+  const server = app.listen(port, '0.0.0.0', () => {
     console.log(`GCC Tax Platform listening on http://0.0.0.0:${port} (mode=${isProduction ? 'production' : 'development'})`);
   });
 

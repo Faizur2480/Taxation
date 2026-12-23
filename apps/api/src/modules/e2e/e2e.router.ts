@@ -18,6 +18,7 @@ import {
 import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceService';
 import { registerEnterpriseRoutes } from './enterprise.router';
 import { registerOperationsRoutes } from './operations.router';
+import { registerRbacRoutes } from './rbac.router';
 import {
   registerPublicOrganizationRoutes,
   registerOrganizationRoutes,
@@ -307,8 +308,130 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     }
   });
 
-  // Temporary, configurable single-click Demo Login (isolated from commercial credentials & never grants SUPER_ADMIN)
-  router.post('/auth/demo-login', loginRateLimit, (_req, res) => {
+  // ---------------------------------------------------------------------------
+  // TEMPORARY DEMO-ONLY PERSONA DIRECTORY (remove after demo review completes)
+  // Strictly gated by isDemoLoginEnabled() and allowlisted to synthetic .demo accounts.
+  // ---------------------------------------------------------------------------
+  const DEMO_PERSONA_DIRECTORY = [
+    {
+      id: 'u-superadmin',
+      email: 'superadmin@gccholdings.demo',
+      roleCode: 'SUPER_ADMIN' as E2ERole,
+      handle: '@superadmin',
+      name: 'Platform Super Admin',
+      nameAr: 'المشرف الأعلى للمنصة',
+      roleLabel: 'Platform Level (Governance & Config)',
+      roleLabelAr: 'مستوى المنصة (الحوكمة والإعدادات)',
+      category: 'PLATFORM_ADMIN',
+      scopeLabel: 'Platform',
+      scopeLabelAr: 'المنصة',
+      accent: 'blue',
+    },
+    {
+      id: 'u-tenant-b',
+      email: 'admin@competitor.demo',
+      roleCode: 'COMPANY_ADMIN' as E2ERole,
+      handle: '@companyadmin',
+      name: 'Rashid Al-Kuwari',
+      nameAr: 'راشد الكواري',
+      roleLabel: 'Company Administrator (Tenant B)',
+      roleLabelAr: 'مدير الشركة (مستأجر معزول B)',
+      category: 'PLATFORM_ADMIN',
+      scopeLabel: 'Tenant B',
+      scopeLabelAr: 'مستأجر B',
+      accent: 'slate',
+    },
+    {
+      id: 'u-director',
+      email: 'director@gccholdings.demo',
+      roleCode: 'TAX_DIRECTOR' as E2ERole,
+      handle: '@director',
+      name: 'Tariq Al-Mansoor',
+      nameAr: 'طارق المنصور',
+      roleLabel: 'Group Tax Director (Approver)',
+      roleLabelAr: 'مدير الضرائب للمجموعة (معتمد)',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Executive',
+      scopeLabelAr: 'تنفيذي',
+      accent: 'blue',
+    },
+    {
+      id: 'u-consultant-ae',
+      email: 'consultant.ae@advisory.demo',
+      roleCode: 'TAX_CONSULTANT' as E2ERole,
+      handle: '@consultant',
+      name: 'Sarah Jenkins',
+      nameAr: 'سارة جينكينز',
+      roleLabel: 'UAE Tax Consultant (Entity Scoped)',
+      roleLabelAr: 'مستشار ضريبي للإمارات',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Advisory',
+      scopeLabelAr: 'استشارات',
+      accent: 'emerald',
+    },
+    {
+      id: 'u-accountant',
+      email: 'accountant@gccholdings.demo',
+      roleCode: 'ACCOUNTANT' as E2ERole,
+      handle: '@accountant',
+      name: 'Fatima Al-Zahra',
+      nameAr: 'فاطمة الزهراء',
+      roleLabel: 'Senior Accountant (Preparer)',
+      roleLabelAr: 'محاسب أول (معدّ)',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Finance',
+      scopeLabelAr: 'المالية',
+      accent: 'orange',
+    },
+    {
+      id: 'u-auditor',
+      email: 'auditor@gccholdings.demo',
+      roleCode: 'AUDITOR' as E2ERole,
+      handle: '@auditor',
+      name: 'Elena Rostova',
+      nameAr: 'إيلينا روستوفا',
+      roleLabel: 'Internal Auditor (Read Only)',
+      roleLabelAr: 'مدقق داخلي (قراءة فقط)',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Assurance',
+      scopeLabelAr: 'تدقيق',
+      accent: 'teal',
+    },
+  ];
+
+  // Safe public metadata list for temporary demo persona cards (no emails, passwords, or secrets)
+  router.get('/auth/demo-accounts', (_req, res) => {
+    try {
+      if (!isDemoLoginEnabled()) {
+        throw {
+          statusCode: 403,
+          code: 'DEMO_LOGIN_DISABLED',
+          message: 'Demo login is disabled in this environment.',
+        };
+      }
+
+      const activeAccounts = DEMO_PERSONA_DIRECTORY.filter((p) => {
+        const row = store.db
+          .prepare(
+            `SELECT u.id
+             FROM e2e_users u
+             JOIN e2e_memberships m ON m.user_id = u.id
+             WHERE u.id = ? AND LOWER(u.email) = ? AND u.is_active = 1
+               AND m.role_code = ? AND m.is_active = 1
+             LIMIT 1`
+          )
+          .get(p.id, p.email, p.roleCode);
+        return Boolean(row);
+      }).map(({ email: _email, ...safeMeta }) => safeMeta);
+
+      res.json({ success: true, data: { accounts: activeAccounts } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Temporary, configurable single-click Demo Login (isolated to allowlisted synthetic .demo accounts)
+  router.post('/auth/demo-login', loginRateLimit, (req, res) => {
     try {
       if (!isDemoLoginEnabled()) {
         throw {
@@ -318,10 +441,31 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         };
       }
 
+      const requestedId =
+        typeof req.body?.demoAccountId === 'string' && req.body.demoAccountId.trim()
+          ? req.body.demoAccountId.trim()
+          : null;
+
+      let targetEmail = DEMO_LOGIN_EMAIL;
+      let targetRole: E2ERole = DEMO_LOGIN_ROLE;
+
+      if (requestedId) {
+        const allowed = DEMO_PERSONA_DIRECTORY.find((p) => p.id === requestedId);
+        if (!allowed || !allowed.email.endsWith('.demo')) {
+          throw {
+            statusCode: 403,
+            code: 'DEMO_ACCOUNT_NOT_ALLOWED',
+            message: 'Requested account is not an approved synthetic demo profile.',
+          };
+        }
+        targetEmail = allowed.email;
+        targetRole = allowed.roleCode;
+      }
+
       const user = store.db
         .prepare(`SELECT * FROM e2e_users WHERE LOWER(email) = ? AND is_active = 1`)
-        .get(DEMO_LOGIN_EMAIL) as any;
-      if (!user) {
+        .get(targetEmail) as any;
+      if (!user || !String(user.email || '').toLowerCase().endsWith('.demo')) {
         throw {
           statusCode: 404,
           code: 'DEMO_ACCOUNT_UNAVAILABLE',
@@ -331,12 +475,12 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
       const mem = store.db
         .prepare(`SELECT * FROM e2e_memberships WHERE user_id = ? AND role_code = ? AND is_active = 1 LIMIT 1`)
-        .get(user.id, DEMO_LOGIN_ROLE) as any;
+        .get(user.id, targetRole) as any;
       if (!mem) {
         throw {
           statusCode: 403,
           code: 'DEMO_ROLE_MISMATCH',
-          message: 'Demo account membership does not match the approved non-admin demo role.',
+          message: 'Demo account membership does not match the approved demo role.',
         };
       }
 
@@ -374,6 +518,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       store.appendAudit(mem.tenant_id, user.id, role, 'DEMO_LOGIN_SUCCESS', 'SESSION', tokenHash.slice(0, 12), {
         email: user.email,
         role,
+        demoAccountId: user.id,
         isDemoSession: true,
       });
 
@@ -530,7 +675,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (!user) throw { statusCode: 401, code: 'USER_INACTIVE', message: 'User account inactive.' };
 
       const role = rec.role_code as E2ERole;
-      const newAccess = signRs256Jwt({ sub: user.id, email: user.email, tenantId: rec.tenant_id, role, jti: crypto.randomUUID() });
+      const isDemoSession = String(rec.family_id || '').startsWith('fam-demo-');
+      const newAccess = signRs256Jwt({
+        sub: user.id,
+        email: user.email,
+        tenantId: rec.tenant_id,
+        role,
+        ...(isDemoSession ? { isDemoSession: true } : {}),
+        jti: crypto.randomUUID(),
+      });
       const newAccessHash = sha256Hex(newAccess);
       const newRefresh = crypto.randomBytes(40).toString('base64url');
       const newRefreshHash = sha256Hex(newRefresh);
@@ -555,7 +708,25 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       });
 
       store.appendAudit(rec.tenant_id, user.id, role, 'AUTH_TOKEN_ROTATED', 'SESSION', rec.family_id, {});
-      res.json({ success: true, data: { accessToken: newAccess, refreshToken: newRefresh, tokenType: 'Bearer', expiresAt: accessExp } });
+      res.json({
+        success: true,
+        data: {
+          accessToken: newAccess,
+          refreshToken: newRefresh,
+          tokenType: 'Bearer',
+          expiresAt: accessExp,
+          isDemoSession,
+          user: {
+            id: user.id,
+            email: user.email,
+            fullName: user.full_name,
+            tenantId: rec.tenant_id,
+            role,
+            mfaEnabled: Boolean(user.mfa_enabled),
+            permissions: ROLE_PERMISSIONS_MAP[role] || [],
+          },
+        },
+      });
     } catch (err) {
       handleError(res, err);
     }
@@ -2136,6 +2307,401 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     res.json({ success: true, data: result });
   });
 
+  // =========================================================================
+  // AUTHORITATIVE TENANT- & ENTITY-SCOPED DASHBOARD SUMMARY (Read-Only)
+  // =========================================================================
+  router.get('/dashboard/summary', requireE2EAuth, (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const requestedEntityId = typeof req.query.legalEntityId === 'string' ? req.query.legalEntityId.trim() : '';
+      const rawJur = typeof req.query.jurisdiction === 'string' ? req.query.jurisdiction.trim().toUpperCase() : 'ALL';
+      const allowedJurisdictions = new Set(['ALL', 'AE', 'SA', 'QA', 'BH', 'OM', 'KW']);
+      const jurisdictionFilter = allowedJurisdictions.has(rawJur) ? rawJur : 'ALL';
+
+      const canReadEntities = u.permissions.includes('entity.read');
+      const canReadReports = u.permissions.includes('report.read');
+      const canReadWorkflows = u.permissions.includes('workflow.read');
+      const canReadAudit = u.permissions.includes('audit.read');
+      const canReadTx = u.permissions.includes('transaction.read') || canReadReports;
+
+      // Enforce strict entity ownership + ethical wall if caller specifies legalEntityId
+      let explicitEntity: any = null;
+      if (requestedEntityId) {
+        const access = store.assertEntityAccess(u.tenantId, u.id, requestedEntityId);
+        explicitEntity = access.entity;
+      }
+
+      const tenantEntities = canReadEntities
+        ? (store.db
+            .prepare(
+              `SELECT e.id, e.tenant_id, e.company_id, e.legal_name_en, e.legal_name_ar, e.country_code,
+                      e.base_currency, e.cr_number, e.tax_number, e.is_free_zone, e.is_qfzp,
+                      e.certification_status, e.status, e.entity_type, c.name_en AS company_name
+               FROM e2e_legal_entities e
+               JOIN e2e_companies c ON c.id = e.company_id
+               WHERE e.tenant_id = ?
+               ORDER BY e.created_at ASC`
+            )
+            .all(u.tenantId) as any[])
+        : [];
+
+      const accessibleEntities = tenantEntities.filter((e) => {
+        try {
+          store.assertEntityAccess(u.tenantId, u.id, e.id);
+          return true;
+        } catch {
+          return false;
+        }
+      });
+
+      const scopedEntities = explicitEntity
+        ? accessibleEntities.filter((e) => e.id === explicitEntity.id)
+        : jurisdictionFilter !== 'ALL'
+          ? accessibleEntities.filter((e) => String(e.country_code).toUpperCase() === jurisdictionFilter)
+          : accessibleEntities;
+
+      const scopedEntityIds = scopedEntities.map((e) => e.id);
+      const makePlaceholders = (n: number) => Array.from({ length: n }, () => '?').join(', ');
+
+      let transactionsCount: number | null = canReadTx ? 0 : null;
+      let postedTransactionsCount: number | null = canReadTx ? 0 : null;
+      let documentsCount: number | null = canReadTx ? 0 : null;
+      let pendingApprovalsCount: number | null = canReadWorkflows ? 0 : null;
+      let dueIn7DaysCount: number | null = canReadWorkflows || canReadReports ? 0 : null;
+      let openObligationsCount: number | null = canReadWorkflows || canReadReports ? 0 : null;
+      let overdueObligationsCount: number | null = canReadWorkflows || canReadReports ? 0 : null;
+      let openRisksCount: number | null = canReadTx ? 0 : null;
+
+      const exposureMinorByCurrency: Record<string, { vatMinor: number; whtMinor: number; totalMinor: number; calcCount: number; postedCalcCount: number }> = {};
+      const jurisdictionMap: Record<string, { countryCode: string; currency: string; entityCount: number; transactionCount: number; openObligations: number; taxExposureMinor: number }> = {};
+      const priorityActions: Array<{
+        id: string;
+        kind: 'APPROVAL' | 'OBLIGATION';
+        jurisdiction: string;
+        entityId: string;
+        entityName: string;
+        title: string;
+        status: string;
+        dueDate: string | null;
+        priority: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+        routeTarget: string;
+      }> = [];
+
+      const entityNameById: Record<string, { name: string; country: string; currency: string }> = {};
+      for (const e of scopedEntities) {
+        entityNameById[e.id] = {
+          name: e.legal_name_en,
+          country: String(e.country_code || '').toUpperCase(),
+          currency: String(e.base_currency || 'AED').toUpperCase(),
+        };
+        const key = `${entityNameById[e.id].country}:${entityNameById[e.id].currency}`;
+        if (!jurisdictionMap[key]) {
+          jurisdictionMap[key] = {
+            countryCode: entityNameById[e.id].country,
+            currency: entityNameById[e.id].currency,
+            entityCount: 0,
+            transactionCount: 0,
+            openObligations: 0,
+            taxExposureMinor: 0,
+          };
+        }
+        jurisdictionMap[key].entityCount += 1;
+      }
+
+      if (scopedEntityIds.length > 0) {
+        const ph = makePlaceholders(scopedEntityIds.length);
+        const scopeArgs = [u.tenantId, ...scopedEntityIds];
+
+        if (canReadTx) {
+          const txCounts = store.db
+            .prepare(
+              `SELECT legal_entity_id,
+                      COUNT(*) AS total_cnt,
+                      SUM(CASE WHEN status = 'POSTED' THEN 1 ELSE 0 END) AS posted_cnt
+               FROM e2e_transactions
+               WHERE tenant_id = ? AND legal_entity_id IN (${ph})
+               GROUP BY legal_entity_id`
+            )
+            .all(...scopeArgs) as any[];
+
+          transactionsCount = 0;
+          postedTransactionsCount = 0;
+          for (const row of txCounts) {
+            const total = Number(row.total_cnt || 0);
+            const posted = Number(row.posted_cnt || 0);
+            transactionsCount += total;
+            postedTransactionsCount += posted;
+            const meta = entityNameById[row.legal_entity_id];
+            if (meta) {
+              const jKey = `${meta.country}:${meta.currency}`;
+              if (jurisdictionMap[jKey]) jurisdictionMap[jKey].transactionCount += total;
+            }
+          }
+
+          const docRow = store.db
+            .prepare(`SELECT COUNT(*) AS cnt FROM e2e_documents WHERE tenant_id = ? AND legal_entity_id IN (${ph})`)
+            .get(...scopeArgs) as any;
+          documentsCount = Number(docRow?.cnt || 0);
+
+          const riskRow = store.db
+            .prepare(`SELECT COUNT(*) AS cnt FROM e2e_tax_risks WHERE tenant_id = ? AND status = 'OPEN' AND legal_entity_id IN (${ph})`)
+            .get(...scopeArgs) as any;
+          openRisksCount = Number(riskRow?.cnt || 0);
+
+          const taxRows = store.db
+            .prepare(
+              `SELECT tc.legal_entity_id, tc.currency, t.status AS tx_status,
+                      tc.vat_minor, tc.rcm_output_minor, tc.wht_minor
+               FROM e2e_tax_calculations tc
+               JOIN e2e_transactions t ON t.id = tc.transaction_id AND t.tenant_id = tc.tenant_id
+               WHERE tc.tenant_id = ? AND tc.legal_entity_id IN (${ph})`
+            )
+            .all(...scopeArgs) as any[];
+
+          for (const r of taxRows) {
+            const cur = String(r.currency || 'AED').toUpperCase();
+            if (!exposureMinorByCurrency[cur]) {
+              exposureMinorByCurrency[cur] = { vatMinor: 0, whtMinor: 0, totalMinor: 0, calcCount: 0, postedCalcCount: 0 };
+            }
+            const vat = Number(r.vat_minor || 0) + Number(r.rcm_output_minor || 0);
+            const wht = Number(r.wht_minor || 0);
+            exposureMinorByCurrency[cur].vatMinor += vat;
+            exposureMinorByCurrency[cur].whtMinor += wht;
+            exposureMinorByCurrency[cur].totalMinor += vat + wht;
+            exposureMinorByCurrency[cur].calcCount += 1;
+            if (r.tx_status === 'POSTED') exposureMinorByCurrency[cur].postedCalcCount += 1;
+
+            const meta = entityNameById[r.legal_entity_id];
+            if (meta) {
+              const jKey = `${meta.country}:${meta.currency}`;
+              if (jurisdictionMap[jKey] && meta.currency === cur) {
+                jurisdictionMap[jKey].taxExposureMinor += vat + wht;
+              }
+            }
+          }
+        }
+
+        if (canReadWorkflows) {
+          const wfRows = store.db
+            .prepare(
+              `SELECT w.id, w.legal_entity_id, w.status, w.submitted_notes, w.created_at
+               FROM e2e_workflows w
+               WHERE w.tenant_id = ? AND w.status = 'PENDING_APPROVAL' AND w.legal_entity_id IN (${ph})
+               ORDER BY w.created_at DESC`
+            )
+            .all(...scopeArgs) as any[];
+          pendingApprovalsCount = wfRows.length;
+
+          for (const wf of wfRows.slice(0, 6)) {
+            const meta = entityNameById[wf.legal_entity_id];
+            priorityActions.push({
+              id: wf.id,
+              kind: 'APPROVAL',
+              jurisdiction: meta?.country || 'ALL',
+              entityId: wf.legal_entity_id,
+              entityName: meta?.name || wf.legal_entity_id,
+              title: wf.submitted_notes ? `Approval required: ${wf.submitted_notes}` : 'Tax workflow pending sign-off',
+              status: wf.status,
+              dueDate: null,
+              priority: 'HIGH',
+              routeTarget: 'live-workflow',
+            });
+          }
+        }
+
+        if (canReadWorkflows || canReadReports) {
+          const todayIso = new Date().toISOString().slice(0, 10);
+          const plus7Iso = new Date(Date.now() + 7 * 24 * 3600 * 1000).toISOString().slice(0, 10);
+
+          const obs = store.db
+            .prepare(
+              `SELECT id, legal_entity_id, jurisdiction, tax_type, obligation_name, period_code, due_date, status
+               FROM e2e_compliance_obligations
+               WHERE tenant_id = ? AND legal_entity_id IN (${ph})
+                 AND status NOT IN ('FILED', 'PAID', 'COMPLETED', 'CLOSED', 'WAIVED')
+               ORDER BY due_date ASC`
+            )
+            .all(...scopeArgs) as any[];
+
+          openObligationsCount = obs.length;
+          overdueObligationsCount = 0;
+          dueIn7DaysCount = 0;
+
+          for (const ob of obs) {
+            const due = String(ob.due_date || '').slice(0, 10);
+            const meta = entityNameById[ob.legal_entity_id];
+            if (meta) {
+              const jKey = `${meta.country}:${meta.currency}`;
+              if (jurisdictionMap[jKey]) jurisdictionMap[jKey].openObligations += 1;
+            }
+            if (due && due < todayIso) {
+              overdueObligationsCount += 1;
+            } else if (due && due >= todayIso && due <= plus7Iso) {
+              dueIn7DaysCount += 1;
+            }
+          }
+
+          for (const ob of obs.slice(0, 6)) {
+            const due = String(ob.due_date || '').slice(0, 10);
+            const isOverdue = Boolean(due && due < todayIso);
+            const isDueSoon = Boolean(due && due >= todayIso && due <= plus7Iso);
+            const meta = entityNameById[ob.legal_entity_id];
+            priorityActions.push({
+              id: ob.id,
+              kind: 'OBLIGATION',
+              jurisdiction: String(ob.jurisdiction || meta?.country || 'ALL').toUpperCase(),
+              entityId: ob.legal_entity_id,
+              entityName: meta?.name || ob.legal_entity_id,
+              title: `${ob.obligation_name} (${ob.period_code})`,
+              status: ob.status,
+              dueDate: due || null,
+              priority: isOverdue ? 'CRITICAL' : isDueSoon ? 'HIGH' : 'MEDIUM',
+              routeTarget: 'live-workflow',
+            });
+          }
+        }
+      }
+
+      // Optional GL vs Tax Engine Reconciliation for selected entity (requires report.read)
+      let reconciliation: {
+        legalEntityId: string;
+        currency: string;
+        status: 'RECONCILED' | 'VARIANCE_DETECTED';
+        glNetVat: string;
+        taxEngineNetVat: string;
+        vatVariance: string;
+        whtVariance: string;
+        balanced: boolean;
+      } | null = null;
+
+      const reconEntity = explicitEntity || (scopedEntities.length === 1 ? scopedEntities[0] : null);
+      if (reconEntity && canReadReports) {
+        const cur = String(reconEntity.base_currency || 'AED').toUpperCase();
+        const glTaxRows = store.db
+          .prepare(
+            `SELECT jl.account_code, SUM(jl.debit_minor) AS dr, SUM(jl.credit_minor) AS cr
+             FROM e2e_journal_lines jl
+             JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id AND je.tenant_id = jl.tenant_id
+             WHERE je.tenant_id = ? AND je.legal_entity_id = ? AND je.status = 'POSTED'
+               AND jl.account_code IN ('1200', '2100', '2150')
+             GROUP BY jl.account_code`
+          )
+          .all(u.tenantId, reconEntity.id) as any[];
+        const map: Record<string, { dr: number; cr: number }> = {};
+        for (const r of glTaxRows) map[r.account_code] = { dr: Number(r.dr || 0), cr: Number(r.cr || 0) };
+
+        const glInputVat = (map['1200']?.dr || 0) - (map['1200']?.cr || 0);
+        const glOutputVat = (map['2100']?.cr || 0) - (map['2100']?.dr || 0);
+        const glWhtPayable = (map['2150']?.cr || 0) - (map['2150']?.dr || 0);
+        const glNetVat = glOutputVat - glInputVat;
+
+        const calcSum = store.db
+          .prepare(
+            `SELECT
+               SUM(CASE WHEN t.direction = 'OUTBOUND' THEN tc.vat_minor ELSE 0 END) AS std_out,
+               SUM(tc.rcm_output_minor) AS rcm_out,
+               SUM(CASE WHEN t.direction = 'INBOUND' AND tc.is_reverse_charge = 0 THEN tc.vat_minor ELSE 0 END) AS dom_in,
+               SUM(tc.rcm_input_minor) AS rcm_in,
+               SUM(tc.wht_minor) AS wht_total
+             FROM e2e_tax_calculations tc
+             JOIN e2e_transactions t ON t.id = tc.transaction_id AND t.tenant_id = tc.tenant_id
+             WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'`
+          )
+          .get(u.tenantId, reconEntity.id) as any;
+
+        const calcOutVat = Number(calcSum?.std_out || 0) + Number(calcSum?.rcm_out || 0);
+        const calcInVat = Number(calcSum?.dom_in || 0) + Number(calcSum?.rcm_in || 0);
+        const calcNetVat = calcOutVat - calcInVat;
+        const calcWht = Number(calcSum?.wht_total || 0);
+        const vatVariance = glNetVat - calcNetVat;
+        const whtVariance = glWhtPayable - calcWht;
+        const balanced = vatVariance === 0 && whtVariance === 0;
+
+        reconciliation = {
+          legalEntityId: reconEntity.id,
+          currency: cur,
+          status: balanced ? 'RECONCILED' : 'VARIANCE_DETECTED',
+          glNetVat: minorToDecimalString(glNetVat, cur),
+          taxEngineNetVat: minorToDecimalString(calcNetVat, cur),
+          vatVariance: minorToDecimalString(vatVariance, cur),
+          whtVariance: minorToDecimalString(whtVariance, cur),
+          balanced,
+        };
+      }
+
+      const auditIntegrity = canReadAudit ? store.verifyAuditChain(u.tenantId) : null;
+
+      const unavailableMetrics: string[] = ['historicalMonthlyTrend', 'periodOverPeriodDeltas'];
+      if (!canReadEntities) unavailableMetrics.push('entities');
+      if (!canReadTx) unavailableMetrics.push('taxExposureByCurrency', 'transactionsCount', 'documentsCount', 'openRisksCount');
+      if (!canReadWorkflows) unavailableMetrics.push('pendingApprovalsCount');
+      if (!canReadWorkflows && !canReadReports) unavailableMetrics.push('dueIn7DaysCount', 'openObligationsCount');
+      if (!reconciliation) unavailableMetrics.push('reconciliation');
+      if (!canReadAudit) unavailableMetrics.push('auditIntegrity');
+
+      const taxExposureByCurrency = Object.entries(exposureMinorByCurrency).map(([currency, agg]) => ({
+        currency,
+        vat: minorToDecimalString(agg.vatMinor, currency),
+        wht: minorToDecimalString(agg.whtMinor, currency),
+        total: minorToDecimalString(agg.totalMinor, currency),
+        calculationCount: agg.calcCount,
+        postedCalculationCount: agg.postedCalcCount,
+      }));
+
+      const jurisdictionBreakdown = Object.values(jurisdictionMap).map((j) => ({
+        countryCode: j.countryCode,
+        currency: j.currency,
+        entityCount: j.entityCount,
+        transactionCount: j.transactionCount,
+        openObligations: j.openObligations,
+        taxExposure: minorToDecimalString(j.taxExposureMinor, j.currency),
+      }));
+
+      res.json({
+        success: true,
+        data: {
+          generatedAt: new Date().toISOString(),
+          source: 'SQLITE_PERSISTED',
+          tenantId: u.tenantId,
+          jurisdictionFilter,
+          entityCount: accessibleEntities.length,
+          scopedEntityCount: scopedEntities.length,
+          selectedEntity: reconEntity
+            ? {
+                id: reconEntity.id,
+                legalNameEn: reconEntity.legal_name_en,
+                countryCode: reconEntity.country_code,
+                baseCurrency: reconEntity.base_currency,
+                certificationStatus: reconEntity.certification_status,
+              }
+            : null,
+          transactionsCount,
+          postedTransactionsCount,
+          documentsCount,
+          pendingApprovalsCount,
+          dueIn7DaysCount,
+          openObligationsCount,
+          overdueObligationsCount,
+          openRisksCount,
+          taxExposureByCurrency,
+          jurisdictionBreakdown,
+          reconciliation,
+          priorityActions,
+          auditIntegrity: auditIntegrity
+            ? {
+                valid: Boolean(auditIntegrity.isValid),
+                checkedEvents: Number(auditIntegrity.checkedCount || 0),
+                brokenAtId: auditIntegrity.brokenAtId ?? null,
+              }
+            : null,
+          unavailableMetrics,
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
   // Register Multi-Tenancy & Organization Management routes
   registerOrganizationRoutes(router, store, requirePerm, signRs256Jwt);
 
@@ -2144,6 +2710,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
   // Register P1 Operations & Governance routes (Client Ops, Regulatory Intelligence, Idempotent Notifications, Workflow Assignment/Escalation, AI Logs, Financial Summary)
   registerOperationsRoutes(router, store, requirePerm);
+
+  // Register Global & Country-Wise RBAC & Module Visibility Management routes
+  registerRbacRoutes(router, store, requireE2EAuth);
 
   // Exposed for automated test inspection only via explicit reference
   void currencyDecimals;

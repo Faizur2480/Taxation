@@ -787,21 +787,72 @@ export function registerOperationsRoutes(
   });
 
   router.get('/notifications/metrics', (req: any, res: Response) => {
-    const u = req.e2eUser as EnterpriseAuthUser;
-    const rows = store.db
-      .prepare(`SELECT status, COUNT(*) AS cnt FROM e2e_notifications WHERE tenant_id = ? GROUP BY status`)
-      .all(u.tenantId) as Array<{ status: string; cnt: number }>;
-    const unread = (
-      store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_notifications WHERE tenant_id = ? AND is_read = 0`).get(u.tenantId) as { cnt: number }
-    ).cnt;
-    res.json({
-      success: true,
-      data: {
-        byStatus: Object.fromEntries(rows.map((r) => [r.status, Number(r.cnt)])),
-        unreadCount: Number(unread),
-        templatesAvailable: Object.keys(NOTIFICATION_TEMPLATES),
-      },
-    });
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const requestedScope = String(req.query.scope || 'self').trim().toUpperCase();
+      if (requestedScope !== 'SELF' && requestedScope !== 'TENANT') {
+        throw { statusCode: 400, code: 'INVALID_SCOPE', message: "scope must be 'self' or 'tenant'." };
+      }
+
+      const canViewTenantWide =
+        u.permissions.includes('admin.users.manage') || u.permissions.includes('admin.tenant.manage');
+
+      if (requestedScope === 'TENANT' && !canViewTenantWide) {
+        store.appendAudit(u.tenantId, u.id, u.role, 'AUTHZ_DENIED', 'NOTIFICATION_METRICS', 'tenant', {
+          requestedScope: 'TENANT',
+          requiredAnyPermission: ['admin.users.manage', 'admin.tenant.manage'],
+        });
+        return res.status(403).json({
+          success: false,
+          error: {
+            code: 'PERMISSION_DENIED',
+            message: `Role '${u.role}' is not authorized to view tenant-wide notification metrics.`,
+            statusCode: 403,
+          },
+        });
+      }
+
+      const rows =
+        requestedScope === 'TENANT'
+          ? (store.db
+              .prepare(`SELECT status, COUNT(*) AS cnt FROM e2e_notifications WHERE tenant_id = ? GROUP BY status`)
+              .all(u.tenantId) as Array<{ status: string; cnt: number }>)
+          : (store.db
+              .prepare(
+                `SELECT status, COUNT(*) AS cnt FROM e2e_notifications
+                 WHERE tenant_id = ? AND (recipient_user_id = ? OR recipient_user_id = 'ALL_TENANT')
+                 GROUP BY status`
+              )
+              .all(u.tenantId, u.id) as Array<{ status: string; cnt: number }>);
+
+      const unread =
+        requestedScope === 'TENANT'
+          ? (
+              store.db
+                .prepare(`SELECT COUNT(*) AS cnt FROM e2e_notifications WHERE tenant_id = ? AND is_read = 0`)
+                .get(u.tenantId) as { cnt: number }
+            ).cnt
+          : (
+              store.db
+                .prepare(
+                  `SELECT COUNT(*) AS cnt FROM e2e_notifications
+                   WHERE tenant_id = ? AND is_read = 0 AND (recipient_user_id = ? OR recipient_user_id = 'ALL_TENANT')`
+                )
+                .get(u.tenantId, u.id) as { cnt: number }
+            ).cnt;
+
+      res.json({
+        success: true,
+        data: {
+          scope: requestedScope,
+          byStatus: Object.fromEntries(rows.map((r) => [r.status, Number(r.cnt)])),
+          unreadCount: Number(unread),
+          templatesAvailable: Object.keys(NOTIFICATION_TEMPLATES),
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
   });
 
   // =========================================================================

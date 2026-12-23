@@ -23,24 +23,7 @@ import { Card } from '../../../packages/design-system/src/components/Card';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
 import { EnterpriseControlsPanel, type EnterpriseTab } from './EnterpriseControlsTabs';
-
-interface AuthStatus {
-  bootstrapClaimed: boolean;
-  bootstrapEnabled: boolean;
-  persistenceEngine: string;
-  jwtAlgorithm: string;
-  passwordHash: string;
-  geminiConfigured: boolean;
-}
-
-interface SessionUser {
-  id: string;
-  email: string;
-  fullName: string;
-  tenantId: string;
-  role: string;
-  permissions: string[];
-}
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 const SAMPLE_ZATCA_XML = `<?xml version="1.0" encoding="UTF-8"?>
 <Invoice xmlns="urn:oasis:names:specification:ubl:schema:xsd:Invoice-2"
@@ -89,24 +72,28 @@ const SAMPLE_ZATCA_XML = `<?xml version="1.0" encoding="UTF-8"?>
 </Invoice>`;
 
 export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ currentLang = 'en' }) => {
-  // Token kept strictly in React memory (never localStorage/sessionStorage)
-  const [token, setToken] = useState<string | null>(null);
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatus | null>(null);
+  const {
+    authToken,
+    authUser,
+    isAuthenticated,
+    isDemoSession,
+    apiFetch,
+    selectedEntity,
+    selectEntity,
+    refreshEntities,
+    signOut,
+  } = useWorkspace();
 
-  const [bootstrapSecret, setBootstrapSecret] = useState('');
-  const [bootstrapPassword, setBootstrapPassword] = useState('');
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [loginMfaCode, setLoginMfaCode] = useState('');
+  const user = isAuthenticated ? authUser : null;
+  const selectedEntityId = selectedEntity?.id || '';
+
   const [busy, setBusy] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [noticeMsg, setNoticeMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'pipeline' | EnterpriseTab>('pipeline');
 
-  // Domain state (100% fetched from /api/v1/e2e/*)
+  // Domain state (100% fetched from /api/v1/e2e/* using unified session)
   const [entities, setEntities] = useState<any[]>([]);
-  const [selectedEntityId, setSelectedEntityId] = useState<string>('');
   const [documents, setDocuments] = useState<any[]>([]);
   const [invoices, setInvoices] = useState<any[]>([]);
   const [transactions, setTransactions] = useState<any[]>([]);
@@ -132,35 +119,31 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
   const [decisionNote, setDecisionNote] = useState('Reviewed source evidence, VAT rule, and journal balance.');
   const [reportType, setReportType] = useState<'TRIAL_BALANCE' | 'PROFIT_AND_LOSS' | 'BALANCE_SHEET' | 'VAT_RETURN_DRAFT' | 'EVIDENCE_PACK'>('VAT_RETURN_DRAFT');
 
+  const setSelectedEntityId = useCallback(
+    (id: string) => {
+      if (id) selectEntity(id);
+    },
+    [selectEntity]
+  );
+
   const apiCall = useCallback(
     async (path: string, options: RequestInit = {}) => {
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         ...((options.headers as Record<string, string>) || {}),
       };
-      if (token) headers.Authorization = `Bearer ${token}`;
-      const res = await fetch(`/api/v1/e2e${path}`, { ...options, headers });
+      const res = await apiFetch(`/api/v1/e2e${path}`, { ...options, headers });
       const json = await res.json().catch(() => ({}));
       if (!res.ok || !json.success) {
         throw new Error(json?.error?.message || `HTTP ${res.status} request failed`);
       }
       return json.data;
     },
-    [token]
+    [apiFetch]
   );
 
-  const loadAuthStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/api/v1/e2e/auth/status');
-      const json = await res.json();
-      if (json.success) setAuthStatus(json.data);
-    } catch (e: any) {
-      setErrorMsg(e.message);
-    }
-  }, []);
-
   const refreshWorkspace = useCallback(async () => {
-    if (!token || !user) return;
+    if (!authToken || !user) return;
     setErrorMsg(null);
     const safeGet = async (path: string) => {
       try {
@@ -179,7 +162,7 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
     ]);
     setEntities(ents);
     if (ents.length > 0 && !ents.some((e: any) => e.id === selectedEntityId)) {
-      setSelectedEntityId(ents[0].id);
+      selectEntity(ents[0].id);
     }
     setDocuments(docs);
     if (docs.length > 0 && !activeDocId) setActiveDocId(docs[0].id);
@@ -199,17 +182,25 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
         // Ignore if role lacks audit.read
       }
     }
-  }, [token, user, apiCall, selectedEntityId, activeDocId, activeInvoice, activeTxId]);
+  }, [authToken, user, apiCall, selectedEntityId, selectEntity, activeDocId, activeInvoice, activeTxId]);
 
   useEffect(() => {
-    loadAuthStatus();
-  }, [loadAuthStatus]);
-
-  useEffect(() => {
-    if (token && user) {
-      refreshWorkspace();
+    if (authToken && user) {
+      void refreshWorkspace();
+    } else {
+      setEntities([]);
+      setDocuments([]);
+      setInvoices([]);
+      setTransactions([]);
+      setWorkflows([]);
+      setReports([]);
+      setAuditLogs([]);
+      setAuditVerify(null);
+      setActiveDocId('');
+      setActiveInvoice(null);
+      setActiveTxId('');
     }
-  }, [token, user]);
+  }, [authToken, user?.id, user?.tenantId]);
 
   const runAction = async (label: string, fn: () => Promise<void>) => {
     setBusy(label);
@@ -224,64 +215,9 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
     }
   };
 
-  const handleBootstrap = () =>
-    runAction('bootstrap', async () => {
-      await fetch('/api/v1/e2e/auth/bootstrap', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-bootstrap-secret': bootstrapSecret,
-        },
-        body: JSON.stringify({ password: bootstrapPassword }),
-      }).then(async (r) => {
-        const j = await r.json();
-        if (!r.ok || !j.success) throw new Error(j?.error?.message || 'Bootstrap failed');
-      });
-      setLoginPassword(bootstrapPassword);
-      setBootstrapPassword('');
-      setBootstrapSecret('');
-      await loadAuthStatus();
-      setNoticeMsg('Workspace accounts initialized. Sign in to continue.');
-    });
-
-  const handleLogin = () =>
-    runAction('login', async () => {
-      const res = await fetch('/api/v1/e2e/auth/login', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: loginEmail,
-          password: loginPassword,
-          ...(loginMfaCode.trim() ? { mfaCode: loginMfaCode.trim() } : {}),
-        }),
-      });
-      const json = await res.json();
-      if (!res.ok || !json.success) throw new Error(json?.error?.message || 'Sign-in failed');
-      setToken(json.data.accessToken);
-      setUser(json.data.user);
-      setLoginMfaCode('');
-      setNoticeMsg(`Signed in as ${json.data.user.fullName} (${json.data.user.role}).`);
-    });
-
   const handleLogout = () =>
     runAction('logout', async () => {
-      if (token) {
-        await fetch('/api/v1/e2e/auth/logout', {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${token}` },
-        }).catch(() => {});
-      }
-      setToken(null);
-      setUser(null);
-      setEntities([]);
-      setDocuments([]);
-      setInvoices([]);
-      setTransactions([]);
-      setWorkflows([]);
-      setReports([]);
-      setAuditLogs([]);
-      setAuditVerify(null);
-      setNoticeMsg('Signed out.');
+      await signOut();
     });
 
   const handleCreateEntity = () =>
@@ -296,6 +232,7 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
       });
       setNewEntityName('');
       setNewEntityCr('');
+      await refreshEntities();
       setSelectedEntityId(ent.id);
       await refreshWorkspace();
       setNoticeMsg(`Entity created: ${ent.legalNameEn} (${ent.baseCurrency}).`);
@@ -440,9 +377,7 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
     });
 
   const handleDownloadReport = async (rpt: any) => {
-    const res = await fetch(`/api/v1/e2e/reports/${rpt.id}/download`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
+    const res = await apiFetch(`/api/v1/e2e/reports/${rpt.id}/download`);
     if (!res.ok) {
       setErrorMsg(`Download failed (HTTP ${res.status})`);
       return;
@@ -471,7 +406,9 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
           user ? (
             <div className="flex items-center gap-3">
               <div className="text-end hidden sm:block">
-                <div className="text-xs font-semibold text-[var(--color-text-primary)]">{user.fullName}</div>
+                <div className="text-xs font-semibold text-[var(--color-text-primary)]">
+                  {user.fullName}{isDemoSession ? ' · Demo' : ''}
+                </div>
                 <div className="text-[11px] text-[var(--color-text-muted)]">
                   {user.role} · {user.email}
                 </div>
@@ -512,101 +449,26 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
         </div>
       )}
 
-      {/* Sign In */}
+      {/* Require single authoritative authentication session (no module-level login form) */}
       {!user && (
-        <div className="max-w-lg mx-auto space-y-4 py-4">
-          {authStatus && !authStatus.bootstrapClaimed && (
-            <Card title="Initial Workspace Setup">
-              {!authStatus.bootstrapEnabled ? (
-                <p className="text-xs text-[var(--color-text-secondary)]">
-                  Bootstrap is disabled until <code>BOOTSTRAP_SECRET</code> (16+ characters) is configured on the server.
+        <div className="max-w-lg mx-auto py-8">
+          <Card title={isRTL ? 'تسجيل الدخول مطلوب' : 'Verified Session Required'}>
+            <div className="space-y-4 text-xs text-[var(--color-text-secondary)]">
+              <div className="flex items-start gap-3">
+                <Lock className="w-5 h-5 text-[#B8862B] shrink-0 mt-0.5" aria-hidden="true" />
+                <p className="leading-relaxed">
+                  {isRTL
+                    ? 'أنت حالياً في وضع المعاينة للقراءة فقط. للوصول إلى سير العمل المباشر والعمليات المحفوظة، يرجى تسجيل الدخول عبر بوابة المصادقة الموحدة للمنصة.'
+                    : 'You are currently in Read-Only Preview mode. Live SQLite workflows, document uploads, tax calculations, and approvals require signing in through the unified platform authentication gate.'}
                 </p>
-              ) : (
-                <div className="space-y-2.5">
-                  <input
-                    type="password"
-                    value={bootstrapSecret}
-                    onChange={(e) => setBootstrapSecret(e.target.value)}
-                    placeholder="Server bootstrap secret"
-                    autoComplete="off"
-                    className="w-full h-9 px-3 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-                  />
-                  <div className="flex gap-2">
-                    <input
-                      type="password"
-                      value={bootstrapPassword}
-                      onChange={(e) => setBootstrapPassword(e.target.value)}
-                      placeholder="Set password (12+ characters)"
-                      autoComplete="new-password"
-                      className="flex-1 h-9 px-3 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-                    />
-                    <Button
-                      variant="secondary"
-                      size="compact"
-                      onClick={handleBootstrap}
-                      disabled={busy === 'bootstrap' || !bootstrapSecret || bootstrapPassword.length < 12}
-                    >
-                      {busy === 'bootstrap' ? 'Saving...' : 'Initialize'}
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </Card>
-          )}
-
-          <Card title="Sign In">
-            <div className="space-y-3">
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--color-text-secondary)] mb-1">
-                  Work Email
-                </label>
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="name@company.com"
-                  autoComplete="username"
-                  className="w-full h-9 px-3 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--color-text-secondary)] mb-1">
-                  Password
-                </label>
-                <input
-                  type="password"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-                  placeholder="Enter password"
-                  autoComplete="current-password"
-                  className="w-full h-9 px-3 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-medium text-[var(--color-text-secondary)] mb-1">
-                  MFA Code (optional, if enrolled)
-                </label>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={6}
-                  value={loginMfaCode}
-                  onChange={(e) => setLoginMfaCode(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleLogin()}
-                  placeholder="6-digit TOTP code"
-                  autoComplete="one-time-code"
-                  className="w-full h-9 px-3 text-xs font-mono border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-                />
               </div>
               <Button
                 variant="primary"
-                onClick={handleLogin}
-                disabled={busy === 'login' || !authStatus?.bootstrapClaimed || !loginEmail || !loginPassword}
+                onClick={handleLogout}
                 className="w-full justify-center"
-                leftIcon={<Lock className="w-3.5 h-3.5" />}
+                leftIcon={<KeyRound className="w-3.5 h-3.5" />}
               >
-                {busy === 'login' ? 'Signing in...' : 'Sign In'}
+                {isRTL ? 'الانتقال إلى تسجيل الدخول' : 'Return to Sign In'}
               </Button>
             </div>
           </Card>

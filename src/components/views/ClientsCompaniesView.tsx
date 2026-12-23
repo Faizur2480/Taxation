@@ -8,7 +8,7 @@ import { Language } from '../../i18n/translations';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { StatusBadge } from '../../../packages/design-system/src/components/StatusBadge';
-import { CountryDisplay } from '../country';
+import { CountryDisplay, CountrySelect } from '../country';
 import { PageHeader, FilterBar, DrawerPanel, CurrencyAmount } from '../ui';
 
 interface ClientsCompaniesViewProps {
@@ -176,22 +176,19 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
                 className="w-full h-9 px-2.5 input-enterprise text-xs"
               />
             </label>
-            <label className="space-y-1">
+            <div className="space-y-1">
               <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
                 {isAr ? 'الولاية الضريبية' : 'GCC Jurisdiction'}
               </span>
-              <select
+              <CountrySelect
                 value={newCountry}
-                onChange={(e) => setNewCountry(e.target.value as GCCCountry)}
-                className="w-full h-9 px-2 input-enterprise text-xs"
-              >
-                {(['AE', 'SA', 'QA', 'KW', 'BH', 'OM'] as GCCCountry[]).map((c) => (
-                  <option key={c} value={c}>
-                    {GCC_COUNTRY_CONFIGS[c].countryNameEn} ({GCC_COUNTRY_CONFIGS[c].currency})
-                  </option>
-                ))}
-              </select>
-            </label>
+                onChange={(code) => setNewCountry(code as GCCCountry)}
+                currentLang={currentLang}
+                labelFormat="code-name-currency"
+                compact
+                ariaLabel={isAr ? 'الولاية الضريبية' : 'GCC Jurisdiction'}
+              />
+            </div>
             <label className="space-y-1">
               <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
                 {isAr ? 'السجل التجاري' : 'CR Number'}
@@ -217,19 +214,19 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
         onSearchChange={setSearch}
         searchPlaceholder={isAr ? 'ابحث بالاسم أو الكود أو السجل...' : 'Search name, code, or CR number...'}
       >
-        <select
-          aria-label="Filter by jurisdiction"
+        <CountrySelect
           value={countryFilter}
-          onChange={(e) => setCountryFilter(e.target.value)}
-          className="h-8 px-2.5 input-enterprise text-xs"
-        >
-          <option value="ALL">{isAr ? 'جميع دول الخليج الست' : 'All 6 GCC Jurisdictions'}</option>
-          {(['AE', 'SA', 'QA', 'KW', 'BH', 'OM'] as GCCCountry[]).map((c) => (
-            <option key={c} value={c}>
-              {GCC_COUNTRY_CONFIGS[c].countryNameEn} ({c})
-            </option>
-          ))}
-        </select>
+          onChange={setCountryFilter}
+          includeAll
+          allLabelEn="All 6 GCC Jurisdictions"
+          allLabelAr="جميع دول الخليج الست"
+          currentLang={currentLang}
+          labelFormat="code-name"
+          compact
+          ariaLabel="Filter by jurisdiction"
+          className="min-w-[190px]"
+          buttonClassName="h-8 text-xs"
+        />
 
         {!currentPersona.hasFullCountryClientAccess && (
           <span className="text-[11px] text-[var(--color-text-muted)] inline-flex items-center gap-1">

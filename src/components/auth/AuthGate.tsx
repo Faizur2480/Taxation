@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, PlayCircle, Building2 } from 'lucide-react';
+import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, Building2 } from 'lucide-react';
 import { Language } from '../../i18n/translations';
-import { CountryFlagIcon, GCC_ACTIVE_COUNTRIES } from '../country';
+import { CountryFlagIcon, CountrySelect, GCC_ACTIVE_COUNTRIES } from '../country';
+import { TemporaryDemoPersonaDirectory } from './TemporaryDemoPersonaDirectory';
 
 export interface AuthSessionPayload {
   accessToken: string;
@@ -22,6 +23,7 @@ interface AuthGateProps {
   onToggleLang: () => void;
   onAuthenticated: (session: AuthSessionPayload) => void;
   onEnterRestrictedPreview: () => void;
+  noticeMessage?: string | null;
 }
 
 interface AuthStatusMeta {
@@ -41,6 +43,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   onToggleLang,
   onAuthenticated,
   onEnterRestrictedPreview,
+  noticeMessage,
 }) => {
   const isArabic = currentLang === 'ar';
   const [statusMeta, setStatusMeta] = useState<AuthStatusMeta | null>(null);
@@ -63,8 +66,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [regAdminPassword, setRegAdminPassword] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
+  const [activeDemoId, setActiveDemoId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(noticeMessage || null);
+
+  useEffect(() => {
+    if (noticeMessage) {
+      setNotice(noticeMessage);
+    }
+  }, [noticeMessage]);
 
   useEffect(() => {
     let active = true;
@@ -133,14 +143,16 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
   };
 
-  const handleDemoLogin = async () => {
+  const handleDemoLogin = async (demoAccountId?: string) => {
     setError(null);
     setNotice(null);
     setIsLoading(true);
+    setActiveDemoId(demoAccountId || null);
     try {
       const res = await fetch('/api/v1/e2e/auth/demo-login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        ...(demoAccountId ? { body: JSON.stringify({ demoAccountId }) } : {}),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
@@ -170,6 +182,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       setError(isArabic ? 'تعذر الاتصال بخادم المصادقة.' : 'Unable to reach authentication server.');
     } finally {
       setIsLoading(false);
+      setActiveDemoId(null);
     }
   };
 
@@ -358,8 +371,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       </div>
 
       {/* Sign-In Form Panel */}
-      <div className="flex-1 lg:h-full lg:overflow-y-auto flex items-center justify-center px-6 py-6 sm:px-10 lg:py-4">
-        <div className="w-full max-w-md space-y-4">
+      <div className="flex-1 lg:h-full lg:overflow-y-auto flex flex-col items-center justify-start px-5 py-6 sm:px-8 lg:py-7 gap-4">
+        <div className="w-full max-w-md space-y-4 shrink-0">
           <div className="space-y-1">
             <h2 className="font-display text-[22px] font-bold text-[#10233F]">
               {showBootstrap
@@ -406,50 +419,6 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             >
               <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
               <span>{notice}</span>
-            </div>
-          )}
-
-          {!CLIENT_DEMO_DISABLED && statusMeta?.demoLoginEnabled && (
-            <div
-              data-testid="demo-login-card"
-              className="rounded-2xl border border-[#C5963A]/45 bg-[#10233F] text-white p-4 shadow-sm space-y-3"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="inline-block w-2 h-2 rounded-full bg-[#C5963A]" aria-hidden="true" />
-                    <span className="text-[11px] font-semibold uppercase tracking-wider text-[#E6C987]">
-                      {isArabic ? 'وصول تجريبي مؤقت' : 'Temporary Demo Access'}
-                    </span>
-                  </div>
-                  <h3 className="font-display text-[15px] font-bold text-white leading-snug">
-                    {isArabic ? 'تجربة المنصة بنقرة واحدة' : 'Explore the Platform in One Click'}
-                  </h3>
-                  <p className="text-[11.5px] text-[#C9D6E6] leading-relaxed">
-                    {isArabic
-                      ? 'دخول مباشر إلى جلسة خادم حقيقية ببيانات اصطناعية. يتم تعطيله تلقائياً في بيئة الإنتاج.'
-                      : 'Authenticates directly into a real server-backed demo session with synthetic data. Automatically disabled in production.'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleDemoLogin}
-                disabled={isLoading}
-                className="w-full h-10 rounded-lg bg-[#B8862B] hover:bg-[#9F7322] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
-              >
-                <PlayCircle className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {isLoading
-                    ? isArabic
-                      ? 'جاري تسجيل الدخول التجريبي...'
-                      : 'Launching Demo Workspace...'
-                    : isArabic
-                    ? 'دخول فوري إلى لوحة التحكم التجريبية'
-                    : 'Launch Demo Workspace'}
-                </span>
-                <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
-              </button>
             </div>
           )}
 
@@ -524,19 +493,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     <label htmlFor="reg-country" className="block text-xs font-semibold text-[#10233F]">
                       {isArabic ? 'الدولة الأساسية' : 'Primary Jurisdiction'}
                     </label>
-                    <select
+                    <CountrySelect
                       id="reg-country"
                       value={regCountry}
-                      onChange={(e) => setRegCountry(e.target.value)}
-                      className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
-                    >
-                      <option value="AE">AE — UAE (AED)</option>
-                      <option value="SA">SA — Saudi Arabia (SAR)</option>
-                      <option value="QA">QA — Qatar (QAR)</option>
-                      <option value="BH">BH — Bahrain (BHD)</option>
-                      <option value="OM">OM — Oman (OMR)</option>
-                      <option value="KW">KW — Kuwait (KWD)</option>
-                    </select>
+                      onChange={(code) => setRegCountry(code)}
+                      currentLang={currentLang}
+                      labelFormat="code-name-currency"
+                      ariaLabel={isArabic ? 'الدولة الأساسية' : 'Primary Jurisdiction'}
+                      buttonClassName="border-[#D8D2C6] bg-[#FAF9F6] text-[#10233F]"
+                    />
                   </div>
                 </div>
                 <div className="space-y-1">
@@ -760,6 +725,18 @@ export const AuthGate: React.FC<AuthGateProps> = ({
             </button>
           )}
         </div>
+
+        {/* Temporary Demo Persona Directory placed below the login form */}
+        {!CLIENT_DEMO_DISABLED && statusMeta?.demoLoginEnabled && (
+          <div className="w-full max-w-[780px]">
+            <TemporaryDemoPersonaDirectory
+              currentLang={currentLang}
+              isLoading={isLoading}
+              activeDemoId={activeDemoId}
+              onSelectPersona={(id) => void handleDemoLogin(id)}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

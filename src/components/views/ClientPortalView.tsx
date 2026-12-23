@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
+import * as echarts from 'echarts';
 import {
   Building2,
   FileText,
@@ -22,6 +23,8 @@ import { Button } from '../../../packages/design-system/src/components/Button';
 import { ConsultancyClient, ConsultancyUserPersona } from '../../types/rbac';
 import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
+import { EChartsWrapper } from '../charts/EChartsWrapper';
+import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
 
 interface ClientPortalViewProps {
   client: ConsultancyClient;
@@ -35,6 +38,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
+  const { isDark } = useTheme();
   const countryConfig = GCC_COUNTRY_CONFIGS[client.country];
 
   const [activeTab, setActiveTab] = useState<'overview' | 'tax_returns' | 'documents' | 'service_requests'>('overview');
@@ -76,6 +80,45 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
     ]);
     setRequestText('');
   };
+
+  const clientStatusDonutOption = useMemo<echarts.EChartsOption>(() => {
+    const completed = requestsList.filter((r) => r.status.includes('COMPLETED')).length;
+    const review = requestsList.filter((r) => r.status.includes('REVIEW')).length;
+    const pending = Math.max(0, requestsList.length - completed - review);
+    return {
+      tooltip: { trigger: 'item', backgroundColor: '#10233F', borderColor: '#B8862B', borderWidth: 1, textStyle: { color: '#FFFFFF', fontSize: 11.5 } },
+      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 10.5 } },
+      series: [{
+        type: 'pie',
+        radius: ['48%', '72%'],
+        center: ['50%', '42%'],
+        label: { show: false },
+        itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
+        data: [
+          { value: completed, name: isArabic ? 'مكتمل' : 'Completed', itemStyle: { color: '#1E7E5A' } },
+          { value: review, name: isArabic ? 'قيد المراجعة' : 'Under Review', itemStyle: { color: '#B8862B' } },
+          { value: pending, name: isArabic ? 'بانتظار الفرز' : 'Submitted', itemStyle: { color: '#10233F' } },
+        ].filter((d) => d.value > 0),
+      }],
+    };
+  }, [requestsList, isDark, isArabic]);
+
+  const clientFilingsBarOption = useMemo<echarts.EChartsOption>(() => {
+    const mods = client.taxTypes && client.taxTypes.length > 0 ? client.taxTypes : ['VAT', 'CIT', 'WHT'];
+    return {
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#10233F', borderColor: '#B8862B', borderWidth: 1, textStyle: { color: '#FFFFFF', fontSize: 11.5 } },
+      grid: { left: 10, right: 10, top: 18, bottom: 8, containLabel: true },
+      xAxis: { type: 'category', data: mods, axisLabel: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 11, fontWeight: 600 }, axisTick: { show: false } },
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 10.5 }, splitLine: { lineStyle: { color: isDark ? 'rgba(49,78,112,0.4)' : '#EAE5DA' } } },
+      series: [{
+        name: isArabic ? 'إقرارات سنوية' : 'Annual Filings',
+        type: 'bar',
+        barMaxWidth: 28,
+        itemStyle: { color: '#10233F', borderRadius: [3, 3, 0, 0] },
+        data: mods.map((m) => (m === 'WHT' ? 12 : m === 'VAT' ? 4 : 1)),
+      }],
+    };
+  }, [client.taxTypes, isDark, isArabic]);
 
   return (
     <div className="space-y-6">
@@ -174,6 +217,33 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
               </div>
               <div className="text-sm font-bold text-[var(--color-text-primary)]">Ahmed Al-Ghamdi</div>
               <div className="text-[10px] text-[var(--color-text-muted)]">Gulf Tax Advisory Practice</div>
+            </div>
+          </div>
+
+          {/* Client-Scoped Analytics */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div className="lg:col-span-5 p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs">
+              <div className="text-xs font-bold text-[var(--color-text-primary)] mb-1">
+                {isArabic ? 'حالة طلبات الاستشارة والإقرارات' : 'Advisory & Filing Status'}
+              </div>
+              <EChartsWrapper
+                option={clientStatusDonutOption}
+                height={185}
+                ariaLabel="Client request status donut chart"
+                isRTL={isArabic}
+              />
+            </div>
+
+            <div className="lg:col-span-7 p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-2xs">
+              <div className="text-xs font-bold text-[var(--color-text-primary)] mb-1">
+                {isArabic ? 'التزامات الشركة حسب نوع الضريبة' : 'Client Tax Modules & Quarterly Filings'}
+              </div>
+              <EChartsWrapper
+                option={clientFilingsBarOption}
+                height={185}
+                ariaLabel="Client annual filings by tax module bar chart"
+                isRTL={isArabic}
+              />
             </div>
           </div>
 

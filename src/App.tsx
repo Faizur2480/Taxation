@@ -3,10 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import React, { useState, useEffect, useMemo } from 'react';
-import { DEMO_TENANT } from '../packages/database/src/seed/demoData';
-import { CompanyEntityService } from '../packages/company-entity/src/services/CompanyEntityService';
-import { LegalEntity } from '../packages/company-entity/src/types';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ThemeProvider } from '../packages/design-system/src/context/ThemeContext';
 import { DesignSystemWorkspace } from '../packages/design-system/src/showcase/DesignSystemWorkspace';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
@@ -26,6 +23,7 @@ import { TaxModuleView } from './components/views/TaxModulesView';
 import { GenericModuleView } from './components/views/GenericModuleView';
 import { ClientPortalView } from './components/views/ClientPortalView';
 import { ConsultancyRbacView } from './components/views/ConsultancyRbacView';
+import { RbacManagementView } from './components/views/RbacManagementView';
 import { TaxPreCheckWorkflow } from './components/precheck/TaxPreCheckWorkflow';
 import { MobileSimulatorView } from './components/views/MobileSimulatorView';
 import { ComplianceCalendarView } from './components/views/ComplianceCalendarView';
@@ -55,6 +53,57 @@ import {
   getVisibleClientsForPersona,
 } from './data/consultancyData';
 
+const VALID_ROUTES = new Set<AppRoute>([
+  'live-workflow',
+  'dashboard',
+  'tax-precheck',
+  'clients',
+  'engagements',
+  'tasks-timesheets',
+  'billing',
+  'ai-employees',
+  'practice-analytics',
+  'companies',
+  'entities',
+  'accounting',
+  'journals',
+  'accounts-payable',
+  'accounts-receivable',
+  'banking',
+  'tax-workspace',
+  'transactions',
+  'workflows',
+  'tax-cit',
+  'tax-vat',
+  'tax-wht',
+  'tax-tp',
+  'tax-pe',
+  'tax-treaties',
+  'compliance',
+  'risk-center',
+  'contracts',
+  'invoices',
+  'documents',
+  'scenarios',
+  'regulatory',
+  'ai-copilot',
+  'mobile-app',
+  'notifications-center',
+  'reports',
+  'integrations',
+  'settings',
+  'design-system',
+  'api-gateway',
+  'test-runner',
+  'adrs',
+]);
+
+function readRouteFromHash(): AppRoute {
+  if (typeof window === 'undefined') return 'dashboard';
+  const raw = window.location.hash.replace(/^#\/?/, '').trim().toLowerCase() as AppRoute;
+  return VALID_ROUTES.has(raw) ? raw : 'dashboard';
+}
+
 function AppContent() {
   const {
     workspace,
@@ -65,44 +114,85 @@ function AppContent() {
     switchJurisdiction,
     authMode,
     isAuthenticated,
+    isRestrictedPreview,
     canSwitchPersonas,
     completeSignIn,
     enterRestrictedPreview,
     activeOrganization,
+    sessionNotice,
+    entities,
+    selectedEntity,
+    selectEntity,
+    effectiveAccess,
+    canAccessRoute,
   } = useWorkspace();
 
   const isRTL = currentLang === 'ar';
 
-  // Active Navigation Route & Shell State
-  const [currentRoute, setCurrentRoute] = useState<AppRoute>('dashboard');
+  // Active Navigation Route synchronized with URL hash allowlist
+  const [currentRoute, setCurrentRouteState] = useState<AppRoute>(() => readRouteFromHash());
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState<boolean>(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isPersonaModalOpen, setIsPersonaModalOpen] = useState<boolean>(false);
+
+  const navigate = useCallback((route: AppRoute) => {
+    const safeRoute = VALID_ROUTES.has(route) ? route : 'dashboard';
+    setCurrentRouteState(safeRoute);
+    if (typeof window !== 'undefined') {
+      const nextHash = `#/${safeRoute}`;
+      if (window.location.hash !== nextHash) {
+        window.location.hash = nextHash;
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setCurrentRouteState(readRouteFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Selected Country from Workspace Context
   const selectedCountry = (
     workspace.jurisdictionCode === 'ALL'
       ? 'ALL'
       : workspace.jurisdictionCode === 'UAE'
-      ? 'AE'
-      : workspace.jurisdictionCode === 'SAU'
-      ? 'SA'
-      : workspace.jurisdictionCode === 'QAT'
-      ? 'QA'
-      : workspace.jurisdictionCode === 'BHR'
-      ? 'BH'
-      : workspace.jurisdictionCode === 'OMN'
-      ? 'OM'
-      : workspace.jurisdictionCode === 'KWT'
-      ? 'KW'
-      : workspace.jurisdictionCode
+        ? 'AE'
+        : workspace.jurisdictionCode === 'SAU'
+          ? 'SA'
+          : workspace.jurisdictionCode === 'QAT'
+            ? 'QA'
+            : workspace.jurisdictionCode === 'BHR'
+              ? 'BH'
+              : workspace.jurisdictionCode === 'OMN'
+                ? 'OM'
+                : workspace.jurisdictionCode === 'KWT'
+                  ? 'KW'
+                  : workspace.jurisdictionCode
   ) as GCCCountry | 'ALL';
 
-  // Organization (Tenant) & Legal Entity State
-  const [currentOrg, setCurrentOrg] = useState<OrganizationTenant>(DEMO_ORGANIZATIONS[0]);
-  useEffect(() => {
-    if (isAuthenticated && activeOrganization) {
+  // Preview-only org selection (never used in authenticated live mode)
+  const [previewOrg, setPreviewOrg] = useState<OrganizationTenant>(DEMO_ORGANIZATIONS[0]);
+
+  // Authoritative Organization derived strictly from WorkspaceContext when authenticated
+  const currentOrg = useMemo<OrganizationTenant | null>(() => {
+    if (isAuthenticated) {
+      if (!activeOrganization) {
+        return {
+          id: workspace.tenantId,
+          nameEn: 'Active Organization',
+          nameAr: 'المؤسسة الحالية',
+          country: 'GCC',
+          flag: '🏢',
+          entityCount: entities.length,
+          currency: workspace.defaultCurrency.isoCode || 'AED',
+          tier: 'Enterprise',
+          status: 'ACTIVE',
+        };
+      }
       const countryInfo: Record<string, { name: string; flag: string }> = {
         AE: { name: 'United Arab Emirates', flag: '🇦🇪' },
         SA: { name: 'Saudi Arabia', flag: '🇸🇦' },
@@ -111,35 +201,32 @@ function AppContent() {
         OM: { name: 'Oman', flag: '🇴🇲' },
         KW: { name: 'Kuwait', flag: '🇰🇼' },
       };
-      const ci = countryInfo[activeOrganization.primaryCountry] || { name: activeOrganization.primaryCountry || 'GCC', flag: '🏢' };
+      const ci = countryInfo[activeOrganization.primaryCountry] || {
+        name: activeOrganization.primaryCountry || 'GCC',
+        flag: '🏢',
+      };
       const tierMap: Record<string, OrganizationTenant['tier']> = {
         HOLDING_GROUP: 'Holding Group',
         ENTERPRISE: 'Enterprise',
         STARTER: 'Enterprise',
         GROWTH: 'Enterprise',
       };
-      setCurrentOrg({
+      return {
         id: activeOrganization.id,
         nameEn: activeOrganization.tenantName,
         nameAr: activeOrganization.tenantName,
         country: ci.name,
         flag: ci.flag,
-        entityCount: activeOrganization.activeEntityCount || 0,
+        entityCount: activeOrganization.activeEntityCount || entities.length,
         currency: activeOrganization.defaultCurrency || 'AED',
         tier: tierMap[activeOrganization.subscriptionTier] || 'Enterprise',
         status: activeOrganization.status === 'ACTIVE' ? 'ACTIVE' : 'AUDIT_PENDING',
-      });
+      };
     }
-  }, [isAuthenticated, activeOrganization]);
-  const [entities] = useState<LegalEntity[]>(() =>
-    new CompanyEntityService().listEntities(DEMO_TENANT.id)
-  );
-  const [selectedEntity, setSelectedEntity] = useState<LegalEntity | null>(() => {
-    const all = new CompanyEntityService().listEntities(DEMO_TENANT.id);
-    return all.length > 0 ? all[0] : null;
-  });
+    return isRestrictedPreview ? previewOrg : null;
+  }, [isAuthenticated, isRestrictedPreview, activeOrganization, workspace.tenantId, workspace.defaultCurrency.isoCode, entities.length, previewOrg]);
 
-  // Calculate visible clients bounded by persona and country filter
+  // Calculate visible clients bounded by persona and country filter (preview/practice reference)
   const visibleClients = useMemo(() => {
     return getVisibleClientsForPersona(currentPersona, selectedCountry);
   }, [currentPersona, selectedCountry]);
@@ -150,7 +237,7 @@ function AppContent() {
     if (country !== 'ALL') {
       const match = entities.find((e) => e.countryCode === country);
       if (match) {
-        setSelectedEntity(match);
+        selectEntity(match);
       }
     }
   };
@@ -167,35 +254,68 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
-  // Enforce AuthGate before protected workspace access (D4-01)
+  // Enforce AuthGate before ANY protected route (including direct hash navigation)
   if (authMode === 'signed_out') {
     return (
       <ThemeProvider initialTheme="light" initialDensity="comfortable">
         <AuthGate
           currentLang={currentLang}
           onToggleLang={toggleLang}
+          noticeMessage={sessionNotice}
           onAuthenticated={(session) => {
             completeSignIn(session);
-            setCurrentRoute('dashboard');
+            const target = readRouteFromHash();
+            navigate(target || 'dashboard');
           }}
           onEnterRestrictedPreview={() => {
             enterRestrictedPreview();
-            setCurrentRoute('dashboard');
+            navigate('dashboard');
           }}
         />
       </ThemeProvider>
     );
   }
 
-  // Strict RBAC Route Protection — zero implicit admin escalation
+  // Strict RBAC Route Protection combining NAV_ITEMS rules & dynamic backend effectiveAccess
   const activeNavItem = NAV_ITEMS.find((item) => item.id === currentRoute);
-  const isRouteRestricted =
-    activeNavItem?.requiredPermission === 'admin:all' &&
-    (!isAuthenticated || (workspace.role !== 'SUPER_ADMIN' && !workspace.isSuperAdmin));
+  const reqPerm = activeNavItem?.requiredPermission;
+  const isSettingsAdminAllowed = Boolean(
+    isAuthenticated &&
+      (workspace.isSuperAdmin ||
+        workspace.role === 'SUPER_ADMIN' ||
+        effectiveAccess?.isPlatformSuperAdmin ||
+        (effectiveAccess?.isFirmAdminCountries?.length ?? 0) > 0 ||
+        effectiveAccess?.permissions.includes('roles.read') ||
+        effectiveAccess?.permissions.includes('users.read'))
+  );
+  const isRouteRestricted = Boolean(
+    (reqPerm &&
+      (reqPerm === 'admin:all'
+        ? currentRoute === 'settings'
+          ? !isSettingsAdminAllowed
+          : !isAuthenticated || (workspace.role !== 'SUPER_ADMIN' && !workspace.isSuperAdmin)
+        : !isAuthenticated ||
+          (!workspace.isSuperAdmin && !workspace.permissions.includes(reqPerm as any)))) ||
+      (isAuthenticated && effectiveAccess && !canAccessRoute(currentRoute))
+  );
+
+  // Fallback object strictly for legacy view props that require non-null OrganizationTenant
+  const safeOrgForLegacyView: OrganizationTenant = currentOrg || DEMO_ORGANIZATIONS[0];
 
   // Render Route Content
   const renderMainContent = () => {
-    if (currentPersona.role === 'CLIENT_USER') {
+    if (isRouteRestricted) {
+      return (
+        <AccessDenied
+          requiredPermission={reqPerm}
+          currentRole={isAuthenticated ? workspace.role : 'RESTRICTED_PREVIEW'}
+          currentLang={currentLang}
+          onNavigateHome={() => navigate('dashboard')}
+        />
+      );
+    }
+
+    if (currentPersona.role === 'CLIENT_USER' && isRestrictedPreview) {
       const clientRecord =
         CONSULTANCY_CLIENTS.find((c) => c.id === currentPersona.assignedClientIds[0]) ||
         CONSULTANCY_CLIENTS[3];
@@ -205,17 +325,6 @@ function AppContent() {
           client={clientRecord}
           persona={currentPersona}
           currentLang={currentLang}
-        />
-      );
-    }
-
-    if (isRouteRestricted) {
-      return (
-        <AccessDenied
-          requiredPermission={activeNavItem?.requiredPermission}
-          currentRole={isAuthenticated ? workspace.role : 'RESTRICTED_PREVIEW'}
-          currentLang={currentLang}
-          onNavigateHome={() => setCurrentRoute('dashboard')}
         />
       );
     }
@@ -231,7 +340,7 @@ function AppContent() {
             selectedEntity={selectedEntity}
             selectedCountry={selectedCountry}
             onSelectCountry={handleSelectCountry}
-            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+            onNavigate={(route) => navigate(route as AppRoute)}
             currentLang={currentLang}
           />
         );
@@ -240,19 +349,19 @@ function AppContent() {
         return (
           <TaxPreCheckWorkflow
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+            onNavigate={(route) => navigate(route as AppRoute)}
           />
         );
 
       case 'transactions':
         return (
           <TransactionsView
-            currentOrg={currentOrg}
+            currentOrg={safeOrgForLegacyView}
             entities={entities}
             selectedEntity={selectedEntity}
             selectedCountry={selectedCountry}
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
 
@@ -326,7 +435,7 @@ function AppContent() {
         return (
           <MobileSimulatorView
             currentLang={currentLang}
-            onNavigateWeb={(route) => setCurrentRoute(route as AppRoute)}
+            onNavigateWeb={(route) => navigate(route as AppRoute)}
           />
         );
 
@@ -381,6 +490,9 @@ function AppContent() {
         );
 
       case 'settings':
+        if (isAuthenticated) {
+          return <RbacManagementView currentLang={currentLang} />;
+        }
         return (
           <ConsultancyRbacView
             currentPersona={currentPersona}
@@ -425,7 +537,7 @@ function AppContent() {
         return (
           <AccountingView
             currentLang={currentLang}
-            tenantId={DEMO_TENANT.id}
+            tenantId={workspace.tenantId}
             initialTab="trial-balance"
           />
         );
@@ -434,7 +546,7 @@ function AppContent() {
         return (
           <AccountingView
             currentLang={currentLang}
-            tenantId={DEMO_TENANT.id}
+            tenantId={workspace.tenantId}
             initialTab="journals"
           />
         );
@@ -449,7 +561,7 @@ function AppContent() {
             clients={visibleClients}
             currentLang={currentLang}
             selectedCountry={selectedCountry}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
 
@@ -459,9 +571,9 @@ function AppContent() {
         return (
           <BusinessFinanceView
             section={currentRoute}
-            tenantId={DEMO_TENANT.id}
+            tenantId={workspace.tenantId}
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
 
@@ -470,7 +582,7 @@ function AppContent() {
           <TaxWorkspaceHubView
             selectedCountry={selectedCountry}
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
 
@@ -478,7 +590,7 @@ function AppContent() {
         return (
           <AiEmployeesView
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
 
@@ -489,7 +601,7 @@ function AppContent() {
         return (
           <RiskCenterView
             currentLang={currentLang}
-            tenantId={DEMO_TENANT.id}
+            tenantId={workspace.tenantId}
           />
         );
 
@@ -497,7 +609,7 @@ function AppContent() {
         return (
           <ExecutiveReportsView
             currentLang={currentLang}
-            tenantId={DEMO_TENANT.id}
+            tenantId={workspace.tenantId}
             clients={visibleClients}
           />
         );
@@ -507,7 +619,7 @@ function AppContent() {
           <DesignSystemWorkspace
             currentLang={currentLang}
             onSelectTab={(tabId) => {
-              if (tabId === 'dashboard') setCurrentRoute('dashboard');
+              if (tabId === 'dashboard') navigate('dashboard');
             }}
           />
         );
@@ -519,7 +631,7 @@ function AppContent() {
         return (
           <GenericModuleView
             route={currentRoute}
-            currentOrg={currentOrg}
+            currentOrg={safeOrgForLegacyView}
             entities={entities}
             selectedEntity={selectedEntity}
             selectedCountry={selectedCountry}
@@ -528,7 +640,7 @@ function AppContent() {
             onSelectPersona={switchPersona}
             visibleClients={visibleClients}
             currentLang={currentLang}
-            onNavigate={(route) => setCurrentRoute(route)}
+            onNavigate={(route) => navigate(route)}
           />
         );
     }
@@ -538,10 +650,7 @@ function AppContent() {
     <ThemeProvider initialTheme="light" initialDensity="comfortable">
       <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] flex flex-col antialiased selection:bg-[var(--color-accent-primary)] selection:text-white transition-colors duration-150">
         {/* Skip to Main Content link for WCAG Accessibility */}
-        <a
-          href="#main-content"
-          className="skip-link"
-        >
+        <a href="#main-content" className="skip-link">
           {isRTL ? 'الانتقال إلى المحتوى الرئيسي' : 'Skip to main content'}
         </a>
 
@@ -549,7 +658,7 @@ function AppContent() {
           {/* Sidebar Navigation */}
           <Sidebar
             currentRoute={currentRoute}
-            onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+            onNavigate={(route) => navigate(route as AppRoute)}
             isCollapsed={isSidebarCollapsed}
             onToggleCollapse={() => setIsSidebarCollapsed(!isSidebarCollapsed)}
             isMobileOpen={isMobileSidebarOpen}
@@ -562,16 +671,18 @@ function AppContent() {
             {/* Top Navigation */}
             <TopNav
               currentOrg={currentOrg}
-              onSelectOrg={(org) => setCurrentOrg(org)}
+              onSelectOrg={(org) => {
+                if (isRestrictedPreview) setPreviewOrg(org);
+              }}
               entities={entities}
               selectedEntity={selectedEntity}
-              onSelectEntity={(ent) => setSelectedEntity(ent)}
+              onSelectEntity={(ent) => selectEntity(ent)}
               selectedCountry={selectedCountry}
               onSelectCountry={handleSelectCountry}
               currentPersona={currentPersona}
               onOpenPersonaModal={() => setIsPersonaModalOpen(true)}
               currentRoute={currentRoute}
-              onNavigate={(route) => setCurrentRoute(route)}
+              onNavigate={(route) => navigate(route)}
               currentLang={currentLang}
               onToggleLang={toggleLang}
               onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
@@ -593,9 +704,9 @@ function AppContent() {
         <GlobalCommandPalette
           isOpen={isCommandPaletteOpen}
           onClose={() => setIsCommandPaletteOpen(false)}
-          onNavigate={(route) => setCurrentRoute(route as AppRoute)}
+          onNavigate={(route) => navigate(route as AppRoute)}
           entities={entities}
-          onSelectEntity={(ent) => setSelectedEntity(ent)}
+          onSelectEntity={(ent) => selectEntity(ent)}
           currentLang={currentLang}
           onToggleLang={toggleLang}
         />

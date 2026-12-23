@@ -3,6 +3,8 @@ export type { CountryFlagProps, CountryFlagSize } from './CountryFlag';
 export { CountryFlagIcon } from './CountryFlagIcon';
 export { CountryDisplay } from './CountryDisplay';
 export type { CountryDisplayVariant } from './CountryDisplay';
+export { CountrySelect } from './CountrySelect';
+export type { CountrySelectOption } from './CountrySelect';
 export {
   COUNTRY_REGISTRY,
   GCC_ACTIVE_COUNTRIES,

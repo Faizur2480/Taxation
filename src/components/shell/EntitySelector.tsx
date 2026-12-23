@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Building2, ChevronDown, Check } from 'lucide-react';
+import { Building2, ChevronDown, Check, Loader2, AlertCircle } from 'lucide-react';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { Language } from '../../i18n/translations';
 
@@ -8,6 +8,8 @@ interface EntitySelectorProps {
   selectedEntity: LegalEntity | null;
   onSelectEntity: (entity: LegalEntity) => void;
   currentLang?: Language;
+  loading?: boolean;
+  error?: string | null;
 }
 
 export const EntitySelector: React.FC<EntitySelectorProps> = ({
@@ -15,6 +17,8 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
   selectedEntity,
   onSelectEntity,
   currentLang = 'en',
+  loading = false,
+  error = null,
 }) => {
   const isArabic = currentLang === 'ar';
   const [isOpen, setIsOpen] = useState(false);
@@ -30,70 +34,111 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
+  const labelText = loading
+    ? isArabic
+      ? 'جارٍ التحميل...'
+      : 'Loading entities...'
+    : error
+      ? isArabic
+        ? 'خطأ في الكيانات'
+        : 'Entity error'
+      : selectedEntity
+        ? isArabic && selectedEntity.legalNameAr
+          ? selectedEntity.legalNameAr
+          : selectedEntity.legalNameEn
+        : entities.length === 0
+          ? isArabic
+            ? 'لا توجد كيانات'
+            : 'No Entities'
+          : isArabic
+            ? 'اختر الكيان القانوني'
+            : 'Select Entity';
+
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] transition-colors text-start focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-primary)] cursor-pointer"
+        className="flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors text-start focus:outline-none focus:ring-2 focus:ring-[#10233F]/20 cursor-pointer"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        title={error || labelText}
       >
-        <Building2 className="w-4 h-4 text-[var(--color-accent-primary)] shrink-0" />
-        <div className="flex flex-col text-start min-w-0">
-          <span className="text-xs font-semibold text-[var(--color-text-primary)] truncate max-w-[130px] sm:max-w-[160px]">
-            {selectedEntity ? (isArabic && selectedEntity.legalNameAr ? selectedEntity.legalNameAr : selectedEntity.legalNameEn) : 'Select Entity'}
-          </span>
-          {selectedEntity && (
-            <span className="text-[10px] font-mono text-[var(--color-text-muted)] truncate max-w-[130px] sm:max-w-[160px]">
-              CR: {selectedEntity.commercialRegistrationNumber || 'Active Entity'}
-            </span>
-          )}
-        </div>
-        <ChevronDown className={`w-3.5 h-3.5 text-[var(--color-text-muted)] transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+        {loading ? (
+          <Loader2 className="w-3.5 h-3.5 text-[#4A5A70] animate-spin shrink-0" aria-hidden="true" />
+        ) : error ? (
+          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" aria-hidden="true" />
+        ) : (
+          <Building2 className="w-3.5 h-3.5 text-[#4A5A70] shrink-0" aria-hidden="true" />
+        )}
+        <span className="text-[12.5px] font-medium text-[var(--text-primary)] truncate max-w-[120px] sm:max-w-[155px]">
+          {labelText}
+        </span>
+        <ChevronDown
+          className={`w-3.5 h-3.5 text-[var(--text-muted)] transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`}
+          aria-hidden="true"
+        />
       </button>
 
       {isOpen && (
         <div
           role="listbox"
-          className="absolute start-0 mt-1.5 w-64 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-lg py-1 z-50 animate-in fade-in zoom-in-95 duration-100"
+          className="absolute start-0 mt-1.5 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-lg py-1 z-50"
         >
-          <div className="px-3 py-2 border-b border-[var(--color-border)]">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-text-muted)]">
-              Select Legal Entity
+          <div className="px-3 py-2 border-b border-[var(--border)]">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+              {isArabic ? 'الكيانات القانونية المصرح بها' : 'Authorized Legal Entities'}
             </span>
           </div>
 
-          <div className="max-h-60 overflow-y-auto py-1 divide-y divide-[var(--color-border)]/40">
-            {entities.map((entity) => {
-              const isSelected = selectedEntity?.id === entity.id;
-              return (
-                <button
-                  key={entity.id}
-                  role="option"
-                  aria-selected={isSelected}
-                  onClick={() => {
-                    onSelectEntity(entity);
-                    setIsOpen(false);
-                  }}
-                  className={`w-full flex items-start justify-between px-3 py-2 text-start transition-colors cursor-pointer ${
-                    isSelected ? 'bg-[var(--color-surface-elevated)]' : 'hover:bg-[var(--color-surface-elevated)]/60'
-                  }`}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-medium text-[var(--color-text-primary)] truncate">
+          {error ? (
+            <div className="px-3 py-3 text-xs text-rose-700 bg-rose-50/70">
+              {error}
+            </div>
+          ) : loading ? (
+            <div className="px-3 py-4 text-xs text-[var(--text-muted)] flex items-center gap-2">
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              <span>{isArabic ? 'جارٍ تحميل الكيانات...' : 'Loading authorized entities...'}</span>
+            </div>
+          ) : entities.length === 0 ? (
+            <div className="px-3 py-4 text-xs text-[var(--text-muted)]">
+              {isArabic
+                ? 'لا توجد كيانات قانونية مخصصة لهذا الحساب بعد.'
+                : 'No legal entities are currently provisioned or assigned to this user.'}
+            </div>
+          ) : (
+            <div className="max-h-64 overflow-y-auto py-1 divide-y divide-[var(--border)]/40">
+              {entities.map((entity) => {
+                const isSelected = selectedEntity?.id === entity.id;
+                return (
+                  <button
+                    key={entity.id}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      onSelectEntity(entity);
+                      setIsOpen(false);
+                    }}
+                    className={`w-full flex items-start justify-between px-3 py-2 text-start transition-colors cursor-pointer ${
+                      isSelected ? 'bg-[var(--surface-muted)]' : 'hover:bg-[var(--surface-elevated)]'
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <span className="text-xs font-medium text-[var(--text-primary)] block truncate">
                         {isArabic && entity.legalNameAr ? entity.legalNameAr : entity.legalNameEn}
                       </span>
+                      <div className="text-[10.5px] text-[var(--text-muted)] font-mono mt-0.5">
+                        {entity.countryCode} · {entity.functionalCurrency || 'AED'}
+                        {entity.commercialRegistrationNumber ? ` · CR: ${entity.commercialRegistrationNumber}` : ''}
+                      </div>
                     </div>
-                    <div className="text-[10px] text-[var(--color-text-muted)] font-mono mt-0.5">
-                      CR: {entity.commercialRegistrationNumber || 'N/A'} • {entity.countryCode}
-                    </div>
-                  </div>
-                  {isSelected && <Check className="w-4 h-4 text-[var(--color-accent-primary)] shrink-0 ms-2" />}
-                </button>
-              );
-            })}
-          </div>
+                    {isSelected && <Check className="w-4 h-4 text-[#10233F] shrink-0 ms-2" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

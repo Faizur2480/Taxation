@@ -113,6 +113,7 @@ function AppContent() {
     switchPersona,
     switchJurisdiction,
     authMode,
+    isRestoringSession,
     isAuthenticated,
     isRestrictedPreview,
     canSwitchPersonas,
@@ -226,10 +227,11 @@ function AppContent() {
     return isRestrictedPreview ? previewOrg : null;
   }, [isAuthenticated, isRestrictedPreview, activeOrganization, workspace.tenantId, workspace.defaultCurrency.isoCode, entities.length, previewOrg]);
 
-  // Calculate visible clients bounded by persona and country filter (preview/practice reference)
+  // Calculate visible clients strictly in restricted preview (never leak demo clients into live authenticated mode)
   const visibleClients = useMemo(() => {
+    if (!isRestrictedPreview) return [];
     return getVisibleClientsForPersona(currentPersona, selectedCountry);
-  }, [currentPersona, selectedCountry]);
+  }, [isRestrictedPreview, currentPersona, selectedCountry]);
 
   // Handle Country Selection through authoritative Workspace context
   const handleSelectCountry = async (country: GCCCountry | 'ALL') => {
@@ -253,6 +255,22 @@ function AppContent() {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
+
+  // Wait for silent HttpOnly cookie session restoration before rendering AuthGate
+  if (isRestoringSession) {
+    return (
+      <ThemeProvider initialTheme="light" initialDensity="comfortable">
+        <div className="min-h-screen bg-[var(--color-background)] text-[var(--color-text-primary)] flex items-center justify-center p-6">
+          <div className="flex flex-col items-center gap-3 text-center">
+            <div className="w-8 h-8 rounded-full border-2 border-[var(--color-accent-primary)] border-t-transparent animate-spin" />
+            <p className="text-sm text-[var(--color-text-secondary)]">
+              {isRTL ? 'جارٍ استعادة الجلسة الآمنة...' : 'Restoring secure workspace session...'}
+            </p>
+          </div>
+        </div>
+      </ThemeProvider>
+    );
+  }
 
   // Enforce AuthGate before ANY protected route (including direct hash navigation)
   if (authMode === 'signed_out') {

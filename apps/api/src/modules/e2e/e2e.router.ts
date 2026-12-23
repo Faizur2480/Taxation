@@ -26,6 +26,11 @@ import {
 } from './organizations.router';
 import { OidcSsoAdapter } from '../../common/auth/OidcSsoAdapter';
 import { getCachedRs256SigningKeys } from '../../common/auth/jwt-key-manager';
+import {
+  setRefreshTokenCookie,
+  clearRefreshTokenCookie,
+  readRefreshTokenCookie,
+} from '../../common/auth/refresh-cookie';
 import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
 
 interface E2EAuthUser {
@@ -522,6 +527,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         isDemoSession: true,
       });
 
+      setRefreshTokenCookie(req, res, refreshToken, 24 * 3600 * 1000);
       res.json({
         success: true,
         data: {
@@ -627,6 +633,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
       store.appendAudit(mem.tenant_id, user.id, role, 'AUTH_LOGIN_SUCCESS', 'SESSION', tokenHash.slice(0, 12), { email });
 
+      setRefreshTokenCookie(req, res, refreshToken, 7 * 24 * 3600 * 1000);
       res.json({
         success: true,
         data: {
@@ -653,26 +660,37 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // Public Refresh Token Rotation with Family Reuse Detection
   router.post('/auth/refresh', refreshRateLimit, (req, res) => {
     try {
-      const supplied = String(req.body?.refreshToken || '').trim();
-      if (!supplied) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'refreshToken is required.' };
+      const supplied = String(req.body?.refreshToken || readRefreshTokenCookie(req) || '').trim();
+      if (!supplied) {
+        clearRefreshTokenCookie(req, res);
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'refreshToken is required.' };
+      }
       const oldHash = sha256Hex(supplied);
       const rec = store.db.prepare(`SELECT * FROM e2e_refresh_tokens WHERE token_hash = ?`).get(oldHash) as any;
-      if (!rec) throw { statusCode: 401, code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token not recognized.' };
+      if (!rec) {
+        clearRefreshTokenCookie(req, res);
+        throw { statusCode: 401, code: 'INVALID_REFRESH_TOKEN', message: 'Refresh token not recognized.' };
+      }
 
       if (rec.is_revoked || rec.replaced_by_hash) {
         // Reuse detected! Revoke entire token family immediately.
         store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE family_id = ?`).run(rec.family_id);
         store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(rec.user_id, rec.tenant_id);
         store.appendAudit(rec.tenant_id, rec.user_id, rec.role_code, 'REFRESH_TOKEN_REUSE_DETECTED', 'SESSION', rec.family_id, { revokedFamily: true });
+        clearRefreshTokenCookie(req, res);
         throw { statusCode: 401, code: 'REFRESH_TOKEN_REUSED', message: 'Refresh token reuse detected. All sessions in this family have been revoked.' };
       }
 
       if (rec.expires_at < new Date().toISOString()) {
+        clearRefreshTokenCookie(req, res);
         throw { statusCode: 401, code: 'REFRESH_TOKEN_EXPIRED', message: 'Refresh token expired. Sign in again.' };
       }
 
       const user = store.db.prepare(`SELECT * FROM e2e_users WHERE id = ? AND is_active = 1`).get(rec.user_id) as any;
-      if (!user) throw { statusCode: 401, code: 'USER_INACTIVE', message: 'User account inactive.' };
+      if (!user) {
+        clearRefreshTokenCookie(req, res);
+        throw { statusCode: 401, code: 'USER_INACTIVE', message: 'User account inactive.' };
+      }
 
       const role = rec.role_code as E2ERole;
       const isDemoSession = String(rec.family_id || '').startsWith('fam-demo-');
@@ -708,6 +726,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       });
 
       store.appendAudit(rec.tenant_id, user.id, role, 'AUTH_TOKEN_ROTATED', 'SESSION', rec.family_id, {});
+      setRefreshTokenCookie(req, res, newRefresh, isDemoSession ? 24 * 3600 * 1000 : 7 * 24 * 3600 * 1000);
       res.json({
         success: true,
         data: {
@@ -829,7 +848,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       store.db
         .prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE access_token_hash = ? AND tenant_id = ?`)
         .run(u.tokenHash, u.tenantId);
-      const suppliedRefresh = typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '';
+      const suppliedRefresh =
+        (typeof req.body?.refreshToken === 'string' ? req.body.refreshToken.trim() : '') ||
+        readRefreshTokenCookie(req);
       if (suppliedRefresh) {
         const refreshHash = sha256Hex(suppliedRefresh);
         store.db
@@ -837,6 +858,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           .run(refreshHash, u.id, u.tenantId);
       }
     });
+    clearRefreshTokenCookie(req, res);
     store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_LOGOUT', 'SESSION', u.tokenHash.slice(0, 12), {});
     res.json({ success: true, data: { loggedOut: true } });
   });
@@ -845,6 +867,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     const u = req.e2eUser!;
     store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(u.id, u.tenantId);
     store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND tenant_id = ?`).run(u.id, u.tenantId);
+    clearRefreshTokenCookie(req, res);
     store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_LOGOUT_ALL_SESSIONS', 'USER', u.id, {});
     res.json({ success: true, data: { allSessionsRevoked: true } });
   });
@@ -853,12 +876,20 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     const u = req.e2eUser!;
     const tenant = store.db
       .prepare(`SELECT id, tenant_code, tenant_name, tenant_type, operating_model, primary_country, default_currency, timezone, default_locale, data_residency_region, retention_years, subscription_tier, status FROM e2e_tenants WHERE id = ?`)
-      .get(u.tenantId);
+      .get(u.tenantId) as any;
     const assignments = store.db
       .prepare(`SELECT role_code, jurisdiction_code, scope_type, scope_id, status, starts_at, expires_at FROM e2e_role_assignments WHERE tenant_id = ? AND user_id = ?`)
       .all(u.tenantId, u.id);
     const memberships = listTenantMembershipsForUser(store, u.id);
-    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments, memberships } });
+    const entitlements = tenant
+      ? {
+          planTier: tenant.subscription_tier || 'STARTER',
+          operatingModel: tenant.operating_model || 'SELF_SERVICE_CORPORATE',
+          status: tenant.status || 'ACTIVE',
+          commercialRelationship: tenant.operating_model === 'CONSULTANCY' ? 'CONSULTANCY' : 'SAAS_SUBSCRIPTION',
+        }
+      : null;
+    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments, memberships, entitlements } });
   });
 
   router.post('/auth/mfa/enroll', (req: E2ERequest, res) => {

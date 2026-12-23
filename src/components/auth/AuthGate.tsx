@@ -103,6 +103,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     try {
       const res = await fetch('/api/v1/e2e/auth/login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           email: email.trim(),
@@ -151,6 +152,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     try {
       const res = await fetch('/api/v1/e2e/auth/demo-login', {
         method: 'POST',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         ...(demoAccountId ? { body: JSON.stringify({ demoAccountId }) } : {}),
       });

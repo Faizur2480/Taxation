@@ -8,6 +8,7 @@ import {
   sha256Hex,
 } from '../../persistence/SqlitePlatformStore';
 import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
+import { setRefreshTokenCookie } from '../../common/auth/refresh-cookie';
 
 export interface OrgAuthUser {
   id: string;
@@ -431,6 +432,7 @@ export function registerOrganizationRoutes(
       store.appendAudit(u.tenantId, u.id, u.role, 'ORGANIZATION_SWITCHED_OUT', 'TENANT', targetTenantId, {});
       store.appendAudit(targetTenantId, u.id, role, 'ORGANIZATION_SWITCHED_IN', 'TENANT', u.tenantId, {});
 
+      setRefreshTokenCookie(req, res, refreshToken, 7 * 24 * 3600 * 1000);
       res.json({
         success: true,
         data: {

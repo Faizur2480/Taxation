@@ -23,7 +23,7 @@ async function httpJson(
   method = 'GET',
   body?: unknown,
   headers?: Record<string, string>
-): Promise<{ status: number; json: any }> {
+): Promise<{ status: number; json: any; headers: Headers }> {
   const res = await fetch(url, {
     method,
     headers: {
@@ -33,7 +33,13 @@ async function httpJson(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
   const json = await res.json().catch(() => null);
-  return { status: res.status, json };
+  return { status: res.status, json, headers: res.headers };
+}
+
+function extractRefreshCookie(headers: Headers): string | null {
+  const setCookie = headers.get('set-cookie') || '';
+  const match = setCookie.match(/gcc_refresh_token=([^;]+)/);
+  return match ? `gcc_refresh_token=${match[1]}` : null;
 }
 
 async function main() {
@@ -100,7 +106,35 @@ async function main() {
     const tokenA = loginA.json?.data?.accessToken as string;
     const refreshA = loginA.json?.data?.refreshToken as string;
     const tenantAId = loginA.json?.data?.user?.tenantId as string;
-    record('login_tenant_a', loginA.status === 200 && Boolean(tokenA) && Boolean(tenantAId), `tenantAId=${tenantAId}`);
+    const cookieA = extractRefreshCookie(loginA.headers);
+    const setCookieHeaderA = loginA.headers.get('set-cookie') || '';
+    record(
+      'login_tenant_a',
+      loginA.status === 200 &&
+        Boolean(tokenA) &&
+        Boolean(tenantAId) &&
+        Boolean(cookieA) &&
+        setCookieHeaderA.includes('HttpOnly') &&
+        setCookieHeaderA.includes('SameSite=Lax'),
+      `tenantAId=${tenantAId}, hasHttpOnlyCookie=${Boolean(cookieA)}`
+    );
+
+    // 4b. A1-07: Workspace initialization (/auth/me + /rbac/effective-access)
+    const meA = await httpJson(`${base}/auth/me`, 'GET', undefined, {
+      Authorization: `Bearer ${tokenA}`,
+    });
+    const effA = await httpJson(`${base}/rbac/effective-access?countryCode=ALL`, 'GET', undefined, {
+      Authorization: `Bearer ${tokenA}`,
+    });
+    record(
+      'workspace_init_me_and_effective_access',
+      meA.status === 200 &&
+        meA.json?.data?.tenant?.id === tenantAId &&
+        Boolean(meA.json?.data?.entitlements?.planTier) &&
+        effA.status === 200 &&
+        effA.json?.data?.tenantId === tenantAId,
+      `plan=${meA.json?.data?.entitlements?.planTier}, perms=${effA.json?.data?.permissions?.length}`
+    );
 
     // Zero-entity dashboard summary
     const zeroDash = await httpJson(`${base}/dashboard/summary`, 'GET', undefined, {
@@ -149,6 +183,35 @@ async function main() {
         dashA.json.data.taxExposureByCurrency.length === 0,
       `reconBalanced=${dashA.json?.data?.reconciliation?.balanced}, tx=${dashA.json?.data?.transactionsCount}`
     );
+
+    // 5b. Tenant A creates 2nd entity (SA) & uploads a confidential document for Two-Tenant E2E
+    const entA2Res = await httpJson(
+      `${base}/entities`,
+      'POST',
+      {
+        countryCode: 'SA',
+        legalNameEn: 'Alpha KSA Branch CJSC',
+        crNumber: '1010123456',
+      },
+      { Authorization: `Bearer ${tokenA}` }
+    );
+    const entityA2Id = entA2Res.json?.data?.id as string;
+    record('tenant_a_create_second_entity_and_switch', entA2Res.status === 201 && Boolean(entityA2Id), `entityA2Id=${entityA2Id}`);
+
+    const docARes = await httpJson(
+      `${base}/documents/upload`,
+      'POST',
+      {
+        legalEntityId: entityAId,
+        documentType: 'INVOICE',
+        fileName: 'tenant-a-secret.txt',
+        mimeType: 'text/plain',
+        contentBase64: Buffer.from('CONFIDENTIAL TENANT A TAX INVOICE', 'utf8').toString('base64'),
+      },
+      { Authorization: `Bearer ${tokenA}` }
+    );
+    const docAId = docARes.json?.data?.id as string;
+    record('tenant_a_upload_document', docARes.status === 201 && Boolean(docAId), `docAId=${docAId}`);
 
     // 6. Register Tenant B & create Entity B; confirm cross-tenant access denied
     const regB = await httpJson(`${base}/organizations/register`, 'POST', {
@@ -199,22 +262,67 @@ async function main() {
     const entAIds = (listEntA.json?.data || []).map((e: any) => e.id);
     record(
       'tenant_a_entities_isolated',
-      listEntA.status === 200 && entAIds.includes(entityAId) && !entAIds.includes(entityBId),
+      listEntA.status === 200 && entAIds.includes(entityAId) && entAIds.includes(entityA2Id) && !entAIds.includes(entityBId),
       `count=${entAIds.length}`
     );
 
-    // 7. Refresh token rotation & old token revocation
-    const rotated = await httpJson(`${base}/auth/refresh`, 'POST', { refreshToken: refreshA });
+    // A1-13 & A1-14: Tenant B attempts direct document access, org switch, and tenant ID header/query manipulation
+    const crossDocDownload = await httpJson(`${base}/documents/${docAId}/download`, 'GET', undefined, {
+      Authorization: `Bearer ${tokenB}`,
+    });
+    record(
+      'cross_tenant_document_denied',
+      crossDocDownload.status === 403 || crossDocDownload.status === 404,
+      `status=${crossDocDownload.status}`
+    );
+
+    const crossOrgSwitch = await httpJson(
+      `${base}/organizations/switch`,
+      'POST',
+      { tenantId: tenantAId },
+      { Authorization: `Bearer ${tokenB}` }
+    );
+    record('cross_tenant_org_switch_denied_403', crossOrgSwitch.status === 403, `status=${crossOrgSwitch.status}`);
+
+    const spoofedHeaderEntities = await httpJson(`${base}/entities?tenantId=${tenantAId}`, 'GET', undefined, {
+      Authorization: `Bearer ${tokenB}`,
+      'x-tenant-id': tenantAId,
+    });
+    const spoofedIds = (spoofedHeaderEntities.json?.data || []).map((e: any) => e.id);
+    record(
+      'tenant_id_manipulation_ignored_or_denied',
+      spoofedHeaderEntities.status === 200 && !spoofedIds.includes(entityAId) && spoofedIds.includes(entityBId),
+      `returnedIds=${spoofedIds.join(',')}`
+    );
+
+    // A1-02: Session restoration via HttpOnly cookie ONLY (empty body)
+    const cookieRestoreRes = await httpJson(
+      `${base}/auth/refresh`,
+      'POST',
+      {},
+      { Cookie: cookieA! }
+    );
+    const restoredAccessA = cookieRestoreRes.json?.data?.accessToken as string;
+    const restoredRefreshA = cookieRestoreRes.json?.data?.refreshToken as string;
+    const restoredCookieA = extractRefreshCookie(cookieRestoreRes.headers);
+    record(
+      'cookie_session_restoration_succeeds',
+      cookieRestoreRes.status === 200 && Boolean(restoredAccessA) && Boolean(restoredCookieA) && restoredAccessA !== tokenA,
+      `status=${cookieRestoreRes.status}`
+    );
+
+    // 7. Refresh token rotation & old token revocation (using rotated token from cookie restoration)
+    const rotated = await httpJson(`${base}/auth/refresh`, 'POST', { refreshToken: restoredRefreshA });
     const newAccessA = rotated.json?.data?.accessToken as string;
     const newRefreshA = rotated.json?.data?.refreshToken as string;
     record(
       'refresh_rotation_succeeds',
-      rotated.status === 200 && Boolean(newAccessA) && Boolean(newRefreshA) && newAccessA !== tokenA,
+      rotated.status === 200 && Boolean(newAccessA) && Boolean(newRefreshA) && newAccessA !== restoredAccessA,
       `status=${rotated.status}, isDemoSession=${rotated.json?.data?.isDemoSession}`
     );
 
     const oldAccessCheck = await httpJson(`${base}/dashboard/summary`, 'GET', undefined, {
-      Authorization: `Bearer ${tokenA}`,
+      Authorization: `Bearer ${restoredAccessA}`,
     });
     record('old_access_token_revoked_after_refresh', oldAccessCheck.status === 401, `status=${oldAccessCheck.status}`);
 
@@ -250,7 +358,7 @@ async function main() {
       `isDemoSession=${demoRefreshed.json?.data?.isDemoSession}`
     );
 
-    // 9. Logout revokes active session
+    // 9. Logout revokes active session & clears cookie
     const demoTok2 = demoRefreshed.json?.data?.accessToken as string;
     const demoRef2 = demoRefreshed.json?.data?.refreshToken as string;
     const logoutRes = await httpJson(
@@ -259,7 +367,15 @@ async function main() {
       { refreshToken: demoRef2 },
       { Authorization: `Bearer ${demoTok2}` }
     );
-    record('logout_succeeds', logoutRes.status === 200, `status=${logoutRes.status}`);
+    const logoutSetCookie = logoutRes.headers.get('set-cookie') || '';
+    record(
+      'logout_succeeds_and_clears_cookie',
+      logoutRes.status === 200 && logoutSetCookie.includes('gcc_refresh_token=;'),
+      `status=${logoutRes.status}`
+    );
+
+    const postLogoutRefresh = await httpJson(`${base}/auth/refresh`, 'POST', { refreshToken: demoRef2 });
+    record('post_logout_refresh_denied_401', postLogoutRefresh.status === 401, `status=${postLogoutRefresh.status}`);
 
     const postLogout = await httpJson(`${base}/dashboard/summary`, 'GET', undefined, {
       Authorization: `Bearer ${demoTok2}`,

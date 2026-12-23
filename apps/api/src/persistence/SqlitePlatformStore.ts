@@ -982,6 +982,19 @@ export class SqlitePlatformStore {
       CREATE INDEX IF NOT EXISTS idx_e2e_consultancy_inv_tenant ON e2e_consultancy_invoices(tenant_id, client_id, status);
       CREATE INDEX IF NOT EXISTS idx_e2e_bank_tx_tenant ON e2e_bank_transactions(tenant_id, bank_account_id, reconciled);
 
+      CREATE TABLE IF NOT EXISTS e2e_consultancy_credit_notes (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        invoice_id TEXT NOT NULL REFERENCES e2e_consultancy_invoices(id),
+        credit_note_number TEXT NOT NULL UNIQUE,
+        amount_minor INTEGER NOT NULL,
+        currency_code TEXT NOT NULL DEFAULT 'AED',
+        reason TEXT NOT NULL,
+        journal_entry_id TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS e2e_saas_subscriptions (
         id TEXT PRIMARY KEY,
         tenant_id TEXT NOT NULL UNIQUE REFERENCES e2e_tenants(id),

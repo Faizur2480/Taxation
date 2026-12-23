@@ -1430,4 +1430,35 @@ export function registerRbacRoutes(
 
     res.json({ success: true, data: { id: inv.id, invoiceNumber: inv.invoice_number, status: 'PAID', paymentReference, paidAt: now } });
   });
+
+  router.post('/saas/invoices/:id/refund', requireE2EAuth, (req: E2ERequest, res: Response) => {
+    const u = authOr401(req, res);
+    if (!u) return;
+    if (!engine.isPlatformSuperAdmin(u.id, u.role)) {
+      return res.status(403).json({ success: false, error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can issue SaaS refunds.' } });
+    }
+    const inv = store.db.prepare(`SELECT * FROM e2e_saas_invoices WHERE id = ?`).get(req.params.id) as any;
+    if (!inv) return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'SaaS invoice not found.' } });
+    if (inv.status !== 'PAID') {
+      return res.status(409).json({ success: false, error: { code: 'INVALID_STATE', message: 'Only PAID SaaS invoices can be refunded.' } });
+    }
+    const refundReason = String(req.body?.reason || '').trim();
+    if (!refundReason) {
+      return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Refund reason is required.' } });
+    }
+    const now = new Date().toISOString();
+    store.db
+      .prepare(`UPDATE e2e_saas_invoices SET status = 'REFUNDED', updated_at = ? WHERE id = ?`)
+      .run(now, inv.id);
+    engine.logRbacAudit({
+      tenantId: inv.tenant_id,
+      userId: u.id,
+      role: u.role,
+      action: 'SAAS_INVOICE_REFUNDED',
+      entityType: 'e2e_saas_invoices',
+      entityId: inv.id,
+      details: { invoiceNumber: inv.invoice_number, amountMinor: inv.amount_minor, reason: refundReason },
+    });
+    res.json({ success: true, data: { id: inv.id, invoiceNumber: inv.invoice_number, status: 'REFUNDED', refundedAt: now } });
+  });
 }

@@ -1194,6 +1194,21 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (buffer.length === 0) throw { statusCode: 400, code: 'EMPTY_FILE', message: 'Decoded file is empty.' };
       if (buffer.length > 15 * 1024 * 1024) throw { statusCode: 400, code: 'FILE_TOO_LARGE', message: 'File exceeds 15 MB limit.' };
 
+      // Enforce SaaS storage_limit_mb when a subscription is active
+      const saasSub = store.db
+        .prepare(`SELECT storage_limit_mb, status FROM e2e_saas_subscriptions WHERE tenant_id = ?`)
+        .get(u.tenantId) as { storage_limit_mb: number; status: string } | undefined;
+      if (saasSub && saasSub.status === 'ACTIVE') {
+        const usedBytes = (store.db.prepare(`SELECT COALESCE(SUM(file_size_bytes), 0) AS total FROM e2e_documents WHERE tenant_id = ?`).get(u.tenantId) as any)?.total ?? 0;
+        if (Number(usedBytes) + buffer.length > Number(saasSub.storage_limit_mb) * 1024 * 1024) {
+          throw {
+            statusCode: 403,
+            code: 'STORAGE_LIMIT_EXCEEDED',
+            message: `SaaS plan storage limit (${saasSub.storage_limit_mb} MB) exceeded.`,
+          };
+        }
+      }
+
       if (!validateMagicBytes(buffer, mimeType)) {
         throw { statusCode: 400, code: 'FILE_SIGNATURE_MISMATCH', message: `File binary header does not match declared MIME type '${mimeType}'.` };
       }

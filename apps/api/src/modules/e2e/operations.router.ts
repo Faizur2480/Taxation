@@ -2225,4 +2225,162 @@ export function registerOperationsRoutes(
       handleError(res, err);
     }
   });
+
+  // Consultancy Credit Notes (with balanced GL reversal)
+  router.post('/practice/invoices/:id/credit-note', requirePerm('transaction.approve'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const inv = store.db.prepare(`SELECT * FROM e2e_consultancy_invoices WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!inv) throw { statusCode: 404, code: 'INVOICE_NOT_FOUND', message: 'Consultancy invoice not found.' };
+      if (!['ISSUED', 'PARTIALLY_PAID'].includes(inv.status)) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Credit note can only be issued for ISSUED or PARTIALLY_PAID invoices.' };
+      }
+      const amount = Number(req.body?.amount || 0);
+      const reason = String(req.body?.reason || '').trim();
+      if (!Number.isFinite(amount) || amount <= 0 || !reason) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Positive amount and reason are required.' };
+      }
+      const amountMinor = decimalToMinor(amount, inv.currency_code);
+      const outstandingMinor = Number(inv.total_minor) - Number(inv.paid_minor);
+      if (amountMinor > outstandingMinor) {
+        throw { statusCode: 400, code: 'EXCEEDS_OUTSTANDING', message: 'Credit note amount exceeds outstanding invoice balance.' };
+      }
+      const cnId = `ccn-${crypto.randomUUID()}`;
+      const cnNumber = `CCN-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+      const entity = store.db.prepare(`SELECT id FROM e2e_legal_entities WHERE tenant_id = ? ORDER BY created_at ASC LIMIT 1`).get(u.tenantId) as { id: string } | undefined;
+      let jeId: string | null = null;
+      const now = new Date().toISOString();
+      const newTotalMinor = Number(inv.total_minor) - amountMinor;
+      const nextStatus = newTotalMinor <= Number(inv.paid_minor) ? 'PAID' : inv.status;
+
+      store.runInTransaction(() => {
+        if (entity) {
+          jeId = postBalancedPracticeJournal({
+            tenantId: u.tenantId,
+            legalEntityId: entity.id,
+            userId: u.id,
+            currency: inv.currency_code,
+            description: `Credit Note ${cnNumber} against ${inv.invoice_number}`,
+            lines: [
+              { accountCode: '4000', debitMinor: amountMinor, creditMinor: 0, lineDesc: `Reverse Revenue ${cnNumber}` },
+              { accountCode: '1100', debitMinor: 0, creditMinor: amountMinor, lineDesc: `Reduce AR ${inv.invoice_number}` },
+            ],
+          });
+        }
+        store.db
+          .prepare(`INSERT INTO e2e_consultancy_credit_notes (id, tenant_id, invoice_id, credit_note_number, amount_minor, currency_code, reason, journal_entry_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+          .run(cnId, u.tenantId, inv.id, cnNumber, amountMinor, inv.currency_code, reason, jeId, u.id, now);
+        store.db
+          .prepare(`UPDATE e2e_consultancy_invoices SET total_minor = ?, status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+          .run(newTotalMinor, nextStatus, now, inv.id, u.tenantId);
+      });
+
+      store.appendAudit(u.tenantId, u.id, u.role, 'CONSULTANCY_CREDIT_NOTE_ISSUED', 'CONSULTANCY_CREDIT_NOTE', cnId, { invoiceId: inv.id, amountMinor, journalEntryId: jeId });
+      res.status(201).json({
+        success: true,
+        data: { id: cnId, creditNoteNumber: cnNumber, invoiceId: inv.id, invoiceStatus: nextStatus, newTotal: minorToDecimalString(newTotalMinor, inv.currency_code), journalEntryId: jeId },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // AP Bill Approval (SoD) & Payment
+  router.post('/finance/bills/:id/approve', requirePerm('transaction.approve'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const bill = store.db.prepare(`SELECT * FROM e2e_ap_bills WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!bill) throw { statusCode: 404, code: 'BILL_NOT_FOUND', message: 'Supplier bill not found.' };
+      if (bill.status !== 'DRAFT') throw { statusCode: 409, code: 'INVALID_STATE', message: `Bill is already ${bill.status}.` };
+      if (bill.created_by === u.id) throw { statusCode: 403, code: 'SOD_VIOLATION', message: 'Separation of duties: creator cannot approve their own supplier bill.' };
+      const now = new Date().toISOString();
+      store.db.prepare(`UPDATE e2e_ap_bills SET status = 'APPROVED', approved_by = ?, approved_at = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`).run(u.id, now, now, bill.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'AP_BILL_APPROVED', 'AP_BILL', bill.id, {});
+      res.json({ success: true, data: { id: bill.id, status: 'APPROVED', approvedBy: u.id, approvedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/finance/bills/:id/pay', requirePerm('transaction.approve'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const bill = store.db.prepare(`SELECT * FROM e2e_ap_bills WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!bill) throw { statusCode: 404, code: 'BILL_NOT_FOUND', message: 'Supplier bill not found.' };
+      if (bill.status !== 'APPROVED') throw { statusCode: 409, code: 'APPROVAL_REQUIRED', message: 'Bill must be APPROVED before recording payment.' };
+      const paymentReference = String(req.body?.paymentReference || '').trim();
+      if (!paymentReference) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'paymentReference is required.' };
+      const now = new Date().toISOString();
+      store.db.prepare(`UPDATE e2e_ap_bills SET paid_minor = total_minor, status = 'PAID', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, bill.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'AP_BILL_PAID', 'AP_BILL', bill.id, { paymentReference });
+      res.json({ success: true, data: { id: bill.id, status: 'PAID', paymentReference } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Permission-Aware Global Search across all tenant-scoped business objects
+  router.get('/search', (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const q = String(req.query.q || '').trim().toLowerCase();
+      if (q.length < 2) {
+        return res.json({ success: true, data: { query: q, results: [] } });
+      }
+      const like = `%${q}%`;
+      const results: Array<{ kind: string; id: string; title: string; subtitle: string; route: string }> = [];
+
+      if (u.permissions.includes('company.read')) {
+        const clients = store.db
+          .prepare(`SELECT id, client_code, legal_name_en, country_code FROM e2e_clients WHERE tenant_id = ? AND (LOWER(legal_name_en) LIKE ? OR LOWER(client_code) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const c of clients) results.push({ kind: 'CLIENT', id: c.id, title: c.legal_name_en, subtitle: `${c.client_code} · ${c.country_code}`, route: 'clients' });
+
+        const engs = store.db
+          .prepare(`SELECT id, engagement_number, title, country_code FROM e2e_engagements WHERE tenant_id = ? AND (LOWER(title) LIKE ? OR LOWER(engagement_number) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const e of engs) results.push({ kind: 'ENGAGEMENT', id: e.id, title: e.title, subtitle: `${e.engagement_number} · ${e.country_code}`, route: 'engagements' });
+      }
+      if (u.permissions.includes('entity.read')) {
+        const ents = store.db
+          .prepare(`SELECT id, legal_name_en, country_code, cr_number FROM e2e_legal_entities WHERE tenant_id = ? AND (LOWER(legal_name_en) LIKE ? OR LOWER(COALESCE(cr_number,'')) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const e of ents) results.push({ kind: 'ENTITY', id: e.id, title: e.legal_name_en, subtitle: `${e.country_code} · ${e.cr_number || ''}`, route: 'entities' });
+      }
+      if (u.permissions.includes('document.read')) {
+        const docs = store.db
+          .prepare(`SELECT id, file_name, document_type FROM e2e_documents WHERE tenant_id = ? AND LOWER(file_name) LIKE ? LIMIT 5`)
+          .all(u.tenantId, like) as any[];
+        for (const d of docs) results.push({ kind: 'DOCUMENT', id: d.id, title: d.file_name, subtitle: d.document_type, route: 'documents' });
+      }
+      if (u.permissions.includes('workflow.read')) {
+        const tasks = store.db
+          .prepare(`SELECT id, title, status FROM e2e_tasks WHERE tenant_id = ? AND LOWER(title) LIKE ? LIMIT 5`)
+          .all(u.tenantId, like) as any[];
+        for (const t of tasks) results.push({ kind: 'TASK', id: t.id, title: t.title, subtitle: t.status, route: 'tasks-timesheets' });
+      }
+      if (u.permissions.includes('tax.read')) {
+        const asms = store.db
+          .prepare(`SELECT id, tax_type, tax_period, country_code FROM e2e_tax_assessments WHERE tenant_id = ? AND (LOWER(tax_period) LIKE ? OR LOWER(tax_type) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const a of asms) results.push({ kind: 'TAX_ASSESSMENT', id: a.id, title: `${a.country_code} ${a.tax_type} (${a.tax_period})`, subtitle: a.id, route: 'tax-workspace' });
+      }
+      if (u.permissions.includes('invoice.read')) {
+        const invs = store.db
+          .prepare(`SELECT id, invoice_number, description, status FROM e2e_consultancy_invoices WHERE tenant_id = ? AND (LOWER(invoice_number) LIKE ? OR LOWER(description) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const i of invs) results.push({ kind: 'INVOICE', id: i.id, title: i.invoice_number, subtitle: `${i.description} · ${i.status}`, route: 'billing' });
+      }
+      if (u.permissions.includes('user.read')) {
+        const users = store.db
+          .prepare(`SELECT u.id, u.full_name, u.email FROM e2e_users u JOIN e2e_memberships m ON m.user_id = u.id WHERE m.tenant_id = ? AND m.is_active = 1 AND (LOWER(u.full_name) LIKE ? OR LOWER(u.email) LIKE ?) LIMIT 5`)
+          .all(u.tenantId, like, like) as any[];
+        for (const usr of users) results.push({ kind: 'USER', id: usr.id, title: usr.full_name, subtitle: usr.email, route: 'settings' });
+      }
+
+      res.json({ success: true, data: { query: q, results } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
 }

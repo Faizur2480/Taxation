@@ -25,6 +25,15 @@ import type { AuthSessionPayload } from '../components/auth/AuthGate';
 
 export type AuthMode = 'signed_out' | 'authenticated' | 'restricted_preview';
 
+export interface SubscriptionEntitlement {
+  planTier: string;
+  operatingModel: 'CONSULTANCY' | 'SELF_SERVICE_CORPORATE';
+  commercialRelationship: 'CONSULTANCY' | 'SAAS_SUBSCRIPTION';
+  status: string;
+  enabledModules: string[];
+  authorizedCountries: string[];
+}
+
 export interface AuthUser {
   id: string;
   email: string;
@@ -93,12 +102,14 @@ export interface WorkspaceContextValue {
   setFinancialPeriod: (period: string) => void;
   // Auth gate state (tokens strictly in JS memory — never localStorage/sessionStorage)
   authMode: AuthMode;
+  isRestoringSession: boolean;
   isAuthenticated: boolean;
   isRestrictedPreview: boolean;
   isDemoSession: boolean;
   authToken: string | null;
   authEmail: string | null;
   authUser: AuthUser | null;
+  subscriptionEntitlement: SubscriptionEntitlement | null;
   sessionNotice: string | null;
   clearSessionNotice: () => void;
   apiFetch: (input: string, init?: RequestInit) => Promise<Response>;
@@ -392,6 +403,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // Authentication state (tokens strictly in JS memory — zero web storage persistence)
   const [authMode, setAuthMode] = useState<AuthMode>('signed_out');
+  const [isRestoringSession, setIsRestoringSession] = useState<boolean>(true);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
@@ -520,15 +532,13 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       return refreshInFlightRef.current;
     }
     const currentRefresh = refreshTokenRef.current;
-    if (!currentRefresh) {
-      return null;
-    }
     const promise = (async (): Promise<string | null> => {
       try {
         const res = await fetch('/api/v1/e2e/auth/refresh', {
           method: 'POST',
+          credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refreshToken: currentRefresh }),
+          body: JSON.stringify(currentRefresh ? { refreshToken: currentRefresh } : {}),
         });
         if (!res.ok) return null;
         const body = await res.json().catch(() => null);
@@ -574,7 +584,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (tok && !headers.has('Authorization')) {
         headers.set('Authorization', `Bearer ${tok}`);
       }
-      const res = await fetch(input, { ...init, headers });
+      const res = await fetch(input, { ...init, credentials: init.credentials ?? 'include', headers });
 
       if (res.status !== 401 || authModeRef.current !== 'authenticated') {
         return res;
@@ -597,7 +607,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
       const retryHeaders = new Headers(init.headers || {});
       retryHeaders.set('Authorization', `Bearer ${rotatedToken}`);
-      const retryRes = await fetch(input, { ...init, headers: retryHeaders });
+      const retryRes = await fetch(input, { ...init, credentials: init.credentials ?? 'include', headers: retryHeaders });
       if (retryRes.status === 401) {
         const msg =
           currentLangRef.current === 'ar'
@@ -896,6 +906,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
                   .slice(0, 2)
                   .map((w) => w[0]?.toUpperCase() || '')
                   .join('') || 'U',
+              assignedClientIds: [],
               permissions: serverPermissions,
             }
           : {
@@ -947,6 +958,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       try {
         const res = await apiFetch('/api/v1/e2e/organizations/switch', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
           },
@@ -990,6 +1002,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       if (tok) {
         await fetch('/api/v1/e2e/auth/logout', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             Authorization: `Bearer ${tok}`,
             'Content-Type': 'application/json',
@@ -1116,6 +1129,43 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [workspace.defaultCurrency.isoCode, currentLang]
   );
 
+  // Restore authenticated session on initial mount via HttpOnly refresh cookie (no localStorage tokens)
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch('/api/v1/e2e/auth/refresh', {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        });
+        if (!active || !res.ok) return;
+        const body = await res.json().catch(() => null);
+        const token = body?.data?.accessToken as string | undefined;
+        const refresh = body?.data?.refreshToken as string | undefined;
+        const user = body?.data?.user;
+        if (token && user?.tenantId) {
+          completeSignIn({
+            accessToken: token,
+            refreshToken: refresh,
+            isDemoSession: Boolean(body?.data?.isDemoSession),
+            user,
+          });
+        }
+      } catch {
+        // No active cookie session; remain signed_out
+      } finally {
+        if (active) {
+          setIsRestoringSession(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [completeSignIn]);
+
   const activeOrganization = useMemo(() => {
     if (!workspace.tenantId) return null;
     return (
@@ -1124,6 +1174,19 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       null
     );
   }, [organizations, workspace.tenantId]);
+
+  const subscriptionEntitlement = useMemo<SubscriptionEntitlement | null>(() => {
+    if (!isAuthenticated || !workspace.tenantId) return null;
+    const opModel = activeOrganization?.operatingModel || 'SELF_SERVICE_CORPORATE';
+    return {
+      planTier: activeOrganization?.subscriptionTier || 'STARTER',
+      operatingModel: opModel,
+      commercialRelationship: opModel === 'CONSULTANCY' ? 'CONSULTANCY' : 'SAAS_SUBSCRIPTION',
+      status: activeOrganization?.status || 'ACTIVE',
+      enabledModules: effectiveAccess?.enabledModules || [],
+      authorizedCountries: workspace.allAuthorizedJurisdictions.map((j) => j.jurisdictionCode),
+    };
+  }, [isAuthenticated, workspace.tenantId, workspace.allAuthorizedJurisdictions, activeOrganization, effectiveAccess]);
 
   const value = useMemo<WorkspaceContextValue>(() => {
     return {
@@ -1145,12 +1208,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       financialPeriod,
       setFinancialPeriod,
       authMode,
+      isRestoringSession,
       isAuthenticated,
       isRestrictedPreview,
       isDemoSession,
       authToken,
       authEmail,
       authUser,
+      subscriptionEntitlement,
       sessionNotice,
       clearSessionNotice,
       apiFetch,
@@ -1189,12 +1254,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     financialPeriod,
     setFinancialPeriod,
     authMode,
+    isRestoringSession,
     isAuthenticated,
     isRestrictedPreview,
     isDemoSession,
     authToken,
     authEmail,
     authUser,
+    subscriptionEntitlement,
     sessionNotice,
     clearSessionNotice,
     apiFetch,

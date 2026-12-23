@@ -93,6 +93,7 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
       try {
         if (new URL(origin).host === host) {
           res.setHeader('Access-Control-Allow-Origin', origin);
+          res.setHeader('Access-Control-Allow-Credentials', 'true');
           res.setHeader('Vary', 'Origin');
           res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, X-Jurisdiction-Id, X-Request-Id');
           res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');

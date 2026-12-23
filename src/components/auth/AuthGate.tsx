@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, PlayCircle } from 'lucide-react';
+import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, PlayCircle, Building2 } from 'lucide-react';
 import { Language } from '../../i18n/translations';
 import { CountryFlagIcon, GCC_ACTIVE_COUNTRIES } from '../country';
 
@@ -52,6 +52,15 @@ export const AuthGate: React.FC<AuthGateProps> = ({
   const [bootstrapSecret, setBootstrapSecret] = useState('');
   const [bootstrapPassword, setBootstrapPassword] = useState('');
   const [showBootstrap, setShowBootstrap] = useState(false);
+
+  const [showRegister, setShowRegister] = useState(false);
+  const [regTenantCode, setRegTenantCode] = useState('');
+  const [regTenantName, setRegTenantName] = useState('');
+  const [regModel, setRegModel] = useState<'SELF_SERVICE_CORPORATE' | 'CONSULTANCY'>('SELF_SERVICE_CORPORATE');
+  const [regCountry, setRegCountry] = useState('AE');
+  const [regAdminName, setRegAdminName] = useState('');
+  const [regAdminEmail, setRegAdminEmail] = useState('');
+  const [regAdminPassword, setRegAdminPassword] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -199,6 +208,52 @@ export const AuthGate: React.FC<AuthGateProps> = ({
     }
   };
 
+  const handleRegisterOrg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    setIsLoading(true);
+    try {
+      const res = await fetch('/api/v1/e2e/organizations/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tenantCode: regTenantCode.trim().toUpperCase(),
+          tenantName: regTenantName.trim(),
+          operatingModel: regModel,
+          primaryCountry: regCountry,
+          adminName: regAdminName.trim(),
+          adminEmail: regAdminEmail.trim().toLowerCase(),
+          adminPassword: regAdminPassword,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok) {
+        setError(
+          body?.error?.message ||
+            (isArabic ? 'تعذر إنشاء المؤسسة.' : 'Organization registration failed.')
+        );
+        return;
+      }
+      setEmail(regAdminEmail.trim().toLowerCase());
+      setPassword('');
+      setShowRegister(false);
+      setRegTenantCode('');
+      setRegTenantName('');
+      setRegAdminName('');
+      setRegAdminPassword('');
+      setNotice(
+        isArabic
+          ? `تم إنشاء المؤسسة (${body?.data?.tenant?.tenantCode || ''}) بنجاح. يرجى تسجيل الدخول باستخدام بريد المسؤول.`
+          : `Organization ${body?.data?.tenant?.tenantCode || ''} created. Sign in below with your administrator password.`
+      );
+    } catch {
+      setError(isArabic ? 'تعذر الاتصال بالخادم.' : 'Unable to reach server.');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
   return (
     <div
       dir={isArabic ? 'rtl' : 'ltr'}
@@ -311,6 +366,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 ? isArabic
                   ? 'تهيئة مساحة العمل لأول مرة'
                   : 'Initialize Workspace'
+                : showRegister
+                ? isArabic
+                  ? 'تسجيل مؤسسة جديدة'
+                  : 'Register New Organization'
                 : isArabic
                 ? 'تسجيل الدخول الآمن'
                 : 'Sign in to your workspace'}
@@ -320,6 +379,10 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 ? isArabic
                   ? 'أدخل مفتاح التهيئة المعتمد من الخادم وكلمة مرور قوية.'
                   : 'Provide the server-configured bootstrap secret and a strong password.'
+                : showRegister
+                ? isArabic
+                  ? 'أنشئ مساحة عمل مستقلة لمستأجر جديد مع حساب مسؤول المؤسسة.'
+                  : 'Provision an isolated tenant workspace with a dedicated company administrator account.'
                 : isArabic
                 ? 'استخدم بيانات حساب المؤسسة للوصول إلى الوحدات المحمية.'
                 : 'Enter your enterprise credentials to access protected modules.'}
@@ -438,6 +501,152 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   {isArabic ? 'العودة لتسجيل الدخول' : 'Back to sign in'}
                 </button>
               </form>
+            ) : showRegister ? (
+              <form onSubmit={handleRegisterOrg} className="space-y-3" data-testid="org-register-form">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="reg-tenant-code" className="block text-xs font-semibold text-[#10233F]">
+                      {isArabic ? 'رمز المؤسسة' : 'Organization Code'}
+                    </label>
+                    <input
+                      id="reg-tenant-code"
+                      type="text"
+                      required
+                      minLength={3}
+                      maxLength={40}
+                      value={regTenantCode}
+                      onChange={(e) => setRegTenantCode(e.target.value.toUpperCase())}
+                      placeholder="ACME-GCC"
+                      className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm font-mono text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="reg-country" className="block text-xs font-semibold text-[#10233F]">
+                      {isArabic ? 'الدولة الأساسية' : 'Primary Jurisdiction'}
+                    </label>
+                    <select
+                      id="reg-country"
+                      value={regCountry}
+                      onChange={(e) => setRegCountry(e.target.value)}
+                      className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                    >
+                      <option value="AE">AE — UAE (AED)</option>
+                      <option value="SA">SA — Saudi Arabia (SAR)</option>
+                      <option value="QA">QA — Qatar (QAR)</option>
+                      <option value="BH">BH — Bahrain (BHD)</option>
+                      <option value="OM">OM — Oman (OMR)</option>
+                      <option value="KW">KW — Kuwait (KWD)</option>
+                    </select>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="reg-tenant-name" className="block text-xs font-semibold text-[#10233F]">
+                    {isArabic ? 'اسم المؤسسة' : 'Organization Name'}
+                  </label>
+                  <input
+                    id="reg-tenant-name"
+                    type="text"
+                    required
+                    minLength={2}
+                    value={regTenantName}
+                    onChange={(e) => setRegTenantName(e.target.value)}
+                    placeholder="Al Noor Industrial Holdings"
+                    className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="reg-model" className="block text-xs font-semibold text-[#10233F]">
+                    {isArabic ? 'نموذج التشغيل' : 'Operating Model'}
+                  </label>
+                  <select
+                    id="reg-model"
+                    value={regModel}
+                    onChange={(e) =>
+                      setRegModel(e.target.value as 'SELF_SERVICE_CORPORATE' | 'CONSULTANCY')
+                    }
+                    className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                  >
+                    <option value="SELF_SERVICE_CORPORATE">
+                      {isArabic ? 'شركة ذاتية الخدمة (إدارة داخلية)' : 'Self-Service Corporate'}
+                    </option>
+                    <option value="CONSULTANCY">
+                      {isArabic ? 'مكتب استشارات ضريبية ومحاسبية' : 'Tax & Accounting Consultancy'}
+                    </option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="space-y-1">
+                    <label htmlFor="reg-admin-name" className="block text-xs font-semibold text-[#10233F]">
+                      {isArabic ? 'اسم المسؤول' : 'Admin Full Name'}
+                    </label>
+                    <input
+                      id="reg-admin-name"
+                      type="text"
+                      required
+                      minLength={2}
+                      value={regAdminName}
+                      onChange={(e) => setRegAdminName(e.target.value)}
+                      placeholder="Amina Al Mansoori"
+                      className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="reg-admin-email" className="block text-xs font-semibold text-[#10233F]">
+                      {isArabic ? 'بريد المسؤول' : 'Admin Email'}
+                    </label>
+                    <input
+                      id="reg-admin-email"
+                      type="email"
+                      required
+                      value={regAdminEmail}
+                      onChange={(e) => setRegAdminEmail(e.target.value)}
+                      placeholder="admin@company.ae"
+                      className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="reg-admin-password" className="block text-xs font-semibold text-[#10233F]">
+                    {isArabic ? 'كلمة مرور المسؤول (١٢ حرفاً على الأقل)' : 'Admin Password (min 12 chars)'}
+                  </label>
+                  <input
+                    id="reg-admin-password"
+                    type="password"
+                    required
+                    minLength={12}
+                    value={regAdminPassword}
+                    onChange={(e) => setRegAdminPassword(e.target.value)}
+                    placeholder="Minimum 12 characters"
+                    className="w-full h-10 px-3 rounded-lg border border-[#D8D2C6] bg-[#FAF9F6] text-sm text-[#10233F] focus:outline-none focus:border-[#B8862B] focus:ring-2 focus:ring-[#B8862B]/20"
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full h-10 rounded-lg bg-[#10233F] hover:bg-[#193357] disabled:opacity-60 text-white text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-2"
+                >
+                  <Building2 className="w-4 h-4 text-[#C5963A]" aria-hidden="true" />
+                  <span>
+                    {isLoading
+                      ? isArabic
+                        ? 'جاري إنشاء المؤسسة...'
+                        : 'Creating Organization...'
+                      : isArabic
+                      ? 'إنشاء مساحة العمل'
+                      : 'Create Organization Workspace'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRegister(false);
+                    setError(null);
+                  }}
+                  className="w-full text-xs text-[#5B6B82] hover:text-[#10233F] cursor-pointer"
+                >
+                  {isArabic ? 'العودة لتسجيل الدخول' : 'Back to sign in'}
+                </button>
+              </form>
             ) : (
               <form onSubmit={handleLogin} className="space-y-3">
                 <div className="space-y-1.5">
@@ -497,6 +706,18 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                 >
                   <span>{isLoading ? (isArabic ? 'جاري التحقق...' : 'Signing in...') : isArabic ? 'تسجيل الدخول' : 'Sign In'}</span>
                   <ArrowRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowRegister(true);
+                    setError(null);
+                    setNotice(null);
+                  }}
+                  className="w-full h-9 rounded-lg border border-[#E2DDD2] bg-white hover:bg-[#FAF9F6] text-[#10233F] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                >
+                  <Building2 className="w-3.5 h-3.5 text-[#B8862B]" aria-hidden="true" />
+                  <span>{isArabic ? 'تسجيل مؤسسة جديدة (مستأجر مستقل)' : 'Register New Organization'}</span>
                 </button>
               </form>
             )}

@@ -14,6 +14,24 @@ import type { AuthSessionPayload } from '../components/auth/AuthGate';
 
 export type AuthMode = 'signed_out' | 'authenticated' | 'restricted_preview';
 
+export interface UserOrganizationMembership {
+  id: string;
+  tenantCode: string;
+  tenantName: string;
+  tenantType: string;
+  operatingModel: 'CONSULTANCY' | 'SELF_SERVICE_CORPORATE';
+  primaryCountry: string;
+  defaultCurrency: string;
+  timezone: string;
+  defaultLocale: string;
+  dataResidencyRegion: string;
+  subscriptionTier: string;
+  status: string;
+  roleCode: string;
+  activeEntityCount: number;
+  isCurrent: boolean;
+}
+
 export interface WorkspaceContextValue {
   workspace: IWorkspaceContext;
   jurisdictions: IWorkspaceContext['allAuthorizedJurisdictions'];
@@ -42,6 +60,11 @@ export interface WorkspaceContextValue {
   enterRestrictedPreview: () => void;
   signOut: () => Promise<void>;
   canSwitchPersonas: boolean;
+  // Multi-tenant organization state & switching (real backend session re-issuance)
+  organizations: UserOrganizationMembership[];
+  activeOrganization: UserOrganizationMembership | null;
+  refreshOrganizations: (overrideToken?: string) => Promise<void>;
+  switchOrganization: (tenantId: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
 const authService = AuthorizationService.getInstance();
@@ -153,6 +176,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [refreshToken, setRefreshToken] = useState<string | null>(null);
   const [authEmail, setAuthEmail] = useState<string | null>(null);
+  const [organizations, setOrganizations] = useState<UserOrganizationMembership[]>([]);
 
   // Default strictly to least-privilege preview persona (NEVER SUPER_ADMIN)
   const [currentPersona, setCurrentPersona] = useState<ConsultancyUserPersona>(PREVIEW_PERSONA);
@@ -193,6 +217,28 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const isAuthenticated = authMode === 'authenticated' && Boolean(authToken);
   const isRestrictedPreview = authMode === 'restricted_preview';
   const canSwitchPersonas = isAuthenticated && workspace.isSuperAdmin;
+
+  const refreshOrganizations = useCallback(
+    async (overrideToken?: string) => {
+      const tok = overrideToken || authToken;
+      if (!tok) {
+        setOrganizations([]);
+        return;
+      }
+      try {
+        const res = await fetch('/api/v1/e2e/organizations/mine', {
+          headers: { Authorization: `Bearer ${tok}` },
+        });
+        if (!res.ok) return;
+        const body = await res.json();
+        const orgs = (body?.data?.organizations || []) as UserOrganizationMembership[];
+        setOrganizations(orgs);
+      } catch {
+        // Keep current list on transient network error
+      }
+    },
+    [authToken]
+  );
 
   const completeSignIn = useCallback(
     (session: AuthSessionPayload) => {
@@ -238,6 +284,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           tenantId: session.user.tenantId || resolved.tenantId,
           role: serverRole,
           isSuperAdmin: isServerSuperAdmin,
+          permissions: (session.user.permissions as PermissionCode[]) || resolved.permissions,
         });
       } catch {
         const base = buildSafePreviewWorkspace(currentLang, 'ALL');
@@ -249,8 +296,49 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           permissions: (session.user.permissions as PermissionCode[]) || base.permissions,
         });
       }
+
+      void refreshOrganizations(session.accessToken);
     },
-    [currentLang]
+    [currentLang, refreshOrganizations]
+  );
+
+  const switchOrganization = useCallback(
+    async (tenantId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (!authToken) {
+        return { ok: false, error: 'Sign in required to switch organizations.' };
+      }
+      try {
+        const res = await fetch('/api/v1/e2e/organizations/switch', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${authToken}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ tenantId }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.data?.accessToken) {
+          return {
+            ok: false,
+            error: body?.error?.message || 'Unable to switch organization.',
+          };
+        }
+        completeSignIn({
+          accessToken: body.data.accessToken,
+          refreshToken: body.data.refreshToken,
+          user: body.data.user,
+        });
+        if (body.data.tenant?.operatingModel === 'CONSULTANCY') {
+          setWorkspaceMode('practice');
+        } else if (body.data.tenant?.operatingModel === 'SELF_SERVICE_CORPORATE') {
+          setWorkspaceMode('business');
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Network error while switching organization.' };
+      }
+    },
+    [authToken, completeSignIn, setWorkspaceMode]
   );
 
   const enterRestrictedPreview = useCallback(() => {
@@ -276,6 +364,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     setAuthToken(null);
     setRefreshToken(null);
     setAuthEmail(null);
+    setOrganizations([]);
     setAuthMode('signed_out');
     setCurrentPersona(PREVIEW_PERSONA);
     setWorkspace(buildSafePreviewWorkspace(currentLang, 'ALL'));
@@ -360,6 +449,11 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [workspace.defaultCurrency.isoCode, currentLang]
   );
 
+  const activeOrganization = useMemo(
+    () => organizations.find((o) => o.isCurrent) || organizations.find((o) => o.id === workspace.tenantId) || null,
+    [organizations, workspace.tenantId]
+  );
+
   const value = useMemo<WorkspaceContextValue>(() => {
     return {
       workspace,
@@ -388,6 +482,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       enterRestrictedPreview,
       signOut,
       canSwitchPersonas,
+      organizations,
+      activeOrganization,
+      refreshOrganizations,
+      switchOrganization,
     };
   }, [
     workspace,
@@ -411,6 +509,10 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     enterRestrictedPreview,
     signOut,
     canSwitchPersonas,
+    organizations,
+    activeOrganization,
+    refreshOrganizations,
+    switchOrganization,
   ]);
 
   return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;

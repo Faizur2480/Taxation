@@ -570,6 +570,56 @@ export class SqlitePlatformStore {
         created_at TEXT NOT NULL
       );
 
+      CREATE TABLE IF NOT EXISTS e2e_branches (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        legal_entity_id TEXT NOT NULL REFERENCES e2e_legal_entities(id),
+        branch_code TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        name_ar TEXT,
+        country_code TEXT NOT NULL,
+        city TEXT,
+        address TEXT,
+        license_number TEXT,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_at TEXT NOT NULL,
+        updated_at TEXT,
+        UNIQUE(tenant_id, branch_code)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_departments (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        legal_entity_id TEXT REFERENCES e2e_legal_entities(id),
+        branch_id TEXT REFERENCES e2e_branches(id),
+        department_code TEXT NOT NULL,
+        name_en TEXT NOT NULL,
+        name_ar TEXT,
+        head_user_id TEXT REFERENCES e2e_users(id),
+        cost_center TEXT,
+        status TEXT NOT NULL DEFAULT 'ACTIVE',
+        created_at TEXT NOT NULL,
+        updated_at TEXT,
+        UNIQUE(tenant_id, department_code)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_organization_invitations (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        email TEXT NOT NULL,
+        full_name TEXT,
+        role_code TEXT NOT NULL,
+        jurisdiction_code TEXT NOT NULL DEFAULT 'ALL',
+        scope_type TEXT NOT NULL DEFAULT 'ALL_TENANT',
+        scope_id TEXT,
+        token_hash TEXT NOT NULL UNIQUE,
+        status TEXT NOT NULL DEFAULT 'PENDING',
+        invited_by TEXT NOT NULL REFERENCES e2e_users(id),
+        expires_at TEXT NOT NULL,
+        accepted_at TEXT,
+        created_at TEXT NOT NULL
+      );
+
       CREATE INDEX IF NOT EXISTS idx_refresh_family ON e2e_refresh_tokens(family_id);
       CREATE INDEX IF NOT EXISTS idx_refresh_access_hash ON e2e_refresh_tokens(access_token_hash);
       CREATE INDEX IF NOT EXISTS idx_tax_rules_lookup ON e2e_tax_rules(jurisdiction, tax_type, approval_status, effective_from);
@@ -579,13 +629,59 @@ export class SqlitePlatformStore {
       CREATE INDEX IF NOT EXISTS idx_e2e_je_tenant ON e2e_journal_entries(tenant_id, legal_entity_id, status);
       CREATE INDEX IF NOT EXISTS idx_plugin_install_tenant ON e2e_tenant_plugin_installations(tenant_id, status);
       CREATE INDEX IF NOT EXISTS idx_integration_sync_tenant ON e2e_integration_sync_logs(tenant_id, created_at);
+      CREATE INDEX IF NOT EXISTS idx_branches_tenant_entity ON e2e_branches(tenant_id, legal_entity_id, status);
+      CREATE INDEX IF NOT EXISTS idx_departments_tenant_entity ON e2e_departments(tenant_id, legal_entity_id, status);
+      CREATE INDEX IF NOT EXISTS idx_org_invites_tenant_email ON e2e_organization_invitations(tenant_id, email, status);
     `);
+
+    const tenantColumns: Array<[string, string]> = [
+      ['operating_model', "TEXT NOT NULL DEFAULT 'SELF_SERVICE_CORPORATE'"],
+      ['primary_country', "TEXT NOT NULL DEFAULT 'AE'"],
+      ['default_currency', "TEXT NOT NULL DEFAULT 'AED'"],
+      ['timezone', "TEXT NOT NULL DEFAULT 'Asia/Dubai'"],
+      ['default_locale', "TEXT NOT NULL DEFAULT 'en'"],
+      ['subscription_tier', "TEXT NOT NULL DEFAULT 'ENTERPRISE'"],
+      ['contact_email', 'TEXT'],
+      ['website', 'TEXT'],
+      ['updated_at', 'TEXT'],
+      ['suspended_at', 'TEXT'],
+      ['suspension_reason', 'TEXT'],
+    ];
+    for (const [col, def] of tenantColumns) {
+      if (!this.hasColumn('e2e_tenants', col)) {
+        this.db.exec(`ALTER TABLE e2e_tenants ADD COLUMN ${col} ${def};`);
+      }
+    }
+
+    const companyColumns: Array<[string, string]> = [
+      ['parent_company_id', 'TEXT'],
+      ['status', "TEXT NOT NULL DEFAULT 'ACTIVE'"],
+      ['updated_at', 'TEXT'],
+    ];
+    for (const [col, def] of companyColumns) {
+      if (!this.hasColumn('e2e_companies', col)) {
+        this.db.exec(`ALTER TABLE e2e_companies ADD COLUMN ${col} ${def};`);
+      }
+    }
+
+    const entityColumns: Array<[string, string]> = [
+      ['parent_entity_id', 'TEXT'],
+      ['entity_type', "TEXT NOT NULL DEFAULT 'SUBSIDIARY'"],
+      ['legal_name_ar', 'TEXT'],
+      ['updated_at', 'TEXT'],
+    ];
+    for (const [col, def] of entityColumns) {
+      if (!this.hasColumn('e2e_legal_entities', col)) {
+        this.db.exec(`ALTER TABLE e2e_legal_entities ADD COLUMN ${col} ${def};`);
+      }
+    }
 
     const now = new Date().toISOString();
     const recordMig = this.db.prepare(`INSERT OR IGNORE INTO schema_migrations (version, description, applied_at) VALUES (?, ?, ?)`);
     recordMig.run('001_core_e2e', 'Initial durable SQLite WAL schema with immutable audit triggers', now);
     recordMig.run('002_wave_bcd_governance', 'Refresh tokens, 6-GCC rule governance, compliance obligations, document versioning/legal hold, idempotency keys, FX rates, hybrid RAG', now);
     recordMig.run('003_plugin_manager_and_session_linkage', 'Plugin Manager tenant installations, sync audit logs, and refresh-to-access session linkage', now);
+    recordMig.run('004_multi_tenant_org_management', 'Organization settings, operating model, suspension, company/entity hierarchies, branches, departments, and invitations', now);
   }
 
   private tokenize(text: string): string[] {
@@ -733,6 +829,53 @@ export class SqlitePlatformStore {
       insComp.run('cmp-obl-sa-wht-m10', SEEDED_TENANT_A, SEEDED_ENTITY_SA, 'SA', 'WHT', 'KSA ZATCA Monthly Withholding Tax Return', '2026-10', '2026-11-10', '2026-11-10', 'SAR', now, now);
       insComp.run('cmp-obl-ae-cit-fy26', SEEDED_TENANT_A, SEEDED_ENTITY_AE, 'AE', 'CIT', 'UAE Corporate Tax Annual Return FY2026', 'FY2026', '2027-09-30', '2027-09-30', 'AED', now, now);
     }
+
+    // 5. Seed initial branches & departments for multi-tenant org management (idempotent)
+    const branchCnt = (this.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_branches`).get() as { cnt: number }).cnt;
+    if (branchCnt === 0) {
+      const hasAe = this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ?`).get(SEEDED_ENTITY_AE);
+      const hasSa = this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ?`).get(SEEDED_ENTITY_SA);
+      const hasB = this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ?`).get(SEEDED_ENTITY_B);
+      const insBranch = this.db.prepare(
+        `INSERT OR IGNORE INTO e2e_branches (id, tenant_id, legal_entity_id, branch_code, name_en, name_ar, country_code, city, address, license_number, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      );
+      if (hasAe) {
+        insBranch.run('br-ae-dxb-hq', SEEDED_TENANT_A, SEEDED_ENTITY_AE, 'AE-DXB-HQ', 'Dubai DIFC Headquarters', 'المقر الرئيسي - مركز دبي المالي', 'AE', 'Dubai', 'Gate Village Building 4, DIFC', 'DED-DXB-4019-HQ', now, now);
+        insBranch.run('br-ae-auh-01', SEEDED_TENANT_A, SEEDED_ENTITY_AE, 'AE-AUH-01', 'Abu Dhabi ADGM Office', 'مكتب أبوظبي العالمي', 'AE', 'Abu Dhabi', 'Al Maryah Island, Tower 2', 'ADGM-2026-102', now, now);
+      }
+      if (hasSa) {
+        insBranch.run('br-sa-ruh-hq', SEEDED_TENANT_A, SEEDED_ENTITY_SA, 'SA-RUH-HQ', 'Riyadh KAFD Operations', 'مكتب عمليات الرياض - كافد', 'SA', 'Riyadh', 'King Abdullah Financial District, Parcel 3.04', 'MISA-RUH-8821', now, now);
+      }
+      if (hasB) {
+        insBranch.run('br-b-dxb-01', SEEDED_TENANT_B, SEEDED_ENTITY_B, 'CMP-DXB-01', 'Competitor Dubai Branch', 'فرع المنافس - دبي', 'AE', 'Dubai', 'Business Bay, Tower A', 'DED-CMP-9999', now, now);
+      }
+    }
+
+    const deptCnt = (this.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_departments`).get() as { cnt: number }).cnt;
+    if (deptCnt === 0) {
+      const hasAe = this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ?`).get(SEEDED_ENTITY_AE);
+      const hasSa = this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ?`).get(SEEDED_ENTITY_SA);
+      const insDept = this.db.prepare(
+        `INSERT OR IGNORE INTO e2e_departments (id, tenant_id, legal_entity_id, branch_id, department_code, name_en, name_ar, head_user_id, cost_center, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`
+      );
+      if (hasAe) {
+        insDept.run('dept-ae-tax', SEEDED_TENANT_A, SEEDED_ENTITY_AE, 'br-ae-dxb-hq', 'FIN-TAX', 'Tax & Regulatory Compliance', 'الضرائب والامتثال التنظيمي', 'u-director', 'CC-TAX-01', now, now);
+        insDept.run('dept-ae-gl', SEEDED_TENANT_A, SEEDED_ENTITY_AE, 'br-ae-dxb-hq', 'FIN-GL', 'Financial Accounting & GL', 'المحاسبة المالية والأستاذ العام', 'u-accountant', 'CC-FIN-01', now, now);
+      }
+      if (hasSa) {
+        insDept.run('dept-sa-ops', SEEDED_TENANT_A, SEEDED_ENTITY_SA, 'br-sa-ruh-hq', 'KSA-OPS', 'Saudi Finance Operations', 'العمليات المالية - السعودية', null, 'CC-KSA-01', now, now);
+      }
+    }
+
+    // Backfill operating metadata for seeded tenants only if unset
+    this.db
+      .prepare(`UPDATE e2e_tenants SET operating_model = 'SELF_SERVICE_CORPORATE', primary_country = 'AE', default_currency = 'AED', timezone = 'Asia/Dubai' WHERE id = ? AND updated_at IS NULL`)
+      .run(SEEDED_TENANT_A);
+    this.db
+      .prepare(`UPDATE e2e_tenants SET operating_model = 'SELF_SERVICE_CORPORATE', primary_country = 'AE', default_currency = 'AED', timezone = 'Asia/Dubai' WHERE id = ? AND updated_at IS NULL`)
+      .run(SEEDED_TENANT_B);
   }
 
   public addRagSourceInternal(

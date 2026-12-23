@@ -36,6 +36,7 @@ import { RegulatoryEngineView } from './components/views/RegulatoryEngineView';
 import { NotificationQueueView } from './components/views/NotificationQueueView';
 import { AccountingView } from './components/views/AccountingView';
 import { ClientsCompaniesView } from './components/views/ClientsCompaniesView';
+import { OrganizationManagementView } from './components/views/OrganizationManagementView';
 import { WorkflowApprovalsView } from './components/views/WorkflowApprovalsView';
 import { RiskCenterView } from './components/views/RiskCenterView';
 import { ExecutiveReportsView } from './components/views/ExecutiveReportsView';
@@ -67,6 +68,7 @@ function AppContent() {
     canSwitchPersonas,
     completeSignIn,
     enterRestrictedPreview,
+    activeOrganization,
   } = useWorkspace();
 
   const isRTL = currentLang === 'ar';
@@ -99,6 +101,36 @@ function AppContent() {
 
   // Organization (Tenant) & Legal Entity State
   const [currentOrg, setCurrentOrg] = useState<OrganizationTenant>(DEMO_ORGANIZATIONS[0]);
+  useEffect(() => {
+    if (isAuthenticated && activeOrganization) {
+      const countryInfo: Record<string, { name: string; flag: string }> = {
+        AE: { name: 'United Arab Emirates', flag: '🇦🇪' },
+        SA: { name: 'Saudi Arabia', flag: '🇸🇦' },
+        QA: { name: 'Qatar', flag: '🇶🇦' },
+        BH: { name: 'Bahrain', flag: '🇧🇭' },
+        OM: { name: 'Oman', flag: '🇴🇲' },
+        KW: { name: 'Kuwait', flag: '🇰🇼' },
+      };
+      const ci = countryInfo[activeOrganization.primaryCountry] || { name: activeOrganization.primaryCountry || 'GCC', flag: '🏢' };
+      const tierMap: Record<string, OrganizationTenant['tier']> = {
+        HOLDING_GROUP: 'Holding Group',
+        ENTERPRISE: 'Enterprise',
+        STARTER: 'Enterprise',
+        GROWTH: 'Enterprise',
+      };
+      setCurrentOrg({
+        id: activeOrganization.id,
+        nameEn: activeOrganization.tenantName,
+        nameAr: activeOrganization.tenantName,
+        country: ci.name,
+        flag: ci.flag,
+        entityCount: activeOrganization.activeEntityCount || 0,
+        currency: activeOrganization.defaultCurrency || 'AED',
+        tier: tierMap[activeOrganization.subscriptionTier] || 'Enterprise',
+        status: activeOrganization.status === 'ACTIVE' ? 'ACTIVE' : 'AUDIT_PENDING',
+      });
+    }
+  }, [isAuthenticated, activeOrganization]);
   const [entities] = useState<LegalEntity[]>(() =>
     new CompanyEntityService().listEntities(DEMO_TENANT.id)
   );
@@ -370,10 +402,17 @@ function AppContent() {
         );
 
       case 'companies':
+        return (
+          <OrganizationManagementView
+            currentLang={currentLang}
+            initialTab="overview"
+          />
+        );
+
       case 'entities':
         return (
           <ClientsCompaniesView
-            mode={currentRoute}
+            mode="entities"
             clients={visibleClients}
             entities={entities}
             selectedCountry={selectedCountry}

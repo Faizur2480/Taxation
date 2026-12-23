@@ -16,6 +16,11 @@ import {
 } from '../../persistence/SqlitePlatformStore';
 import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceService';
 import { registerEnterpriseRoutes } from './enterprise.router';
+import {
+  registerPublicOrganizationRoutes,
+  registerOrganizationRoutes,
+  listTenantMembershipsForUser,
+} from './organizations.router';
 import { OidcSsoAdapter } from '../../common/auth/OidcSsoAdapter';
 import { getCachedRs256SigningKeys } from '../../common/auth/jwt-key-manager';
 import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
@@ -197,6 +202,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     }
 
     const role = session.role_code as E2ERole;
+    const activeTenant = store.db
+      .prepare(`SELECT status FROM e2e_tenants WHERE id = ?`)
+      .get(session.tenant_id) as { status: string } | undefined;
+    if (!activeTenant) {
+      return res.status(401).json({ success: false, error: { code: 'TENANT_NOT_FOUND', message: 'Organization not found.' } });
+    }
+    if (activeTenant.status === 'SUSPENDED' && role !== 'SUPER_ADMIN') {
+      return res.status(403).json({ success: false, error: { code: 'TENANT_SUSPENDED', message: 'This organization is currently suspended.' } });
+    }
     req.e2eUser = {
       id: user.id,
       email: user.email,
@@ -412,9 +426,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       }
 
       const mem = store.db
-        .prepare(`SELECT * FROM e2e_memberships WHERE user_id = ? AND is_active = 1 LIMIT 1`)
+        .prepare(`SELECT m.*, t.status AS tenant_status FROM e2e_memberships m JOIN e2e_tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.is_active = 1 AND (t.status != 'SUSPENDED' OR m.role_code = 'SUPER_ADMIN') ORDER BY m.created_at ASC LIMIT 1`)
         .get(user.id) as any;
       if (!mem) {
+        const anyMem = store.db
+          .prepare(`SELECT t.status FROM e2e_memberships m JOIN e2e_tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.is_active = 1 LIMIT 1`)
+          .get(user.id) as any;
+        if (anyMem && anyMem.status === 'SUSPENDED') {
+          throw { statusCode: 403, code: 'TENANT_SUSPENDED', message: 'Your organization is currently suspended. Contact your platform administrator.' };
+        }
         throw { statusCode: 401, code: 'INVALID_CREDENTIALS', message: 'Invalid email or password.' };
       }
 
@@ -543,6 +563,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     res.json({ success: true, data: OidcSsoAdapter.getStatus() });
   });
 
+  // Public self-service organization registration (always creates isolated new tenant)
+  registerPublicOrganizationRoutes(router, store);
+
   // Protected routes below
   router.use(requireE2EAuth);
 
@@ -576,11 +599,14 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
   router.get('/auth/me', (req: E2ERequest, res) => {
     const u = req.e2eUser!;
-    const tenant = store.db.prepare(`SELECT id, tenant_code, tenant_name, data_residency_region, retention_years FROM e2e_tenants WHERE id = ?`).get(u.tenantId);
+    const tenant = store.db
+      .prepare(`SELECT id, tenant_code, tenant_name, tenant_type, operating_model, primary_country, default_currency, timezone, default_locale, data_residency_region, retention_years, subscription_tier, status FROM e2e_tenants WHERE id = ?`)
+      .get(u.tenantId);
     const assignments = store.db
       .prepare(`SELECT role_code, jurisdiction_code, scope_type, scope_id, status, starts_at, expires_at FROM e2e_role_assignments WHERE tenant_id = ? AND user_id = ?`)
       .all(u.tenantId, u.id);
-    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments } });
+    const memberships = listTenantMembershipsForUser(store, u.id);
+    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments, memberships } });
   });
 
   router.post('/auth/mfa/enroll', (req: E2ERequest, res) => {
@@ -1954,6 +1980,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     const result = store.verifyAuditChain(u.tenantId);
     res.json({ success: true, data: result });
   });
+
+  // Register Multi-Tenancy & Organization Management routes
+  registerOrganizationRoutes(router, store, requirePerm, signRs256Jwt);
 
   // Register Wave C-F enterprise routes (tax rules, FX, reversals, locking, reconciliation, compliance, legal hold, RAG, backup)
   registerEnterpriseRoutes(router, store, requirePerm);

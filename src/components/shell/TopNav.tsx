@@ -65,7 +65,17 @@ export const TopNav: React.FC<TopNavProps> = ({
   onOpenCommandPalette,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { financialPeriod, setFinancialPeriod, isRestrictedPreview } = useWorkspace();
+  const {
+    financialPeriod,
+    setFinancialPeriod,
+    isRestrictedPreview,
+    isAuthenticated,
+    organizations,
+    activeOrganization,
+    switchOrganization,
+  } = useWorkspace();
+
+  const hasLiveOrgs = isAuthenticated && organizations.length > 0;
 
   return (
     <header className="h-[68px] px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-20 flex items-center justify-between gap-3 no-print">
@@ -80,23 +90,51 @@ export const TopNav: React.FC<TopNavProps> = ({
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
-        {/* Organization Selector */}
+        {/* Organization Selector (live multi-tenant switcher when authenticated) */}
         <div className="relative flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
           <Building2 className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-2" aria-hidden="true" />
           <select
             aria-label={isArabic ? 'اختر المؤسسة' : 'Select organization'}
-            value={currentOrg.id}
+            value={hasLiveOrgs ? (activeOrganization?.id || organizations[0].id) : currentOrg.id}
             onChange={(e) => {
-              const found = DEMO_ORGANIZATIONS.find((o) => o.id === e.target.value);
-              if (found) onSelectOrg(found);
+              const targetId = e.target.value;
+              if (hasLiveOrgs) {
+                void switchOrganization(targetId).then((res) => {
+                  if (res.ok) {
+                    const org = organizations.find((o) => o.id === targetId);
+                    if (org) {
+                      onSelectOrg({
+                        id: org.id,
+                        nameEn: org.tenantName,
+                        nameAr: org.tenantName,
+                        country: org.primaryCountry,
+                        flag: org.primaryCountry,
+                        entityCount: org.activeEntityCount,
+                        currency: org.defaultCurrency,
+                        tier: org.operatingModel === 'CONSULTANCY' ? 'Enterprise' : 'Holding Group',
+                        status: org.status === 'ACTIVE' ? 'ACTIVE' : 'AUDIT_PENDING',
+                      });
+                    }
+                  }
+                });
+              } else {
+                const found = DEMO_ORGANIZATIONS.find((o) => o.id === targetId);
+                if (found) onSelectOrg(found);
+              }
             }}
-            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[175px] truncate"
+            className="appearance-none bg-transparent text-[13px] font-medium text-[var(--text-primary)] pe-5 focus:outline-none cursor-pointer max-w-[140px] sm:max-w-[195px] truncate"
           >
-            {DEMO_ORGANIZATIONS.map((org) => (
-              <option key={org.id} value={org.id}>
-                {isArabic ? org.nameAr : org.nameEn}
-              </option>
-            ))}
+            {hasLiveOrgs
+              ? organizations.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {org.tenantName} ({org.roleCode})
+                  </option>
+                ))
+              : DEMO_ORGANIZATIONS.map((org) => (
+                  <option key={org.id} value={org.id}>
+                    {isArabic ? org.nameAr : org.nameEn}
+                  </option>
+                ))}
           </select>
           <ChevronDown
             className="w-3.5 h-3.5 text-[var(--text-muted)] pointer-events-none absolute end-2.5"

@@ -2688,6 +2688,13 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         taxExposure: minorToDecimalString(j.taxExposureMinor, j.currency),
       }));
 
+      const activeClientsCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_clients WHERE tenant_id = ? AND lifecycle_stage != 'ARCHIVED'`).get(u.tenantId) as any)?.cnt ?? 0;
+      const activeEngagementsCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_engagements WHERE tenant_id = ? AND status IN ('ACTIVE','IN_REVIEW')`).get(u.tenantId) as any)?.cnt ?? 0;
+      const approvedMinutes = (store.db.prepare(`SELECT COALESCE(SUM(minutes), 0) AS mins FROM e2e_timesheets WHERE tenant_id = ? AND status = 'APPROVED'`).get(u.tenantId) as any)?.mins ?? 0;
+      const practiceFin = store.db.prepare(`SELECT COALESCE(SUM(total_minor), 0) AS billed, COALESCE(SUM(paid_minor), 0) AS collected FROM e2e_consultancy_invoices WHERE tenant_id = ? AND status != 'VOID'`).get(u.tenantId) as any;
+      const activeUsersCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_memberships WHERE tenant_id = ? AND is_active = 1`).get(u.tenantId) as any)?.cnt ?? 0;
+      const tenantMeta = store.db.prepare(`SELECT operating_model, subscription_tier, status FROM e2e_tenants WHERE id = ?`).get(u.tenantId) as any;
+
       res.json({
         success: true,
         data: {
@@ -2718,6 +2725,19 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           jurisdictionBreakdown,
           reconciliation,
           priorityActions,
+          practiceMetrics: {
+            activeClientsCount: Number(activeClientsCount),
+            activeEngagementsCount: Number(activeEngagementsCount),
+            approvedTimesheetHours: Number((Number(approvedMinutes) / 60).toFixed(2)),
+            practiceBilledMinor: Number(practiceFin?.billed || 0),
+            practiceCollectedMinor: Number(practiceFin?.collected || 0),
+          },
+          tenantMetrics: {
+            operatingModel: tenantMeta?.operating_model || 'SELF_SERVICE_CORPORATE',
+            subscriptionTier: tenantMeta?.subscription_tier || 'STARTER',
+            tenantStatus: tenantMeta?.status || 'ACTIVE',
+            activeUsersCount: Number(activeUsersCount),
+          },
           auditIntegrity: auditIntegrity
             ? {
                 valid: Boolean(auditIntegrity.isValid),

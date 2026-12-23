@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import * as echarts from 'echarts';
 import {
   Calendar as CalendarIcon,
@@ -28,6 +28,7 @@ import { Language } from '../../i18n/translations';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { CountryFlagIcon } from '../country';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface ComplianceCalendarViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -42,6 +43,7 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
 }) => {
   const isArabic = currentLang === 'ar';
   const { isDark } = useTheme();
+  const { isAuthenticated, apiFetch } = useWorkspace();
   const complianceService = ComplianceCalendarService.getInstance();
 
   const [activeViewMode, setActiveViewMode] = useState<'MONTH' | 'QUARTER' | 'YEAR' | 'MOBILE_TIMELINE'>('MONTH');
@@ -50,13 +52,64 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
   const [filingReferenceInput, setFilingReferenceInput] = useState<string>('');
   const [isFilingModalOpen, setIsFilingModalOpen] = useState<boolean>(false);
   const [activeFilingTask, setActiveFilingTask] = useState<ComplianceObligationItem | null>(null);
+  const [liveObligations, setLiveObligations] = useState<ComplianceObligationItem[]>([]);
+  const [filingError, setFilingError] = useState<string | null>(null);
 
-  // Fetch summary and items from Compliance Calendar Engine
+  const fetchLiveObligations = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const res = await apiFetch('/api/v1/e2e/compliance/obligations');
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success && Array.isArray(body.data)) {
+        const mapped: ComplianceObligationItem[] = body.data.map((o: any) => ({
+          taskId: o.id,
+          titleEn: o.obligation_name,
+          titleAr: o.obligation_name,
+          entityName: o.legal_name_en || o.legal_entity_id,
+          jurisdiction: (o.jurisdiction || 'AE') as GCCJurisdiction,
+          taxType: o.tax_type || 'VAT',
+          period: o.period_code || '',
+          statutoryDeadline: o.due_date,
+          daysRemaining: Number(o.daysUntilDue ?? 0),
+          status: (o.status === 'FILED' || o.status === 'PAID_RECONCILED'
+            ? 'FILED'
+            : o.reminderLevel === 'OVERDUE'
+              ? 'OVERDUE'
+              : o.reminderLevel === 'URGENT'
+                ? 'DUE_SOON'
+                : 'UPCOMING') as ComplianceTaskStatus,
+          authorityName: o.jurisdiction,
+          portalName: 'Authority Portal',
+          filingReference: o.filing_reference || undefined,
+        }));
+        setLiveObligations(mapped);
+      }
+    } catch {
+      // Keep UI responsive
+    }
+  }, [isAuthenticated, apiFetch]);
+
+  useEffect(() => {
+    void fetchLiveObligations();
+  }, [fetchLiveObligations]);
+
+  // Fetch summary and items: persisted API in authenticated mode, ComplianceCalendarService in preview
   const summary = useMemo(() => {
+    if (isAuthenticated) {
+      const filtered = liveObligations.filter((o) => selectedCountry === 'ALL' || o.jurisdiction === selectedCountry);
+      return {
+        totalObligations: filtered.length,
+        filedCount: filtered.filter((o) => o.status === 'FILED').length,
+        dueWithin7DaysCount: filtered.filter((o) => o.daysRemaining >= 0 && o.daysRemaining <= 7 && o.status !== 'FILED').length,
+        overdueCount: filtered.filter((o) => o.status === 'OVERDUE').length,
+        totalEstimatedLiability: 0,
+        obligations: filtered,
+      };
+    }
     return complianceService.getCalendarSummary({
       jurisdiction: selectedCountry === 'ALL' ? 'ALL' : (selectedCountry as GCCJurisdiction),
     });
-  }, [selectedCountry, activeFilingTask]);
+  }, [isAuthenticated, liveObligations, selectedCountry, activeFilingTask]);
 
   const mobileView = useMemo(() => {
     return complianceService.getMobileCalendarView(selectedCountry === 'ALL' ? 'ALL' : (selectedCountry as GCCJurisdiction));
@@ -152,8 +205,25 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
     setIsFilingModalOpen(true);
   };
 
-  const handleConfirmFiling = () => {
+  const handleConfirmFiling = async () => {
     if (activeFilingTask && filingReferenceInput.trim()) {
+      if (isAuthenticated) {
+        setFilingError(null);
+        const res = await apiFetch(`/api/v1/e2e/compliance/obligations/${activeFilingTask.taskId}/transition`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'FILED', filingReference: filingReferenceInput.trim() }),
+        });
+        const body = await res.json().catch(() => null);
+        if (!res.ok || !body?.success) {
+          setFilingError(body?.error?.message || 'Failed to record filing outcome.');
+          return;
+        }
+        await fetchLiveObligations();
+        setIsFilingModalOpen(false);
+        setActiveFilingTask(null);
+        return;
+      }
       complianceService.completeObligation(activeFilingTask.taskId, filingReferenceInput);
       setIsFilingModalOpen(false);
       setActiveFilingTask(null);

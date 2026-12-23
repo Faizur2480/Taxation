@@ -51,6 +51,13 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'DUE_SOON' | 'AUDIT_IN_PROGRESS'>('ALL');
   const [liveEngagements, setLiveEngagements] = useState<any[]>([]);
   const [liveClients, setLiveClients] = useState<any[]>([]);
+  const [liveInvoices, setLiveInvoices] = useState<any[]>([]);
+  const [invClientId, setInvClientId] = useState('');
+  const [invEngId, setInvEngId] = useState('');
+  const [invAmount, setInvAmount] = useState('15000');
+  const [invDesc, setInvDesc] = useState('GCC Tax Advisory & Filing Retainer');
+  const [liveTasks, setLiveTasks] = useState<any[]>([]);
+  const [liveTimesheets, setLiveTimesheets] = useState<any[]>([]);
   const [orgMembers, setOrgMembers] = useState<Array<{ id: string; fullName: string; roleCode: string }>>([]);
   const [showCreateEng, setShowCreateEng] = useState(false);
   const [engClientId, setEngClientId] = useState('');
@@ -59,8 +66,12 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   const [engManagerId, setEngManagerId] = useState('');
   const [engNotice, setEngNotice] = useState<string | null>(null);
   const [engError, setEngError] = useState<string | null>(null);
+  const [newTaskTitle, setNewTaskTitle] = useState('');
+  const [newTaskEngId, setNewTaskEngId] = useState('');
+  const [newTaskAssigneeId, setNewTaskAssigneeId] = useState('');
   const [timeLogs, setTimeLogs] = useState<TimeLogEntry[]>([]);
   const [logClientId, setLogClientId] = useState<string>(clients[0]?.id || '');
+  const [logEngId, setLogEngId] = useState<string>('');
   const [logWorkstream, setLogWorkstream] = useState('VAT Return Review');
   const [logHours, setLogHours] = useState('1.5');
   const [logBillable, setLogBillable] = useState(true);
@@ -68,21 +79,31 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   const fetchPracticeData = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
-      const [engRes, cliRes, memRes] = await Promise.all([
+      const [engRes, cliRes, memRes, tskRes, tsRes, invRes] = await Promise.all([
         apiFetch('/api/v1/e2e/engagements'),
         apiFetch('/api/v1/e2e/clients'),
         apiFetch('/api/v1/e2e/organizations/members'),
+        apiFetch('/api/v1/e2e/tasks'),
+        apiFetch('/api/v1/e2e/timesheets'),
+        apiFetch('/api/v1/e2e/practice/invoices'),
       ]);
       const engBody = await engRes.json().catch(() => null);
       if (engRes.ok && engBody?.success) {
-        setLiveEngagements(engBody.data?.engagements || []);
+        const engs = engBody.data?.engagements || [];
+        setLiveEngagements(engs);
+        if (engs.length > 0 && !logEngId) setLogEngId(engs[0].id);
+        if (engs.length > 0 && !newTaskEngId) setNewTaskEngId(engs[0].id);
       }
       const cliBody = await cliRes.json().catch(() => null);
       if (cliRes.ok && cliBody?.success) {
         const list = cliBody.data?.clients || [];
         setLiveClients(list);
         if (list.length > 0 && !engClientId) setEngClientId(list[0].id);
+        if (list.length > 0 && !logClientId) setLogClientId(list[0].id);
+        if (list.length > 0 && !invClientId) setInvClientId(list[0].id);
       }
+      const invBody = await invRes.json().catch(() => null);
+      if (invRes.ok && invBody?.success) setLiveInvoices(invBody.data?.invoices || []);
       const memBody = await memRes.json().catch(() => null);
       if (memRes.ok && memBody?.success) {
         setOrgMembers(
@@ -93,10 +114,14 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
           }))
         );
       }
+      const tskBody = await tskRes.json().catch(() => null);
+      if (tskRes.ok && tskBody?.success) setLiveTasks(tskBody.data?.tasks || []);
+      const tsBody = await tsRes.json().catch(() => null);
+      if (tsRes.ok && tsBody?.success) setLiveTimesheets(tsBody.data?.timesheets || []);
     } catch {
       // Keep UI responsive
     }
-  }, [isAuthenticated, apiFetch, engClientId]);
+  }, [isAuthenticated, apiFetch, engClientId, logClientId, logEngId, newTaskEngId]);
 
   useEffect(() => {
     void fetchPracticeData();
@@ -222,11 +247,34 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
     }));
   }, [clients, isAr]);
 
-  const handleAddTimeLog = (e: React.FormEvent) => {
+  const handleAddTimeLog = async (e: React.FormEvent) => {
     e.preventDefault();
-    const client = clients.find((c) => c.id === logClientId) || clients[0];
     const hrs = Number(logHours);
-    if (!client || !hrs || hrs <= 0) return;
+    if (!hrs || hrs <= 0) return;
+    if (isAuthenticated) {
+      setEngError(null);
+      const res = await apiFetch('/api/v1/e2e/timesheets', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          clientId: logClientId || undefined,
+          engagementId: logEngId || undefined,
+          hours: hrs,
+          billable: logBillable,
+          description: logWorkstream.trim() || 'Advisory Review',
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        setEngError(body?.error?.message || 'Failed to record timesheet entry.');
+        return;
+      }
+      setEngNotice('Recorded persisted timesheet entry (DRAFT).');
+      await fetchPracticeData();
+      return;
+    }
+    const client = clients.find((c) => c.id === logClientId) || clients[0];
+    if (!client) return;
     setTimeLogs((prev) => [
       {
         id: `TL-${Date.now().toString().slice(-5)}`,
@@ -239,6 +287,53 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
       },
       ...prev,
     ]);
+  };
+
+  const handleCreateTask = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated || !newTaskTitle.trim()) return;
+    setEngError(null);
+    const res = await apiFetch('/api/v1/e2e/tasks', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: newTaskTitle.trim(),
+        engagementId: newTaskEngId || undefined,
+        assignedToUserId: newTaskAssigneeId || undefined,
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.success) {
+      setEngError(body?.error?.message || 'Failed to create task.');
+      return;
+    }
+    setNewTaskTitle('');
+    setEngNotice(`Created task "${body.data.title}".`);
+    await fetchPracticeData();
+  };
+
+  const handleSubmitTimesheet = async (id: string) => {
+    const res = await apiFetch(`/api/v1/e2e/timesheets/${id}/submit`, { method: 'POST' });
+    if (res.ok) {
+      setEngNotice('Timesheet submitted for manager approval.');
+      await fetchPracticeData();
+    }
+  };
+
+  const handleTimesheetDecision = async (id: string, decision: 'APPROVED' | 'REJECTED') => {
+    setEngError(null);
+    const res = await apiFetch(`/api/v1/e2e/timesheets/${id}/decision`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ decision }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.success) {
+      setEngError(body?.error?.message || 'Timesheet decision failed.');
+      return;
+    }
+    setEngNotice(`Timesheet ${decision}.`);
+    await fetchPracticeData();
   };
 
   const clientCountByCountryOption: echarts.EChartsOption = useMemo(() => {
@@ -525,8 +620,9 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   }
 
   if (section === 'tasks-timesheets') {
-    const totalHours = timeLogs.reduce((sum, l) => sum + l.hours, 0);
-    const billableHours = timeLogs.filter((l) => l.billable).reduce((sum, l) => sum + l.hours, 0);
+    const activeTimeRows = isAuthenticated ? liveTimesheets : timeLogs;
+    const totalHours = activeTimeRows.reduce((sum, l) => sum + Number(l.hours || 0), 0);
+    const billableHours = activeTimeRows.filter((l) => l.billable).reduce((sum, l) => sum + Number(l.hours || 0), 0);
 
     return (
       <div className="space-y-5">
@@ -561,7 +657,50 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
         />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-7">
+          <div className="lg:col-span-7 space-y-4">
+            {isAuthenticated && (
+              <Card title={isAr ? 'مهام الممارسة المسندة' : 'Persisted Engagement Tasks'} padding="none">
+                <form onSubmit={handleCreateTask} className="p-3 border-b border-[var(--color-border)] flex flex-wrap gap-2 items-center text-xs">
+                  <input
+                    value={newTaskTitle}
+                    onChange={(e) => setNewTaskTitle(e.target.value)}
+                    placeholder={isAr ? 'عنوان المهمة الجديدة...' : 'New task title...'}
+                    required
+                    className="flex-1 min-w-[160px] h-8 px-2.5 input-enterprise text-xs"
+                  />
+                  <select value={newTaskEngId} onChange={(e) => setNewTaskEngId(e.target.value)} className="h-8 px-2 input-enterprise text-xs">
+                    <option value="">{isAr ? 'بدون تعاقد' : 'No engagement'}</option>
+                    {liveEngagements.map((eng) => (
+                      <option key={eng.id} value={eng.id}>{eng.engagementNumber}</option>
+                    ))}
+                  </select>
+                  <select value={newTaskAssigneeId} onChange={(e) => setNewTaskAssigneeId(e.target.value)} className="h-8 px-2 input-enterprise text-xs">
+                    <option value="">{isAr ? 'تعيين لنفسي' : 'Assign to me'}</option>
+                    {orgMembers.map((m) => (
+                      <option key={m.id} value={m.id}>{m.fullName}</option>
+                    ))}
+                  </select>
+                  <Button type="submit" variant="primary" size="sm" className="h-8">{isAr ? 'إسناد' : 'Assign Task'}</Button>
+                </form>
+                <div className="divide-y divide-[var(--color-border)] text-xs">
+                  {liveTasks.length === 0 ? (
+                    <div className="px-4 py-5 text-center text-[var(--color-text-muted)]">No persisted practice tasks yet.</div>
+                  ) : (
+                    liveTasks.map((t) => (
+                      <div key={t.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium text-[var(--color-text-primary)] truncate">{t.title}</div>
+                          <div className="text-[11px] text-[var(--color-text-muted)]">
+                            {t.engagementNumber || 'General'} · {t.assigneeName || 'Unassigned'}
+                          </div>
+                        </div>
+                        <StatusBadge size="compact" status={t.status === 'COMPLETED' ? 'active' : 'pending'} label={t.status} />
+                      </div>
+                    ))
+                  )}
+                </div>
+              </Card>
+            )}
             <Card
               title={isAr ? 'قائمة المهام النظامية' : 'Active Compliance Tasks'}
               subtitle={isAr ? 'مرتبطة بتقويم الامتثال' : 'Derived from Compliance Calendar Engine'}
@@ -618,9 +757,9 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
                     onChange={(e) => setLogClientId(e.target.value)}
                     className="w-full h-9 px-2.5 input-enterprise text-xs"
                   >
-                    {clients.map((c) => (
+                    {(isAuthenticated ? liveClients : clients).map((c: any) => (
                       <option key={c.id} value={c.id}>
-                        {c.code} — {isAr ? c.nameAr : c.nameEn}
+                        {isAuthenticated ? `${c.clientCode} — ${c.legalNameEn}` : `${c.code} — ${isAr ? c.nameAr : c.nameEn}`}
                       </option>
                     ))}
                   </select>
@@ -672,26 +811,34 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
               </form>
             </Card>
 
-            <Card title={isAr ? 'سجل الجلسة الحالي' : 'Session Entries'} padding="none">
-              {timeLogs.length === 0 ? (
+            <Card title={isAr ? 'سجل ساعات العمل' : isAuthenticated ? 'Persisted Timesheets' : 'Session Entries'} padding="none">
+              {activeTimeRows.length === 0 ? (
                 <div className="px-4 py-6 text-center text-xs text-[var(--color-text-muted)]">
-                  {isAr ? 'لم يتم تسجيل ساعات في هذه الجلسة بعد.' : 'No time entries logged in this session yet.'}
+                  {isAr ? 'لم يتم تسجيل ساعات بعد.' : 'No time entries logged yet.'}
                 </div>
               ) : (
                 <div className="divide-y divide-[var(--color-border)] text-xs">
-                  {timeLogs.map((l) => (
+                  {activeTimeRows.map((l: any) => (
                     <div key={l.id} className="px-4 py-2.5 flex items-center justify-between gap-2">
                       <div className="min-w-0">
                         <div className="font-medium text-[var(--color-text-primary)] truncate">
-                          {l.workstream}
+                          {isAuthenticated ? l.description : l.workstream}
                         </div>
                         <div className="text-[11px] text-[var(--color-text-muted)] truncate">
-                          {l.clientCode} · {l.date} · {l.billable ? 'Billable' : 'Internal'}
+                          {isAuthenticated ? `${l.engagementNumber || l.clientName || 'General'} · ${l.workDate} · ${l.status}` : `${l.clientCode} · ${l.date} · ${l.billable ? 'Billable' : 'Internal'}`}
                         </div>
                       </div>
-                      <span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)] shrink-0">
-                        {l.hours.toFixed(2)}h
-                      </span>
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="font-mono font-semibold tabular-nums text-[var(--color-text-primary)]">
+                          {Number(l.hours || 0).toFixed(2)}h
+                        </span>
+                        {isAuthenticated && l.status === 'DRAFT' && (
+                          <Button variant="outline" size="sm" onClick={() => void handleSubmitTimesheet(l.id)}>Submit</Button>
+                        )}
+                        {isAuthenticated && l.status === 'SUBMITTED' && (
+                          <Button variant="primary" size="sm" onClick={() => void handleTimesheetDecision(l.id, 'APPROVED')}>Approve</Button>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
@@ -703,7 +850,127 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
     );
   }
 
+  const handleCreatePracticeInvoice = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!isAuthenticated || !invClientId) return;
+    setEngError(null);
+    const res = await apiFetch('/api/v1/e2e/practice/invoices', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clientId: invClientId,
+        engagementId: invEngId || undefined,
+        description: invDesc,
+        subtotal: Number(invAmount),
+        tax: Number((Number(invAmount) * 0.05).toFixed(2)),
+        currencyCode: 'AED',
+      }),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok || !body?.success) {
+      setEngError(body?.error?.message || 'Failed to create practice invoice.');
+      return;
+    }
+    setEngNotice(`Created consultancy invoice ${body.data.invoiceNumber} (DRAFT).`);
+    await fetchPracticeData();
+  };
+
+  const handleIssuePracticeInvoice = async (id: string) => {
+    const res = await apiFetch(`/api/v1/e2e/practice/invoices/${id}/issue`, { method: 'POST' });
+    if (res.ok) {
+      setEngNotice('Issued consultancy invoice & posted GL journal entry.');
+      await fetchPracticeData();
+    }
+  };
+
+  const handleRecordPracticeReceipt = async (id: string, amount: number) => {
+    const res = await apiFetch(`/api/v1/e2e/practice/invoices/${id}/receipts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount, paymentReference: `WIRE-${Date.now().toString().slice(-6)}` }),
+    });
+    if (res.ok) {
+      setEngNotice('Recorded receipt & posted Cash/AR journal entry.');
+      await fetchPracticeData();
+    }
+  };
+
   if (section === 'billing') {
+    if (isAuthenticated) {
+      return (
+        <div className="space-y-5">
+          <PageHeader
+            title={isAr ? 'الفوترة والتحصيل الاستشاري' : 'Consultancy Practice Billing & AR'}
+            subtitle={isAr ? 'إصدار فواتير الخدمات المهنية وتسجيل المقبوضات والربط المحاسبي' : 'Persisted engagement invoices, authorized receipts, and GL integration'}
+          />
+          {engNotice && (
+            <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-fg)] text-xs">
+              {engNotice}
+            </div>
+          )}
+          <Card title={isAr ? 'إنشاء فاتورة استشارية' : 'Generate Consultancy Invoice'}>
+            <form onSubmit={handleCreatePracticeInvoice} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs items-end">
+              <label className="space-y-1">
+                <span className="text-[11px] text-[var(--color-text-secondary)]">Client</span>
+                <select value={invClientId} onChange={(e) => setInvClientId(e.target.value)} required className="w-full h-9 px-2 input-enterprise text-xs">
+                  {liveClients.map((c) => <option key={c.id} value={c.id}>{c.legalNameEn}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[var(--color-text-secondary)]">Engagement</span>
+                <select value={invEngId} onChange={(e) => setInvEngId(e.target.value)} className="w-full h-9 px-2 input-enterprise text-xs">
+                  <option value="">Optional</option>
+                  {liveEngagements.map((eng) => <option key={eng.id} value={eng.id}>{eng.engagementNumber}</option>)}
+                </select>
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[var(--color-text-secondary)]">Description</span>
+                <input value={invDesc} onChange={(e) => setInvDesc(e.target.value)} className="w-full h-9 px-2.5 input-enterprise text-xs" required />
+              </label>
+              <label className="space-y-1">
+                <span className="text-[11px] text-[var(--color-text-secondary)]">Subtotal (AED)</span>
+                <input type="number" min="1" value={invAmount} onChange={(e) => setInvAmount(e.target.value)} className="w-full h-9 px-2.5 input-enterprise text-xs font-mono" required />
+              </label>
+              <Button type="submit" variant="primary" size="sm" className="h-9">Create Invoice</Button>
+            </form>
+          </Card>
+          <Card padding="none">
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs text-start border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
+                    <th className="py-2.5 px-4 text-start">Invoice</th>
+                    <th className="py-2.5 px-4 text-start">Client / Engagement</th>
+                    <th className="py-2.5 px-4 text-end">Total</th>
+                    <th className="py-2.5 px-4 text-end">Outstanding</th>
+                    <th className="py-2.5 px-4 text-start">Status</th>
+                    <th className="py-2.5 px-4 text-end">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {liveInvoices.map((inv) => (
+                    <tr key={inv.id}>
+                      <td className="py-3 px-4 font-mono font-semibold">{inv.invoiceNumber}</td>
+                      <td className="py-3 px-4">{inv.clientName} {inv.engagementNumber ? `· ${inv.engagementNumber}` : ''}</td>
+                      <td className="py-3 px-4 text-end font-mono">{inv.total} {inv.currencyCode}</td>
+                      <td className="py-3 px-4 text-end font-mono">{inv.outstanding} {inv.currencyCode}</td>
+                      <td className="py-3 px-4"><StatusBadge size="compact" status={inv.status === 'PAID' ? 'active' : 'pending'} label={inv.status} /></td>
+                      <td className="py-3 px-4 text-end">
+                        {inv.status === 'DRAFT' && <Button variant="outline" size="sm" onClick={() => void handleIssuePracticeInvoice(inv.id)}>Issue &amp; Post GL</Button>}
+                        {inv.status === 'ISSUED' && <Button variant="primary" size="sm" onClick={() => void handleRecordPracticeReceipt(inv.id, Number(inv.outstanding))}>Record Receipt</Button>}
+                      </td>
+                    </tr>
+                  ))}
+                  {liveInvoices.length === 0 && (
+                    <tr><td colSpan={6} className="py-8 text-center text-[var(--color-text-muted)]">No consultancy invoices created yet.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        </div>
+      );
+    }
     return (
       <div className="space-y-5">
         <PageHeader

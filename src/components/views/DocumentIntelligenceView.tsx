@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   FileText,
   Upload,
@@ -22,6 +22,7 @@ import { DocumentIngestionPipeline } from '../../../packages/document-intelligen
 import { DocumentProcessingResult, DocumentType, IngestionSource } from '../../../packages/document-intelligence/src/types';
 import { GCCCountry } from '../../types/architecture';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface DocumentIntelligenceViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -33,16 +34,108 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
+  const { isAuthenticated, apiFetch, selectedEntity } = useWorkspace();
   const docPipeline = DocumentIngestionPipeline.getInstance();
 
   const [ocrProvider, setOcrProvider] = useState<'AZURE_DOC_INTEL' | 'AWS_TEXTRACT'>('AZURE_DOC_INTEL');
   const [isProcessing, setIsProcessing] = useState<boolean>(false);
   const [selectedFileName, setSelectedFileName] = useState<string>('Qatar_Consulting_Invoice_2026.pdf');
   const [documentResults, setDocumentResults] = useState<DocumentProcessingResult[]>([]);
+  const [persistedDocs, setPersistedDocs] = useState<any[]>([]);
+  const [uploadNotice, setUploadNotice] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'PIPELINE' | 'DOCUMENTS' | 'OCR_CONFIG'>('PIPELINE');
 
-  // Trigger Sample Pipeline Ingestion
+  const fetchPersistedDocs = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const qs = selectedEntity?.id ? `?legalEntityId=${encodeURIComponent(selectedEntity.id)}` : '';
+      const res = await apiFetch(`/api/v1/e2e/documents${qs}`);
+      const body = await res.json().catch(() => null);
+      if (res.ok && body?.success) {
+        setPersistedDocs(Array.isArray(body.data) ? body.data : []);
+      }
+    } catch {
+      // Keep UI responsive
+    }
+  }, [isAuthenticated, apiFetch, selectedEntity?.id]);
+
+  useEffect(() => {
+    void fetchPersistedDocs();
+  }, [fetchPersistedDocs]);
+
+  const handleRealFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !isAuthenticated) return;
+    if (!selectedEntity?.id) {
+      setUploadError(isArabic ? 'يرجى اختيار كيان قانوني أولاً.' : 'Select a legal entity before uploading.');
+      return;
+    }
+    setIsProcessing(true);
+    setUploadError(null);
+    setUploadNotice(null);
+    try {
+      const arrayBuf = await file.arrayBuffer();
+      const bytes = new Uint8Array(arrayBuf);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+      const contentBase64 = btoa(binary);
+      const res = await apiFetch('/api/v1/e2e/documents/upload', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          legalEntityId: selectedEntity.id,
+          documentType: 'INVOICE',
+          fileName: file.name,
+          mimeType: file.type || 'application/pdf',
+          contentBase64,
+        }),
+      });
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success) {
+        setUploadError(body?.error?.message || 'Document upload failed.');
+        return;
+      }
+      setUploadNotice(`Uploaded & encrypted "${file.name}" (v${body.data.version || 1}).`);
+      await fetchPersistedDocs();
+    } catch {
+      setUploadError('Error uploading document.');
+    } finally {
+      setIsProcessing(false);
+      e.target.value = '';
+    }
+  };
+
+  // Trigger Sample Pipeline Ingestion (restricted preview only)
   const handleIngestSample = async (sampleName: string, source: IngestionSource) => {
+    if (isAuthenticated && selectedEntity?.id) {
+      setIsProcessing(true);
+      setUploadError(null);
+      try {
+        const sampleContent = `SAMPLE_DOCUMENT:${sampleName}:${new Date().toISOString()}`;
+        const res = await apiFetch('/api/v1/e2e/documents/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            legalEntityId: selectedEntity.id,
+            documentType: 'INVOICE',
+            fileName: sampleName.replace(/\.pdf$/i, '.txt'),
+            mimeType: 'text/plain',
+            contentBase64: btoa(sampleContent),
+          }),
+        });
+        const body = await res.json().catch(() => null);
+        if (res.ok && body?.success) {
+          setUploadNotice(`Persisted "${body.data.fileName}" to encrypted vault.`);
+          await fetchPersistedDocs();
+        } else {
+          setUploadError(body?.error?.message || 'Failed to persist document.');
+        }
+      } finally {
+        setIsProcessing(false);
+      }
+      return;
+    }
     setIsProcessing(true);
     try {
       const result = await docPipeline.ingestDocument({
@@ -171,6 +264,17 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
                     Ingest Mobile Camera TRC
                   </Button>
                 </div>
+                {isAuthenticated && (
+                  <div className="pt-2 border-t border-[var(--color-border)] space-y-1.5">
+                    <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-xs font-medium cursor-pointer hover:border-[var(--color-accent-primary)]">
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>{isArabic ? 'رفع ملف فعلي إلى الخزينة المشفرة' : 'Upload File to Encrypted Vault'}</span>
+                      <input type="file" className="hidden" onChange={(e) => void handleRealFileUpload(e)} />
+                    </label>
+                    {uploadNotice && <div className="text-[11px] text-emerald-700">{uploadNotice}</div>}
+                    {uploadError && <div className="text-[11px] text-rose-700">{uploadError}</div>}
+                  </div>
+                )}
               </div>
 
               {isProcessing && (
@@ -187,9 +291,29 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
 
         {/* Ingestion Results & Evidence Linking (Col 7-12) */}
         <div className="lg:col-span-6 space-y-4">
-          <Card title={isArabic ? 'نتائج الاستخراج والربط بالأدلة' : 'Extracted Metadata & Evidence Graph Registry'}>
+          <Card title={isArabic ? 'نتائج الاستخراج والربط بالأدلة' : isAuthenticated ? `Persisted Vault Documents (${persistedDocs.length})` : 'Extracted Metadata & Evidence Graph Registry'}>
             <div className="space-y-3 text-xs max-h-[460px] overflow-y-auto pe-1">
-              {documentResults.length === 0 ? (
+              {isAuthenticated ? (
+                persistedDocs.length === 0 ? (
+                  <div className="p-8 text-center text-[var(--color-text-muted)]">
+                    No persisted documents in the encrypted vault for this entity yet.
+                  </div>
+                ) : (
+                  persistedDocs.map((d) => (
+                    <div key={d.id} className="p-3 rounded-[var(--radius-large)] bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[var(--color-text-primary)] truncate">{d.file_name}</div>
+                        <div className="text-[11px] font-mono text-[var(--color-text-muted)]">
+                          v{d.version || 1} · {d.mime_type} · {d.malware_status}
+                        </div>
+                      </div>
+                      <span className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)]">
+                        {d.document_type}
+                      </span>
+                    </div>
+                  ))
+                )
+              ) : documentResults.length === 0 ? (
                 <div className="p-8 text-center text-[var(--color-text-muted)]">
                   Click one of the ingestion buttons to process a document through the OCR pipeline.
                 </div>

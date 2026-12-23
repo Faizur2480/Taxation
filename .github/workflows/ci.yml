@@ -42,6 +42,7 @@ jobs:
           npx tsx scripts/verify-day3-ops.ts
           npx tsx scripts/run-all-tests.ts
           npx tsx scripts/verify-all-e2e.ts
+          npx tsx scripts/verify-modules-integration.ts
 
       - name: Dependency Security Audit (bun audit)
         run: bun audit --audit-level=high

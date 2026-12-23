@@ -1,19 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
   AlertTriangle,
   Send,
-  ExternalLink,
-  ShieldCheck,
-  RefreshCw,
   Clock,
-  Layers,
-  Smartphone,
-  Mail,
   MessageSquare,
-  Sliders,
-  Check,
   FileText,
   Scale,
   FolderOpen,
@@ -26,6 +18,7 @@ import { NotificationQueueService } from '../../../packages/notifications/src/in
 import { NotificationCategory, NotificationUrgency } from '../../../packages/notifications/src/types';
 import { GCCCountry } from '../../types/architecture';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface NotificationQueueViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -37,12 +30,15 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
+  const { authToken, isAuthenticated } = useWorkspace();
   const notifService = NotificationQueueService.getInstance();
 
   const [category, setCategory] = useState<NotificationCategory>('WHT_ISSUE');
   const [urgency, setUrgency] = useState<NotificationUrgency>('HIGH');
-  const [recipient, setRecipient] = useState<string>('usr-tax-director-01');
+  const [recipient, setRecipient] = useState<string>('ALL_TENANT');
   const [customDeepLink, setCustomDeepLink] = useState<string>('myapp://transactions/tx-qa-101?action=precheck');
+  const [dispatchError, setDispatchError] = useState<string | null>(null);
+  const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
 
   const [enqueuedJobs, setEnqueuedJobs] = useState<Array<{
     jobId: string;
@@ -50,62 +46,111 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
     urgency: NotificationUrgency;
     title: string;
     deepLink: string;
-    status: 'DELIVERED' | 'QUEUED' | 'RETRYING';
+    status: 'DELIVERED' | 'QUEUED' | 'RETRYING' | 'FAILED';
     timestamp: string;
-  }>>([
-    {
-      jobId: 'job-bullmq-9901',
-      category: 'WHT_ISSUE',
-      urgency: 'HIGH',
-      title: 'Qatar GTA Monthly Form WHT-01 Remittance Due in 3 Days',
-      deepLink: 'myapp://transactions/tx-qa-101?action=precheck',
-      status: 'DELIVERED',
-      timestamp: 'Just now',
-    },
-    {
-      jobId: 'job-bullmq-9902',
-      category: 'REGULATORY_CHANGE',
-      urgency: 'NORMAL',
-      title: 'Bahrain NBR Resolution No. 12/2026 Diff Ready for Review',
-      deepLink: 'myapp://tasks/task-reg-bh-01?action=review',
-      status: 'DELIVERED',
-      timestamp: '12 mins ago',
-    },
-    {
-      jobId: 'job-bullmq-9903',
-      category: 'HIGH_RISK_TRANSACTION',
-      urgency: 'CRITICAL',
-      title: 'Missing TRC on SAR 250,000 Cross-Border Payment Flagged',
-      deepLink: 'myapp://risks/rsk-sa-wht-02?action=review',
-      status: 'DELIVERED',
-      timestamp: '1 hour ago',
-    },
-  ]);
+  }>>([]);
 
-  const handleDispatchJob = () => {
+  useEffect(() => {
+    if (!isAuthenticated || !authToken) return;
+    let active = true;
+    fetch('/api/v1/e2e/notifications', {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success) return;
+        setIsLiveApi(true);
+        const mapped = (json.data?.notifications || []).map((n: any) => ({
+          jobId: n.id,
+          category: (n.category || 'APPROVAL_REQUEST') as NotificationCategory,
+          urgency: (n.urgency || 'NORMAL') as NotificationUrgency,
+          title: isArabic && n.titleAr ? n.titleAr : n.titleEn,
+          deepLink: n.deepLink || 'myapp://alerts',
+          status: (n.status || 'QUEUED') as 'DELIVERED' | 'QUEUED' | 'RETRYING' | 'FAILED',
+          timestamp: n.createdAt ? new Date(n.createdAt).toLocaleString() : '',
+        }));
+        setEnqueuedJobs(mapped);
+      })
+      .catch(() => {
+        if (active) setIsLiveApi(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, authToken, isArabic]);
+
+  const handleDispatchJob = async () => {
+    setDispatchError(null);
+    const titleEn = `Automated ${category.replace(/_/g, ' ')} Alert for ${selectedCountry === 'ALL' ? 'GCC Regional' : selectedCountry}`;
+    if (isAuthenticated && authToken) {
+      try {
+        const res = await fetch('/api/v1/e2e/notifications/dispatch', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+            'Idempotency-Key': `ui-${category}-${Date.now()}`,
+          },
+          body: JSON.stringify({
+            recipientUserId: recipient || 'ALL_TENANT',
+            category,
+            urgency,
+            titleEn,
+            titleAr: 'تنبيه آلي للالتزام الضريبي',
+            messageEn: `Scheduled task requiring review on ${customDeepLink}`,
+            messageAr: 'مهمة مجدولة تتطلب المراجعة',
+            deepLink: customDeepLink,
+            channels: ['IN_APP'],
+          }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          setDispatchError(json?.error?.message || 'Unable to dispatch notification.');
+          return;
+        }
+        setIsLiveApi(true);
+        setEnqueuedJobs((prev) => [
+          {
+            jobId: json.data.id,
+            category,
+            urgency,
+            title: titleEn,
+            deepLink: customDeepLink,
+            status: json.data.status || 'DELIVERED',
+            timestamp: 'Just now',
+          },
+          ...prev,
+        ]);
+        return;
+      } catch {
+        setDispatchError('Network error while dispatching notification.');
+        return;
+      }
+    }
+
     const job = notifService.enqueue({
       notificationId: `notif-${Date.now()}`,
-      tenantId: 'tnt-gcc-holding-01',
+      tenantId: 'preview-local',
       recipientUserId: recipient,
       category,
       urgency,
-      titleEn: `Automated ${category.replace('_', ' ')} Alert for ${selectedCountry === 'ALL' ? 'GCC Regional' : selectedCountry}`,
-      titleAr: `تنبيه آلي للالتزام الضريبي`,
+      titleEn,
+      titleAr: 'تنبيه آلي للالتزام الضريبي',
       messageEn: `Scheduled task requiring review on ${customDeepLink}`,
-      messageAr: `مهمة مجدولة تتطلب المراجعة`,
+      messageAr: 'مهمة مجدولة تتطلب المراجعة',
       deepLink: customDeepLink,
-      channels: ['PUSH', 'IN_APP'],
+      channels: ['IN_APP'],
     });
 
     setEnqueuedJobs((prev) => [
       {
-        jobId: `job-bullmq-${Date.now().toString().slice(-4)}`,
+        jobId: job.jobId,
         category,
         urgency,
         title: job.payload.titleEn,
         deepLink: customDeepLink,
         status: 'DELIVERED',
-        timestamp: 'Just now',
+        timestamp: 'Local preview',
       },
       ...prev,
     ]);
@@ -123,15 +168,20 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
             {isArabic
               ? 'إدارة إشعارات النظام غير المتزامنة وإعادة المحاولة وعزل المستأجرين'
-              : 'Tenant-isolated notification categories, urgency levels, and dispatch history'}
+              : 'Tenant-isolated notification categories, idempotent dispatch, and delivery history'}
           </p>
         </div>
 
         <span className="px-2.5 py-1 rounded bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-fg)] text-[11px] font-mono font-medium flex items-center gap-1.5 self-start md:self-auto">
           <CheckCircle2 className="w-3.5 h-3.5" />
-          <span>QUEUE SIMULATED</span>
+          <span>{isLiveApi ? 'LIVE SQLITE QUEUE' : 'PREVIEW MODE'}</span>
         </span>
       </div>
+      {dispatchError && (
+        <div className="p-3 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-fg)] text-xs">
+          {dispatchError}
+        </div>
+      )}
 
       {/* 9 Category Support Banner */}
       <Card title={isArabic ? 'فئات الإشعارات المدعومة' : '9 Canonical Notification Categories'}>

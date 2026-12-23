@@ -9,6 +9,7 @@ import {
   currencyDecimals,
   hashPasswordScrypt,
   verifyPasswordScrypt,
+  validatePasswordPolicy,
   sha256Hex,
   computeMerkleRoot,
   generateBase32Secret,
@@ -16,6 +17,7 @@ import {
 } from '../../persistence/SqlitePlatformStore';
 import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceService';
 import { registerEnterpriseRoutes } from './enterprise.router';
+import { registerOperationsRoutes } from './operations.router';
 import {
   registerPublicOrganizationRoutes,
   registerOrganizationRoutes,
@@ -445,7 +447,8 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             data: { requiresMfaEnrollment: true, userId: user.id, email: user.email },
           });
         }
-        if (!mfaCode || !verifyTotpCode(user.mfa_secret, mfaCode)) {
+        const plainMfaSecret = store.decryptFieldSecret(user.mfa_secret);
+        if (!plainMfaSecret || !mfaCode || !verifyTotpCode(plainMfaSecret, mfaCode)) {
           return res.status(401).json({
             success: false,
             error: { code: 'MFA_REQUIRED', message: 'Valid 6-digit TOTP MFA code required.' },
@@ -566,6 +569,84 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // Public self-service organization registration (always creates isolated new tenant)
   registerPublicOrganizationRoutes(router, store);
 
+  // Public Password Reset Request (rate-limited, non-enumerating; never returns token in production)
+  router.post('/auth/password-reset/request', refreshRateLimit, (req, res) => {
+    try {
+      const email = String(req.body?.email || '').trim().toLowerCase();
+      if (!email || !email.includes('@')) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Valid email address is required.' };
+      }
+      const user = store.db.prepare(`SELECT id, is_active FROM e2e_users WHERE LOWER(email) = ?`).get(email) as any;
+      if (user && user.is_active) {
+        const mem = store.db
+          .prepare(`SELECT tenant_id, role_code FROM e2e_memberships WHERE user_id = ? AND is_active = 1 LIMIT 1`)
+          .get(user.id) as any;
+        if (mem) {
+          const rawToken = crypto.randomBytes(32).toString('base64url');
+          const tokenHash = sha256Hex(rawToken);
+          const now = new Date().toISOString();
+          const expiresAt = new Date(Date.now() + 15 * 60 * 1000).toISOString();
+          store.db
+            .prepare(`INSERT INTO e2e_password_reset_tokens (id, user_id, tenant_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?)`)
+            .run(`pwr-${crypto.randomUUID()}`, user.id, mem.tenant_id, tokenHash, expiresAt, now);
+          store.appendAudit(mem.tenant_id, user.id, mem.role_code, 'AUTH_PASSWORD_RESET_REQUESTED', 'USER', user.id, { expiresAt });
+          // Notification queue entry recorded without exposing token in API response body
+          const notifId = `ntf-${crypto.randomUUID()}`;
+          store.db
+            .prepare(
+              `INSERT INTO e2e_notifications (id, tenant_id, recipient_user_id, category, urgency, title_en, message_en, channels_json, template_code, idempotency_key, status, delivery_attempts, delivered_at, created_by, created_at, updated_at)
+               VALUES (?, ?, ?, 'APPROVAL_REQUEST', 'HIGH', 'Password Reset Requested', 'A single-use password reset link was generated and expires in 15 minutes.', '["EMAIL"]', 'PASSWORD_RESET', ?, 'QUEUED', 0, NULL, 'system', ?, ?)`
+            )
+            .run(notifId, mem.tenant_id, user.id, `pwreset-${tokenHash.slice(0, 16)}`, now, now);
+        }
+      }
+      // Identical response whether or not account exists (anti-enumeration)
+      res.status(202).json({
+        success: true,
+        data: {
+          accepted: true,
+          message: 'If an active account matches that email, a password reset instruction has been queued.',
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // Public Password Reset Confirmation (single-use hashed token + strict password policy)
+  router.post('/auth/password-reset/confirm', refreshRateLimit, (req, res) => {
+    try {
+      const token = String(req.body?.token || '').trim();
+      const newPassword = String(req.body?.newPassword || '');
+      if (!token) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Reset token is required.' };
+      const policy = validatePasswordPolicy(newPassword);
+      if (!policy.valid) {
+        throw { statusCode: 400, code: 'WEAK_PASSWORD', message: policy.errors.join(' ') };
+      }
+      const tokenHash = sha256Hex(token);
+      const rec = store.db
+        .prepare(`SELECT * FROM e2e_password_reset_tokens WHERE token_hash = ? AND used_at IS NULL`)
+        .get(tokenHash) as any;
+      if (!rec || rec.expires_at < new Date().toISOString()) {
+        throw { statusCode: 400, code: 'INVALID_RESET_TOKEN', message: 'Password reset token is invalid or expired.' };
+      }
+      const now = new Date().toISOString();
+      store.runInTransaction(() => {
+        store.db
+          .prepare(`UPDATE e2e_users SET password_hash = ?, must_change_password = 0, password_changed_at = ? WHERE id = ?`)
+          .run(hashPasswordScrypt(newPassword), now, rec.user_id);
+        store.db.prepare(`UPDATE e2e_password_reset_tokens SET used_at = ? WHERE id = ?`).run(now, rec.id);
+        // Revoke all existing sessions & refresh tokens upon password reset
+        store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ?`).run(rec.user_id);
+        store.db.prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE user_id = ?`).run(rec.user_id);
+      });
+      store.appendAudit(rec.tenant_id, rec.user_id, 'USER', 'AUTH_PASSWORD_RESET_COMPLETED', 'USER', rec.user_id, { sessionsRevoked: true });
+      res.json({ success: true, data: { passwordUpdated: true, sessionsRevoked: true } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
   // Protected routes below
   router.use(requireE2EAuth);
 
@@ -613,13 +694,87 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     try {
       const u = req.e2eUser!;
       const secret = generateBase32Secret(20);
-      store.db.prepare(`UPDATE e2e_users SET mfa_secret = ?, mfa_enabled = 1 WHERE id = ?`).run(secret, u.id);
-      store.appendAudit(u.tenantId, u.id, u.role, 'MFA_ENROLLED', 'USER', u.id, { method: 'TOTP_RFC6238' });
+      const storedSecret = store.encryptFieldSecret(secret);
+      store.db.prepare(`UPDATE e2e_users SET mfa_secret = ?, mfa_enabled = 1 WHERE id = ?`).run(storedSecret, u.id);
+      store.appendAudit(u.tenantId, u.id, u.role, 'MFA_ENROLLED', 'USER', u.id, {
+        method: 'TOTP_RFC6238',
+        encryptedAtRest: storedSecret.startsWith('enc:v1:'),
+      });
       const otpauthUri = `otpauth://totp/GCCTax:${encodeURIComponent(u.email)}?secret=${secret}&issuer=GCCTax`;
-      res.json({ success: true, data: { secret, otpauthUri } });
+      res.json({ success: true, data: { secret, otpauthUri, encryptedAtRest: storedSecret.startsWith('enc:v1:') } });
     } catch (err) {
       handleError(res, err);
     }
+  });
+
+  router.post('/auth/change-password', (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const currentPassword = String(req.body?.currentPassword || '');
+      const newPassword = String(req.body?.newPassword || '');
+      if (!currentPassword || !newPassword) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'currentPassword and newPassword are required.' };
+      }
+      const policy = validatePasswordPolicy(newPassword);
+      if (!policy.valid) {
+        throw { statusCode: 400, code: 'WEAK_PASSWORD', message: policy.errors.join(' ') };
+      }
+      const row = store.db.prepare(`SELECT password_hash FROM e2e_users WHERE id = ?`).get(u.id) as any;
+      if (!row || !verifyPasswordScrypt(currentPassword, row.password_hash)) {
+        throw { statusCode: 401, code: 'INVALID_CURRENT_PASSWORD', message: 'Current password is incorrect.' };
+      }
+      const now = new Date().toISOString();
+      store.runInTransaction(() => {
+        store.db
+          .prepare(`UPDATE e2e_users SET password_hash = ?, must_change_password = 0, password_changed_at = ? WHERE id = ?`)
+          .run(hashPasswordScrypt(newPassword), now, u.id);
+        // Revoke all other sessions for security while keeping current token active
+        store.db
+          .prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE user_id = ? AND token_hash != ?`)
+          .run(u.id, u.tokenHash);
+        store.db
+          .prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND (access_token_hash IS NULL OR access_token_hash != ?)`)
+          .run(u.id, u.tokenHash);
+      });
+      store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_PASSWORD_CHANGED', 'USER', u.id, { otherSessionsRevoked: true });
+      res.json({ success: true, data: { passwordChanged: true, otherSessionsRevoked: true } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/auth/sessions', (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db
+      .prepare(`SELECT id, role_code, issued_at, expires_at, is_revoked, token_hash FROM e2e_sessions WHERE user_id = ? AND tenant_id = ? ORDER BY issued_at DESC LIMIT 50`)
+      .all(u.id, u.tenantId) as any[];
+    const sessions = rows.map((r) => ({
+      id: r.id,
+      role: r.role_code,
+      issuedAt: r.issued_at,
+      expiresAt: r.expires_at,
+      isRevoked: Boolean(r.is_revoked),
+      isCurrent: r.token_hash === u.tokenHash,
+    }));
+    res.json({ success: true, data: { sessions } });
+  });
+
+  router.delete('/auth/sessions/:sessionId', (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const session = store.db
+      .prepare(`SELECT id, token_hash FROM e2e_sessions WHERE id = ? AND user_id = ? AND tenant_id = ?`)
+      .get(req.params.sessionId, u.id, u.tenantId) as any;
+    if (!session) {
+      return res.status(404).json({ success: false, error: { code: 'SESSION_NOT_FOUND', message: 'Session not found.' } });
+    }
+    store.runInTransaction(() => {
+      store.db.prepare(`UPDATE e2e_sessions SET is_revoked = 1 WHERE id = ? AND tenant_id = ?`).run(session.id, u.tenantId);
+      store.db
+        .prepare(`UPDATE e2e_refresh_tokens SET is_revoked = 1 WHERE access_token_hash = ? AND tenant_id = ?`)
+        .run(session.token_hash, u.tenantId);
+    });
+    store.appendAudit(u.tenantId, u.id, u.role, 'AUTH_SESSION_REVOKED', 'SESSION', session.id, {});
+    res.json({ success: true, data: { sessionId: session.id, revoked: true } });
   });
 
   // =========================================================================
@@ -1986,6 +2141,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
   // Register Wave C-F enterprise routes (tax rules, FX, reversals, locking, reconciliation, compliance, legal hold, RAG, backup)
   registerEnterpriseRoutes(router, store, requirePerm);
+
+  // Register P1 Operations & Governance routes (Client Ops, Regulatory Intelligence, Idempotent Notifications, Workflow Assignment/Escalation, AI Logs, Financial Summary)
+  registerOperationsRoutes(router, store, requirePerm);
 
   // Exposed for automated test inspection only via explicit reference
   void currencyDecimals;

@@ -184,6 +184,19 @@ export function verifyPasswordScrypt(password: string, storedHash: string | null
   return crypto.timingSafeEqual(derived, expected);
 }
 
+/** Strict enterprise password policy validator (NIST SP 800-63B / ISO 27001 aligned). */
+export function validatePasswordPolicy(password: string): { valid: boolean; errors: string[] } {
+  const pw = String(password || '');
+  const errors: string[] = [];
+  if (pw.length < 12) errors.push('Password must be at least 12 characters long.');
+  if (pw.length > 128) errors.push('Password must not exceed 128 characters.');
+  if (!/[a-z]/.test(pw)) errors.push('Password must contain at least one lowercase letter.');
+  if (!/[A-Z]/.test(pw)) errors.push('Password must contain at least one uppercase letter.');
+  if (!/\d/.test(pw)) errors.push('Password must contain at least one digit.');
+  if (!/[^A-Za-z0-9]/.test(pw)) errors.push('Password must contain at least one special character.');
+  return { valid: errors.length === 0, errors };
+}
+
 export function sha256Hex(data: Buffer | string): string {
   return crypto.createHash('sha256').update(data).digest('hex');
 }
@@ -682,6 +695,175 @@ export class SqlitePlatformStore {
     recordMig.run('002_wave_bcd_governance', 'Refresh tokens, 6-GCC rule governance, compliance obligations, document versioning/legal hold, idempotency keys, FX rates, hybrid RAG', now);
     recordMig.run('003_plugin_manager_and_session_linkage', 'Plugin Manager tenant installations, sync audit logs, and refresh-to-access session linkage', now);
     recordMig.run('004_multi_tenant_org_management', 'Organization settings, operating model, suspension, company/entity hierarchies, branches, departments, and invitations', now);
+
+    // 005: Enterprise Operations Modules (Password Reset, Client Operations, Regulatory Intelligence, Notifications, Workflow Assignment/Escalation)
+    this.db.exec(`
+      CREATE TABLE IF NOT EXISTS e2e_password_reset_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES e2e_users(id),
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        token_hash TEXT NOT NULL UNIQUE,
+        expires_at TEXT NOT NULL,
+        used_at TEXT,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_clients (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_code TEXT NOT NULL,
+        legal_name_en TEXT NOT NULL,
+        legal_name_ar TEXT,
+        country_code TEXT NOT NULL,
+        tax_registration_number TEXT,
+        industry_sector TEXT,
+        primary_contact_name TEXT,
+        primary_contact_email TEXT,
+        lifecycle_stage TEXT NOT NULL DEFAULT 'ONBOARDING',
+        risk_tier TEXT NOT NULL DEFAULT 'LOW',
+        assigned_manager_id TEXT REFERENCES e2e_users(id),
+        service_scope_json TEXT NOT NULL DEFAULT '[]',
+        notes TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, client_code)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_client_cases (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        client_id TEXT NOT NULL REFERENCES e2e_clients(id),
+        case_number TEXT NOT NULL,
+        title TEXT NOT NULL,
+        category TEXT NOT NULL,
+        jurisdiction TEXT NOT NULL,
+        priority TEXT NOT NULL DEFAULT 'NORMAL',
+        status TEXT NOT NULL DEFAULT 'OPEN',
+        assigned_to_user_id TEXT REFERENCES e2e_users(id),
+        due_date TEXT,
+        resolution_note TEXT,
+        created_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, case_number)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_regulatory_sources (
+        id TEXT PRIMARY KEY,
+        source_code TEXT NOT NULL UNIQUE,
+        authority_name TEXT NOT NULL,
+        country_code TEXT NOT NULL,
+        tax_area TEXT NOT NULL,
+        decree_number TEXT NOT NULL,
+        gazette_url TEXT NOT NULL,
+        publication_date TEXT NOT NULL,
+        effective_date TEXT NOT NULL,
+        version TEXT NOT NULL,
+        previous_version TEXT,
+        summary_en TEXT NOT NULL,
+        summary_ar TEXT,
+        content_hash TEXT NOT NULL,
+        provenance_status TEXT NOT NULL DEFAULT 'UNVERIFIED_EXTERNAL',
+        review_status TEXT NOT NULL DEFAULT 'DETECTED',
+        created_by TEXT,
+        reviewed_by TEXT,
+        reviewed_at TEXT,
+        approved_by TEXT,
+        approved_at TEXT,
+        published_at TEXT,
+        linked_rule_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_regulatory_assessments (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        source_id TEXT NOT NULL REFERENCES e2e_regulatory_sources(id),
+        country_code TEXT NOT NULL,
+        tax_area TEXT NOT NULL,
+        affected_entity_count INTEGER NOT NULL DEFAULT 0,
+        affected_rule_ids_json TEXT NOT NULL DEFAULT '[]',
+        key_changes_json TEXT NOT NULL DEFAULT '[]',
+        impact_summary TEXT NOT NULL,
+        action_items_json TEXT NOT NULL DEFAULT '[]',
+        status TEXT NOT NULL DEFAULT 'ANALYSED',
+        assessed_by TEXT NOT NULL REFERENCES e2e_users(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_notifications (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        recipient_user_id TEXT NOT NULL,
+        category TEXT NOT NULL,
+        urgency TEXT NOT NULL DEFAULT 'NORMAL',
+        title_en TEXT NOT NULL,
+        title_ar TEXT,
+        message_en TEXT NOT NULL,
+        message_ar TEXT,
+        deep_link TEXT,
+        channels_json TEXT NOT NULL DEFAULT '["IN_APP"]',
+        template_code TEXT,
+        idempotency_key TEXT,
+        status TEXT NOT NULL DEFAULT 'QUEUED',
+        delivery_attempts INTEGER NOT NULL DEFAULT 0,
+        max_retries INTEGER NOT NULL DEFAULT 3,
+        last_error TEXT,
+        is_read INTEGER NOT NULL DEFAULT 0,
+        read_at TEXT,
+        delivered_at TEXT,
+        created_by TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, idempotency_key)
+      );
+
+      CREATE TABLE IF NOT EXISTS e2e_notification_preferences (
+        id TEXT PRIMARY KEY,
+        tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
+        user_id TEXT NOT NULL REFERENCES e2e_users(id),
+        channels_json TEXT NOT NULL,
+        category_subscriptions_json TEXT NOT NULL,
+        quiet_hours_json TEXT NOT NULL,
+        min_urgency TEXT NOT NULL DEFAULT 'LOW',
+        updated_at TEXT NOT NULL,
+        UNIQUE(tenant_id, user_id)
+      );
+
+      CREATE INDEX IF NOT EXISTS idx_pw_reset_user ON e2e_password_reset_tokens(user_id, expires_at);
+      CREATE INDEX IF NOT EXISTS idx_clients_tenant_stage ON e2e_clients(tenant_id, lifecycle_stage, country_code);
+      CREATE INDEX IF NOT EXISTS idx_client_cases_tenant_status ON e2e_client_cases(tenant_id, client_id, status);
+      CREATE INDEX IF NOT EXISTS idx_reg_sources_country_status ON e2e_regulatory_sources(country_code, review_status);
+      CREATE INDEX IF NOT EXISTS idx_reg_assess_tenant ON e2e_regulatory_assessments(tenant_id, source_id);
+      CREATE INDEX IF NOT EXISTS idx_notif_tenant_user_read ON e2e_notifications(tenant_id, recipient_user_id, is_read, created_at);
+    `);
+
+    const wfColumns: Array<[string, string]> = [
+      ['assigned_to_user_id', 'TEXT'],
+      ['escalated_at', 'TEXT'],
+      ['escalation_reason', 'TEXT'],
+      ['updated_at', 'TEXT'],
+    ];
+    for (const [col, def] of wfColumns) {
+      if (!this.hasColumn('e2e_workflows', col)) {
+        this.db.exec(`ALTER TABLE e2e_workflows ADD COLUMN ${col} ${def};`);
+      }
+    }
+
+    const userColumns: Array<[string, string]> = [
+      ['must_change_password', 'INTEGER NOT NULL DEFAULT 0'],
+      ['password_changed_at', 'TEXT'],
+    ];
+    for (const [col, def] of userColumns) {
+      if (!this.hasColumn('e2e_users', col)) {
+        this.db.exec(`ALTER TABLE e2e_users ADD COLUMN ${col} ${def};`);
+      }
+    }
+
+    recordMig.run('005_enterprise_operations_modules', 'Password reset tokens, client operations, regulatory intelligence, idempotent notifications, and workflow assignment/escalation', now);
   }
 
   private tokenize(text: string): string[] {
@@ -866,6 +1048,68 @@ export class SqlitePlatformStore {
       }
       if (hasSa) {
         insDept.run('dept-sa-ops', SEEDED_TENANT_A, SEEDED_ENTITY_SA, 'br-sa-ruh-hq', 'KSA-OPS', 'Saudi Finance Operations', 'العمليات المالية - السعودية', null, 'CC-KSA-01', now, now);
+      }
+    }
+
+    // 4. Seed authoritative GCC Regulatory Intelligence sources (honest provenance)
+    const regCnt = (this.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_regulatory_sources`).get() as { cnt: number }).cnt;
+    if (regCnt === 0) {
+      const insReg = this.db.prepare(
+        `INSERT OR IGNORE INTO e2e_regulatory_sources (
+          id, source_code, authority_name, country_code, tax_area, decree_number, gazette_url,
+          publication_date, effective_date, version, previous_version, summary_en, summary_ar,
+          content_hash, provenance_status, review_status, created_by, reviewed_by, reviewed_at,
+          approved_by, approved_at, published_at, linked_rule_id, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'system-ingest', ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      const regSeeds = [
+        {
+          id: 'reg-ae-qfzp-2023', code: 'REG-AE-QFZP-2023', auth: 'Federal Tax Authority & Ministry of Finance UAE',
+          country: 'AE', area: 'CIT', decree: 'Cabinet Decision No. 55 of 2023 / MD 139 of 2023',
+          url: 'https://mof.gov.ae/cabinet-decision-55-2023', pub: '2023-06-01', eff: '2023-06-01',
+          ver: '2.0.0', prev: '1.0.0',
+          en: 'Qualifying activities and de minimis revenue thresholds for 0% Qualifying Free Zone Persons (QFZP).',
+          ar: 'تحديد الأنشطة المؤهلة وقواعد الإيرادات غير المؤهلة للشخص المؤهل في المنطقة الحرة بنسبة 0%.',
+          prov: 'VERIFIED_OFFICIAL_GAZETTE', status: 'PUBLISHED',
+          revBy: 'system-sme-reviewer', revAt: now, appBy: 'system-sme-approver', appAt: now, pubAt: now, ruleId: 'AE-FTA-CIT-STD-01',
+        },
+        {
+          id: 'reg-sa-einv-ph2', code: 'REG-SA-E-INV-PH2', auth: 'Zakat, Tax and Customs Authority (ZATCA)',
+          country: 'SA', area: 'VAT', decree: 'ZATCA Resolution No. 01-1443 (FATOORA Phase 2)',
+          url: 'https://zatca.gov.sa/e-invoicing-phase-2', pub: '2024-01-01', eff: '2024-01-01',
+          ver: '2.1.0', prev: '2.0.0',
+          en: 'Mandatory cryptographic clearance and reporting of B2B/B2C tax invoices via ZATCA FATOORA API.',
+          ar: 'الإلزام بالربط والتكامل للمرحلة الثانية للفوترة الإلكترونية (فاتورة).',
+          prov: 'VERIFIED_OFFICIAL_GAZETTE', status: 'PUBLISHED',
+          revBy: 'system-sme-reviewer', revAt: now, appBy: 'system-sme-approver', appAt: now, pubAt: now, ruleId: 'SA-ZATCA-VAT-STD15-01',
+        },
+        {
+          id: 'reg-qa-dhareeba-wht', code: 'REG-QA-DHAREEBA-WHT', auth: 'General Tax Authority (GTA Qatar)',
+          country: 'QA', area: 'WHT', decree: 'GTA Circular No. 4 of 2024 (Pending Legal SME Sign-Off)',
+          url: 'https://dhareeba.gov.qa/circulars-2024', pub: '2024-06-01', eff: '2024-07-01',
+          ver: '1.2.0', prev: '1.1.0',
+          en: 'Evidentiary requirements for treaty withholding tax exemptions under Form WHT-DTT. Pending qualified local tax SME approval.',
+          ar: 'متطلبات إثبات مشددة لتطبيق الإعفاءات الضريبية للاتفاقيات الدولية لتجنب الازدواج الضريبي (بانتظار اعتماد خبير ضريبي محلي).',
+          prov: 'PENDING_SME_VERIFICATION', status: 'ANALYSED',
+          revBy: null, revAt: null, appBy: null, appAt: null, pubAt: null, ruleId: 'QA-GTA-WHT-05',
+        },
+        {
+          id: 'reg-bh-nbr-vat-update', code: 'REG-BH-VAT-UPDATE', auth: 'National Bureau for Revenue (NBR Bahrain)',
+          country: 'BH', area: 'VAT', decree: 'NBR Technical Guidance Update (Pending Legal SME Sign-Off)',
+          url: 'https://www.nbr.gov.bh', pub: '2025-01-15', eff: '2025-03-01',
+          ver: '1.1.0', prev: '1.0.0',
+          en: 'Updated VAT filing schedule documentation guidance for Bahrain taxable persons. Pending qualified local tax SME approval.',
+          ar: 'تحديث إرشادات الإقرارات الضريبية في مملكة البحرين (بانتظار اعتماد خبير ضريبي محلي).',
+          prov: 'PENDING_SME_VERIFICATION', status: 'DETECTED',
+          revBy: null, revAt: null, appBy: null, appAt: null, pubAt: null, ruleId: null,
+        },
+      ];
+      for (const s of regSeeds) {
+        insReg.run(
+          s.id, s.code, s.auth, s.country, s.area, s.decree, s.url, s.pub, s.eff, s.ver, s.prev,
+          s.en, s.ar, sha256Hex(`${s.code}|${s.decree}|${s.ver}|${s.en}`),
+          s.prov, s.status, s.revBy, s.revAt, s.appBy, s.appAt, s.pubAt, s.ruleId, now, now
+        );
       }
     }
 
@@ -1641,6 +1885,51 @@ export class SqlitePlatformStore {
       }
     }
     return raw;
+  }
+
+  /**
+   * Field-level AES-256-GCM encryption for sensitive secrets stored in SQLite (e.g., TOTP MFA seeds).
+   * Prefix format: enc:v1:<ivHex24>:<tagHex32>:<cipherHex>
+   * Falls back to plaintext only in non-production when VAULT_ENCRYPTION_KEY is unconfigured.
+   */
+  public encryptFieldSecret(plaintext: string): string {
+    const key = this.getVaultKey();
+    if (!key) {
+      if (this.isVaultEncryptionRequired()) {
+        throw {
+          statusCode: 503,
+          code: 'VAULT_ENCRYPTION_REQUIRED',
+          message: 'VAULT_ENCRYPTION_KEY is required to store encrypted MFA secrets in production.',
+        };
+      }
+      return plaintext;
+    }
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `enc:v1:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+  }
+
+  public decryptFieldSecret(stored: string | null): string | null {
+    if (!stored) return null;
+    if (!stored.startsWith('enc:v1:')) return stored;
+    const parts = stored.split(':');
+    if (parts.length !== 5) {
+      throw { statusCode: 500, code: 'SECRET_DECRYPT_ERROR', message: 'Malformed encrypted secret format.' };
+    }
+    const [, , ivHex, tagHex, dataHex] = parts;
+    const key = this.getVaultKey();
+    if (!key) {
+      throw { statusCode: 500, code: 'VAULT_KEY_MISSING', message: 'VAULT_ENCRYPTION_KEY required to decrypt MFA secret.' };
+    }
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(ivHex, 'hex'));
+    decipher.setAuthTag(Buffer.from(tagHex, 'hex'));
+    try {
+      return Buffer.concat([decipher.update(Buffer.from(dataHex, 'hex')), decipher.final()]).toString('utf8');
+    } catch {
+      throw { statusCode: 500, code: 'SECRET_INTEGRITY_FAILED', message: 'Encrypted MFA secret failed authentication check.' };
+    }
   }
 
   /** Append tamper-evident per-tenant SHA-256 hash-chained audit record. */

@@ -1,26 +1,17 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Scale,
   ShieldCheck,
-  AlertTriangle,
-  CheckCircle2,
   GitBranch,
-  ArrowRight,
   ExternalLink,
-  BookOpen,
-  UserCheck,
-  Building2,
-  FileText,
-  Clock,
-  Check,
 } from 'lucide-react';
 import { Card } from '../../../packages/design-system/src/components/Card';
 import { Button } from '../../../packages/design-system/src/components/Button';
 import { RegulatoryMonitoringService } from '../../../packages/regulatory-engine/src/index';
-import { RegulatoryImpactAssessment, AuthoritativeRegulatorySource, RegulatoryReviewStatus } from '../../../packages/regulatory-engine/src/types';
+import { AuthoritativeRegulatorySource, RegulatoryReviewStatus } from '../../../packages/regulatory-engine/src/types';
 import { GCCCountry } from '../../types/architecture';
-import { GCCJurisdiction } from '../../../packages/types/src';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface RegulatoryEngineViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -32,16 +23,92 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
+  const { authToken, isAuthenticated } = useWorkspace();
   const regService = RegulatoryMonitoringService.getInstance();
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('REG-BH-VAT-UPDATE');
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
   const [sources, setSources] = useState<AuthoritativeRegulatorySource[]>(() => {
     return regService.listSources();
   });
 
+  useEffect(() => {
+    if (!isAuthenticated || !authToken) return;
+    let active = true;
+    const qs = selectedCountry && selectedCountry !== 'ALL' ? `?country=${encodeURIComponent(selectedCountry)}` : '';
+    fetch(`/api/v1/e2e/regulatory/sources${qs}`, {
+      headers: { Authorization: `Bearer ${authToken}` },
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.success || !Array.isArray(json.data?.sources)) return;
+        setIsLiveApi(true);
+        const loaded = json.data.sources.map((s: any) => ({
+          sourceId: s.sourceCode,
+          authorityName: s.authorityName,
+          country: s.country,
+          taxArea: s.taxArea,
+          decreeOrLawNumber: s.decreeOrLawNumber,
+          gazetteUrl: s.gazetteUrl,
+          publicationDate: s.publicationDate,
+          effectiveDate: s.effectiveDate,
+          version: s.version,
+          previousVersion: s.previousVersion || '—',
+          summaryEn: s.summaryEn,
+          summaryAr: s.summaryAr || s.summaryEn,
+          reviewStatus: s.reviewStatus as RegulatoryReviewStatus,
+          reviewedBy: s.reviewedBy || undefined,
+          reviewedAt: s.reviewedAt || undefined,
+          approvedBy: s.approvedBy || undefined,
+          publishedAt: s.publishedAt || undefined,
+        }));
+        if (loaded.length > 0) {
+          setSources(loaded);
+          setSelectedSourceId(loaded[0].sourceId);
+        }
+      })
+      .catch(() => {
+        if (active) setIsLiveApi(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, authToken, selectedCountry]);
+
   const selectedSource = sources.find((s) => s.sourceId === selectedSourceId) || sources[0];
 
-  const handleTransition = (newStatus: RegulatoryReviewStatus) => {
+  const handleTransition = async (newStatus: RegulatoryReviewStatus) => {
+    setActionError(null);
+    if (isAuthenticated && authToken) {
+      try {
+        const res = await fetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/transition`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ targetStatus: newStatus }),
+        });
+        const json = await res.json();
+        if (!res.ok || !json?.success) {
+          setActionError(json?.error?.message || 'Transition denied.');
+          return;
+        }
+        setSources((prev) =>
+          prev.map((s) =>
+            s.sourceId === selectedSource.sourceId
+              ? { ...s, reviewStatus: newStatus, reviewedAt: new Date().toISOString().substring(0, 10) }
+              : s
+          )
+        );
+        return;
+      } catch {
+        setActionError('Network error while transitioning regulatory source.');
+        return;
+      }
+    }
+
     regService.transitionWorkflow(selectedSource.sourceId, newStatus, {
       name: 'Executive Tax Director',
       role: 'TAX_DIRECTOR',
@@ -79,9 +146,14 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
 
         <div className="px-2.5 py-1 rounded bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-fg)] text-[11px] font-mono font-medium flex items-center gap-1.5 self-start md:self-auto">
           <ShieldCheck className="w-3.5 h-3.5" />
-          <span>HUMAN REVIEW ENFORCED</span>
+          <span>{isLiveApi ? 'HUMAN REVIEW ENFORCED · LIVE' : 'HUMAN REVIEW ENFORCED'}</span>
         </div>
       </div>
+      {actionError && (
+        <div className="p-3 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-fg)] text-xs">
+          {actionError}
+        </div>
+      )}
 
       {/* 5-Stage Human-in-the-Loop Visual Stepper */}
       <Card title={isArabic ? 'مسار اعتماد التعديلات التشريعية' : 'Statutory Human-in-the-Loop Lifecycle Stages'}>

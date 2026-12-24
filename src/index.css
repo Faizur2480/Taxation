@@ -2,14 +2,17 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --color-gcc-navy: #10233F;
+  --color-gcc-navy: #122338;
+  --color-gcc-navy-dark: #0A182C;
   --color-gcc-gold: #8E6B23;
+  --color-gcc-gold-light: #B68D3E;
   --color-gcc-gold-hover: #785A1C;
   --color-gcc-gold-text: #6E5118;
   --color-gcc-gold-soft: #F7F1E3;
   --color-gcc-canvas: #FAF8F3;
   --color-gcc-surface: #FFFFFF;
   --color-gcc-ink: #26364B;
+  --color-gcc-text-secondary: #505F76;
   --color-gcc-muted: #64748B;
   --color-gcc-border: #E5E2DA;
   --color-gcc-border-strong: #C9C5B9;
@@ -19,6 +22,9 @@
   --color-gcc-warning-soft: #FFEEDB;
   --color-gcc-critical: #C94B50;
   --color-gcc-critical-soft: #FFEDEB;
+  --color-gcc-chart-green: #226845;
+  --color-gcc-chart-purple: #7C4DFF;
+  --color-gcc-chart-blue: #3B82F6;
   --color-gcc-purple: #7C4DFF;
   --color-gcc-blue: #3B82F6;
   --font-sans: 'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -29,13 +35,16 @@
 @layer base {
   :root {
     /* =========================================================================
-       1. GCC FINANCE OS — ENTERPRISE DESIGN SYSTEM (LIGHT THEME, OPTION A)
-       Navy Anchor: #10233F (preserved for skyline mix-blend-lighten)
-       Bronze Gold: #8E6B23 (AA text: #6E5118) | Warm Ivory Canvas: #FAF8F3
-       Surface: #FFFFFF | Ink: #26364B | Muted: #64748B | Border: #E5E2DA
+       1. GCC FINANCE OS — AUTHORITATIVE DESIGN SYSTEM (LIGHT THEME)
+       Primary Navy: #122338 | Navy Dark: #0A182C
+       Bronze Gold: #8E6B23 | Light: #B68D3E | Hover: #785A1C | AA Text: #6E5118
+       Gold Soft: #F7F1E3 | Warm Canvas: #FAF8F3 | Surface: #FFFFFF
+       Ink: #26364B | Secondary: #505F76 | Muted: #64748B
+       Border: #E5E2DA | Strong Border: #C9C5B9
        Success: #226845 | Warning: #D99A2B | Critical: #C94B50
+       Chart Green: #226845 | Chart Purple: #7C4DFF | Chart Blue: #3B82F6
        ========================================================================= */
-    --brand-primary: #10233F;
+    --brand-primary: #122338;
     --brand-primary-dark: #0A182C;
     --brand-primary-tint: #EBF1FF;
     --brand-primary-soft: #F3F6FA;
@@ -48,6 +57,7 @@
     /* Bronze-Gold Accent */
     --brand-gold: #8E6B23;
     --brand-gold-dark: #6E5118;
+    --brand-gold-hover: #785A1C;
     --brand-gold-light: #B68D3E;
     --brand-gold-tint: #F7F1E3;
 
@@ -67,7 +77,7 @@
     --surface-pearl-shadow: #E5E2DA;
 
     /* Backward-compatible semantic brand aliases */
-    --color-slate-brand: #10233F;
+    --color-slate-brand: #122338;
     --color-slate-brand-hover: #0A182C;
     --color-champagne: #8E6B23;
     --color-champagne-hover: #785A1C;
@@ -77,7 +87,7 @@
     --color-body-slate: #505F76;
     --color-muted-slate: #64748B;
 
-    --color-navy: #10233F;
+    --color-navy: #122338;
     --color-navy-hover: #0A182C;
     --color-teal: #226845;
     --color-teal-hover: #194E33;
@@ -98,8 +108,8 @@
     --color-text-primary: #26364B;
     --color-text-secondary: #505F76;
     --color-text-muted: #64748B;
-    --color-accent-primary: #10233F;
-    --color-accent-hover: #193357;
+    --color-accent-primary: #122338;
+    --color-accent-hover: #1A314E;
     --color-accent-secondary: #8E6B23;
     --color-accent-tertiary: #226845;
     --color-accent-soft: #F7F1E3;
@@ -111,6 +121,12 @@
     --color-warning: #D99A2B;
     --color-error: #C94B50;
     --color-info: #3B82F6;
+
+    /* Accessible On-Color Foregrounds */
+    --on-success: #FFFFFF;
+    --on-warning: #26364B;
+    --on-critical: #FFFFFF;
+    --on-info: #FFFFFF;
 
     /* Theme Aliases */
     --background: var(--color-background);
@@ -128,8 +144,8 @@
     --border: var(--color-border);
     --border-strong: var(--color-border-strong);
 
-    --primary: #10233F;
-    --primary-hover: #193357;
+    --primary: #122338;
+    --primary-hover: #1A314E;
     --primary-active: #0A182C;
     --primary-foreground: #FFFFFF;
 
@@ -151,7 +167,7 @@
     --status-critical-bg: #FFEDEB;
     --status-critical-border: #F0C2BF;
 
-    --status-info-fg: #011C38;
+    --status-info-fg: #122338;
     --status-info-bg: #EBF1FF;
     --status-info-border: #C3D4F5;
 
@@ -161,12 +177,12 @@
 
     --focus-ring: rgba(142, 107, 35, 0.28);
 
-    /* Sidebar Tokens (Preserved #10233F for golden skyline mix-blend-lighten) */
-    --sidebar-bg: #10233F;
-    --sidebar-surface: #172F52;
-    --sidebar-border: #1E385D;
+    /* Sidebar Tokens (Authoritative #122338 Navy) */
+    --sidebar-bg: #122338;
+    --sidebar-surface: #1A314E;
+    --sidebar-border: #223B5C;
     --sidebar-text: #D7E0EC;
-    --sidebar-text-muted: #8FA3BD;
+    --sidebar-text-muted: #93A7BF;
     --sidebar-active-bg: #8E6B23;
     --sidebar-active-text: #FFFFFF;
     --sidebar-accent: #B68D3E;
@@ -179,9 +195,9 @@
     --radius-pill: 9999px;
 
     /* Elevation Tokens */
-    --shadow-small: 0 1px 2px rgba(20, 44, 73, 0.04);
-    --shadow-standard: 0 1px 3px rgba(20, 44, 73, 0.06);
-    --shadow-elevated: 0 8px 24px rgba(20, 44, 73, 0.10);
+    --shadow-small: 0 1px 2px rgba(18, 35, 56, 0.04);
+    --shadow-standard: 0 1px 3px rgba(18, 35, 56, 0.06);
+    --shadow-elevated: 0 8px 24px rgba(18, 35, 56, 0.10);
 
     /* Font Stacks */
     --font-display: 'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
@@ -190,17 +206,26 @@
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
     /* Chart Visualization Tokens */
-    --chart-primary: #10233F;
+    --chart-primary: #122338;
     --chart-secondary: #8E6B23;
     --chart-tertiary: #226845;
     --chart-quaternary: #7C4DFF;
+    --chart-green: #226845;
+    --chart-purple: #7C4DFF;
+    --chart-blue: #3B82F6;
     --chart-positive: #226845;
     --chart-negative: #C94B50;
     --chart-neutral: #64748B;
+    --chart-cat-1: #122338;
+    --chart-cat-2: #8E6B23;
+    --chart-cat-3: #226845;
+    --chart-cat-4: #7C4DFF;
+    --chart-cat-5: #3B82F6;
+    --chart-cat-6: #64748B;
     --chart-grid: rgba(229, 226, 218, 0.90);
     --chart-axis: #505F76;
     --chart-axis-line: #E5E2DA;
-    --chart-tooltip-bg: #10233F;
+    --chart-tooltip-bg: #122338;
     --chart-tooltip-border: #8E6B23;
     --chart-tooltip-text: #FFFFFF;
   }
@@ -281,6 +306,12 @@
     --color-error: #DF6B70;
     --color-info: #6FA3D4;
 
+    /* Accessible On-Color Foregrounds (Dark Mode) */
+    --on-success: #0B1626;
+    --on-warning: #0B1626;
+    --on-critical: #0B1626;
+    --on-info: #0B1626;
+
     --background: var(--color-background);
     --foreground: var(--color-text-primary);
     --surface: var(--color-surface);
@@ -345,10 +376,19 @@
     --chart-primary: #6FA3D4;
     --chart-secondary: #2BC4B5;
     --chart-tertiary: #E4AE4B;
-    --chart-quaternary: #8A9BB0;
+    --chart-quaternary: #9B8AFB;
+    --chart-green: #2BC4B5;
+    --chart-purple: #9B8AFB;
+    --chart-blue: #6FA3D4;
     --chart-positive: #2BC4B5;
     --chart-negative: #DF6B70;
     --chart-neutral: #8A9BB0;
+    --chart-cat-1: #6FA3D4;
+    --chart-cat-2: #E4AE4B;
+    --chart-cat-3: #2BC4B5;
+    --chart-cat-4: #9B8AFB;
+    --chart-cat-5: #3B82F6;
+    --chart-cat-6: #8A9BB0;
     --chart-grid: rgba(33, 56, 84, 0.90);
     --chart-axis: #B4C2D1;
     --chart-axis-line: #314E70;
@@ -394,7 +434,7 @@
 
   ::selection {
     background: var(--brand-teal-tint);
-    color: #142C49;
+    color: #122338;
   }
   .dark ::selection {
     background: rgba(14, 159, 145, 0.34);
@@ -473,7 +513,7 @@
   }
   th,
   td {
-    border-bottom: 1px solid #DCE3EC !important;
+    border-bottom: 1px solid #E5E2DA !important;
     color: #26364B !important;
   }
 }

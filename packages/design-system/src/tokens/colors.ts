@@ -1,17 +1,24 @@
 /**
- * GCC Finance OS Design System — Core Colour Palette Tokens (Option A)
- * Navy Anchor: #10233F | Bronze Gold: #8E6B23 (AA text: #6E5118)
- * Warm Canvas: #FAF8F3 | Surface: #FFFFFF | Border: #E5E2DA
- * Text: #26364B | Muted: #64748B | Success: #226845 | Warning: #D99A2B | Critical: #C94B50
+ * GCC Finance OS Design System — Authoritative Colour Palette Tokens
+ * Primary Navy: #122338 | Navy Dark: #0A182C
+ * Bronze Gold: #8E6B23 | Light: #B68D3E | Hover: #785A1C | AA Text: #6E5118
+ * Gold Soft: #F7F1E3 | Warm Canvas: #FAF8F3 | Surface: #FFFFFF
+ * Ink: #26364B | Secondary: #505F76 | Muted: #64748B
+ * Border: #E5E2DA | Strong Border: #C9C5B9
+ * Success: #226845 | Warning: #D99A2B | Critical: #C94B50
+ * Chart Green: #226845 | Chart Purple: #7C4DFF | Chart Blue: #3B82F6
  */
 
 export const COLOR_TOKENS = {
   brand: {
-    primary: '#10233F',
+    primary: '#122338',
     primaryDark: '#0A182C',
+    primaryHover: '#1A314E',
     primaryTint: '#EBF1FF',
     primarySoft: '#F3F6FA',
     gold: '#8E6B23',
+    goldLight: '#B68D3E',
+    goldHover: '#785A1C',
     goldDark: '#6E5118',
     goldTint: '#F7F1E3',
     sage: '#226845',
@@ -35,7 +42,7 @@ export const COLOR_TOKENS = {
       primaryText: '#26364B',
       secondaryText: '#505F76',
       mutedText: '#64748B',
-      primaryAccent: '#10233F',
+      primaryAccent: '#122338',
       secondaryAccent: '#8E6B23',
       tertiaryAccent: '#226845',
       softAccent: '#F7F1E3',
@@ -45,6 +52,10 @@ export const COLOR_TOKENS = {
       warning: '#D99A2B',
       error: '#C94B50',
       info: '#3B82F6',
+      onSuccess: '#FFFFFF',
+      onWarning: '#26364B',
+      onCritical: '#FFFFFF',
+      onInfo: '#FFFFFF',
     },
     dark: {
       background: '#0B1626',
@@ -63,6 +74,33 @@ export const COLOR_TOKENS = {
       warning: '#E4AE4B',
       error: '#DF6B70',
       info: '#6FA3D4',
+      onSuccess: '#0B1626',
+      onWarning: '#0B1626',
+      onCritical: '#0B1626',
+      onInfo: '#0B1626',
+    },
+  },
+
+  sidebar: {
+    light: {
+      bg: '#122338',
+      surface: '#1A314E',
+      border: '#223B5C',
+      text: '#D7E0EC',
+      textMuted: '#93A7BF',
+      activeBg: '#8E6B23',
+      activeText: '#FFFFFF',
+      accent: '#B68D3E',
+    },
+    dark: {
+      bg: '#08121E',
+      surface: '#142C49',
+      border: '#1C3554',
+      text: '#DDE6F0',
+      textMuted: '#8499B2',
+      activeBg: '#1B395C',
+      activeText: '#FFFFFF',
+      accent: '#2BC4B5',
     },
   },
 
@@ -105,7 +143,7 @@ export const COLOR_TOKENS = {
     },
     info: {
       light: {
-        text: '#011C38',
+        text: '#122338',
         bg: '#EBF1FF',
         border: '#C3D4F5',
       },
@@ -131,17 +169,22 @@ export const COLOR_TOKENS = {
 
   charts: {
     light: {
-      primary: '#10233F',
+      primary: '#122338',
       secondary: '#8E6B23',
       tertiary: '#226845',
       quaternary: '#7C4DFF',
+      green: '#226845',
+      purple: '#7C4DFF',
+      blue: '#3B82F6',
+      warning: '#D99A2B',
       positive: '#226845',
       negative: '#C94B50',
       neutral: '#64748B',
+      categorical: ['#122338', '#8E6B23', '#226845', '#7C4DFF', '#3B82F6', '#64748B'] as const,
       grid: 'rgba(229, 226, 218, 0.90)',
       axis: '#505F76',
       axisLine: '#E5E2DA',
-      tooltipBg: '#10233F',
+      tooltipBg: '#122338',
       tooltipBorder: '#8E6B23',
       tooltipText: '#FFFFFF',
     },
@@ -149,10 +192,15 @@ export const COLOR_TOKENS = {
       primary: '#6FA3D4',
       secondary: '#2BC4B5',
       tertiary: '#E4AE4B',
-      quaternary: '#8A9BB0',
+      quaternary: '#9B8AFB',
+      green: '#2BC4B5',
+      purple: '#9B8AFB',
+      blue: '#6FA3D4',
+      warning: '#E4AE4B',
       positive: '#2BC4B5',
       negative: '#DF6B70',
       neutral: '#8A9BB0',
+      categorical: ['#6FA3D4', '#E4AE4B', '#2BC4B5', '#9B8AFB', '#3B82F6', '#8A9BB0'] as const,
       grid: 'rgba(33, 56, 84, 0.90)',
       axis: '#B4C2D1',
       axisLine: '#314E70',
@@ -166,3 +214,11 @@ export const COLOR_TOKENS = {
 export type ThemeMode = 'light' | 'dark';
 export type DensityMode = 'compact' | 'comfortable' | 'spacious';
 export type StatusSeverity = 'success' | 'warning' | 'critical' | 'info' | 'neutral';
+
+/**
+ * Returns resolved hex/rgba chart tokens for canvas-based renderers (e.g. ECharts)
+ * that cannot resolve CSS custom properties directly.
+ */
+export function getChartPalette(isDark: boolean) {
+  return isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+}

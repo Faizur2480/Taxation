@@ -49,14 +49,14 @@ function buildDefaultOptions(
     let labelAr = meta.shortNameAr;
     let sublabel: string | undefined;
     if (labelFormat === 'code') {
-      labelEn = meta.code;
-      labelAr = meta.code;
+      labelEn = '';
+      labelAr = '';
     } else if (labelFormat === 'code-name') {
-      labelEn = `${meta.code} — ${meta.nameEn}`;
-      labelAr = `${meta.code} — ${meta.nameAr}`;
+      labelEn = meta.nameEn;
+      labelAr = meta.nameAr;
     } else if (labelFormat === 'code-name-currency') {
-      labelEn = `${meta.code} — ${meta.nameEn}`;
-      labelAr = `${meta.code} — ${meta.nameAr}`;
+      labelEn = meta.nameEn;
+      labelAr = meta.nameAr;
       sublabel = meta.currency;
     }
     list.push({
@@ -196,7 +196,7 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
         aria-label={ariaLabel}
         onClick={handleToggle}
         onKeyDown={handleKeyDown}
-        className={`w-full flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border,#D8D2C6)] bg-[var(--color-surface,#FFFFFF)] text-[var(--color-text-primary,#10233F)] hover:border-[var(--color-border-strong,#B8B0A0)] focus:outline-none focus:ring-2 focus:ring-[#B8862B]/25 focus:border-[#B8862B] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] focus:border-[var(--brand-gold)] transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${
           compact ? 'h-9 px-2.5 text-[12.5px]' : 'h-10 px-3 text-sm'
         } ${buttonClassName}`}
       >
@@ -204,17 +204,17 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
           <CountryFlagIcon
             code={selectedOption?.code || normalizedValue || 'ALL'}
             size="xs"
-            decorative
+            decorative={Boolean(displayLabel)}
           />
-          <span className="truncate font-medium">{displayLabel}</span>
+          {displayLabel && <span className="truncate font-medium">{displayLabel}</span>}
           {selectedOption?.sublabel && (
-            <span className="text-[11px] font-mono text-[var(--color-text-muted,#5B6B82)] shrink-0">
+            <span className="text-[11px] font-mono text-[var(--color-text-muted)] shrink-0">
               ({selectedOption.sublabel})
             </span>
           )}
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[var(--color-text-muted,#5B6B82)] shrink-0 transition-transform ${
+          className={`w-3.5 h-3.5 text-[var(--color-text-muted)] shrink-0 transition-transform ${
             open ? 'rotate-180' : ''
           }`}
           aria-hidden="true"
@@ -228,7 +228,7 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
           aria-label={ariaLabel}
           className={`absolute ${
             align === 'end' ? 'end-0' : 'start-0'
-          } mt-1 min-w-full w-max max-w-[300px] max-h-72 overflow-y-auto rounded-xl border border-[var(--color-border,#D8D2C6)] bg-[var(--color-surface,#FFFFFF)] shadow-xl py-1 z-[70] ${menuClassName}`}
+          } mt-1 min-w-full w-max max-w-[300px] max-h-72 overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl py-1 z-[70] ${menuClassName}`}
         >
           {resolvedOptions.map((opt, idx) => {
             const isSelected =
@@ -247,23 +247,29 @@ export const CountrySelect: React.FC<CountrySelectProps> = ({
                 }}
                 className={`flex items-center justify-between gap-2.5 px-3 py-2 text-xs cursor-pointer transition-colors ${
                   isSelected
-                    ? 'bg-[#B8862B]/12 text-[#10233F] dark:text-white font-semibold'
+                    ? 'bg-[var(--brand-gold-soft)] text-[var(--color-navy)] dark:text-white font-semibold'
                     : isActive
-                    ? 'bg-[var(--color-surface-elevated,#F4F2EE)] text-[var(--color-text-primary,#10233F)]'
-                    : 'text-[var(--color-text-primary,#10233F)] hover:bg-[var(--color-surface-elevated,#F4F2EE)]'
+                    ? 'bg-[var(--surface-muted)] text-[var(--color-text-primary)]'
+                    : 'text-[var(--color-text-primary)] hover:bg-[var(--surface-muted)]'
                 }`}
               >
                 <span className="flex items-center gap-2 min-w-0 flex-1">
-                  <CountryFlagIcon code={opt.code} size="sm" decorative />
-                  <span className="truncate">{isArabic ? opt.labelAr : opt.labelEn}</span>
+                  <CountryFlagIcon
+                    code={opt.code}
+                    size="sm"
+                    decorative={Boolean(isArabic ? opt.labelAr : opt.labelEn)}
+                  />
+                  {(isArabic ? opt.labelAr : opt.labelEn) && (
+                    <span className="truncate">{isArabic ? opt.labelAr : opt.labelEn}</span>
+                  )}
                   {opt.sublabel && (
-                    <span className="text-[10.5px] font-mono text-[var(--color-text-muted,#5B6B82)] shrink-0">
+                    <span className="text-[10.5px] font-mono text-[var(--color-text-muted)] shrink-0">
                       {opt.sublabel}
                     </span>
                   )}
                 </span>
                 {isSelected && (
-                  <Check className="w-3.5 h-3.5 text-[#B8862B] shrink-0" aria-hidden="true" />
+                  <Check className="w-3.5 h-3.5 text-[var(--brand-gold)] shrink-0" aria-hidden="true" />
                 )}
               </li>
             );

@@ -815,10 +815,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const canAccessRoute = useCallback(
     (route: string): boolean => {
       if (authMode === 'signed_out') return false;
-      if (isRestrictedPreview) return true;
-      if (route === 'dashboard') return true;
-      if (!effectiveAccess) return true; // Avoid flicker while initial fetch resolves; backend enforces API auth
-      if (route === 'design-system') return true;
+      if (isRestrictedPreview) return route !== 'settings';
+      if (route === 'dashboard' || route === 'design-system') return true;
+      if (!effectiveAccess) return false;
       if (route === 'settings') {
         return (
           effectiveAccess.isPlatformSuperAdmin ||

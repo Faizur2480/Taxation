@@ -455,7 +455,7 @@ export const LiveWorkflowView: React.FC<{ currentLang?: 'en' | 'ar' }> = ({ curr
           <Card title={isRTL ? 'تسجيل الدخول مطلوب' : 'Verified Session Required'}>
             <div className="space-y-4 text-xs text-[var(--color-text-secondary)]">
               <div className="flex items-start gap-3">
-                <Lock className="w-5 h-5 text-[#B8862B] shrink-0 mt-0.5" aria-hidden="true" />
+                <Lock className="w-5 h-5 text-[var(--brand-gold)] shrink-0 mt-0.5" aria-hidden="true" />
                 <p className="leading-relaxed">
                   {isRTL
                     ? 'أنت حالياً في وضع المعاينة للقراءة فقط. للوصول إلى سير العمل المباشر والعمليات المحفوظة، يرجى تسجيل الدخول عبر بوابة المصادقة الموحدة للمنصة.'

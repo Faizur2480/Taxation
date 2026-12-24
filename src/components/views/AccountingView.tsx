@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
   Plus,
@@ -10,6 +10,8 @@ import {
   AlertCircle,
   Send,
   Trash2,
+  RefreshCw,
+  RotateCcw,
 } from 'lucide-react';
 import { AccountingEngine, getCurrencyDecimals } from '../../../packages/accounting-core/src';
 import { JournalEntry, AccountType } from '../../../packages/accounting-core/src/types';
@@ -31,8 +33,9 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
   initialTab = 'trial-balance',
 }) => {
   const isAr = currentLang === 'ar';
-  const { currentPersona } = useWorkspace();
+  const { currentPersona, isAuthenticated, authUser, selectedEntity, apiFetch, canPerform } = useWorkspace();
   const engine = useMemo(() => AccountingEngine.getInstance(), []);
+  const isReadOnlyRole = authUser?.role === 'AUDITOR' || authUser?.role === 'CLIENT_USER';
 
   const [activeTab, setActiveTab] = useState<AccountingTab>(initialTab);
   useEffect(() => {
@@ -44,23 +47,218 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
   const [showNewJournal, setShowNewJournal] = useState(false);
   const [showInvoiceDraft, setShowInvoiceDraft] = useState(false);
   const [showNewAccount, setShowNewAccount] = useState(false);
-  const [actorMode, setActorMode] = useState<'current' | 'reviewer'>('current');
 
+  // Live SQLite persistence state (used when authenticated)
+  const [liveLoading, setLiveLoading] = useState(false);
+  const [liveAccounts, setLiveAccounts] = useState<any[]>([]);
+  const [livePeriods, setLivePeriods] = useState<any[]>([]);
+  const [liveJournals, setLiveJournals] = useState<any[]>([]);
+  const [liveReconciliation, setLiveReconciliation] = useState<any | null>(null);
+  const [liveAuditEvents, setLiveAuditEvents] = useState<any[]>([]);
+  const [reverseTargetId, setReverseTargetId] = useState<string | null>(null);
+  const [reverseReason, setReverseReason] = useState('');
+
+  // Always derive acting identity from authenticated session — never allow client-side SoD bypass
   const activeActor = useMemo(() => {
-    if (actorMode === 'reviewer') {
-      return { id: 'usr-independent-reviewer', name: 'Independent Tax Partner' };
+    if (isAuthenticated && authUser) {
+      return { id: authUser.id, name: authUser.fullName || authUser.email };
     }
     return { id: currentPersona.id, name: currentPersona.nameEn };
-  }, [actorMode, currentPersona]);
+  }, [isAuthenticated, authUser, currentPersona]);
 
-  const accounts = useMemo(() => engine.listAccounts(tenantId), [engine, tenantId, version]);
-  const periods = useMemo(() => engine.listPeriods(tenantId), [engine, tenantId, version]);
-  const journals = useMemo(() => engine.listJournals(tenantId), [engine, tenantId, version]);
-  const auditEvents = useMemo(() => engine.getAuditEvents(tenantId), [engine, tenantId, version]);
-  const trialBalance = useMemo(
+  const loadLiveLedger = useCallback(async () => {
+    if (!isAuthenticated || !selectedEntity?.id) return;
+    setLiveLoading(true);
+    try {
+      const [accRes, perRes, jeRes, recRes, audRes] = await Promise.all([
+        apiFetch(`/api/v1/e2e/entities/${encodeURIComponent(selectedEntity.id)}/accounts`),
+        apiFetch(`/api/v1/e2e/entities/${encodeURIComponent(selectedEntity.id)}/periods`),
+        apiFetch('/api/v1/e2e/journals'),
+        apiFetch(`/api/v1/e2e/entities/${encodeURIComponent(selectedEntity.id)}/reconciliation`),
+        canPerform('audit.read') ? apiFetch('/api/v1/e2e/audit') : Promise.resolve(null),
+      ]);
+      if (accRes.ok) {
+        const body = await accRes.json();
+        setLiveAccounts(Array.isArray(body?.data) ? body.data : []);
+      }
+      if (perRes.ok) {
+        const body = await perRes.json();
+        setLivePeriods(Array.isArray(body?.data) ? body.data : []);
+      }
+      if (jeRes.ok) {
+        const body = await jeRes.json();
+        const rows = Array.isArray(body?.data) ? body.data : [];
+        setLiveJournals(rows.filter((j: any) => j.legal_entity_id === selectedEntity.id));
+      }
+      if (recRes.ok) {
+        const body = await recRes.json();
+        setLiveReconciliation(body?.data || null);
+      }
+      if (audRes && audRes.ok) {
+        const body = await audRes.json();
+        setLiveAuditEvents(Array.isArray(body?.data) ? body.data : []);
+      } else if (!audRes) {
+        setLiveAuditEvents([]);
+      }
+    } catch (e: any) {
+      setFeedback({ type: 'err', text: e?.message || 'Failed to load live ledger data.' });
+    } finally {
+      setLiveLoading(false);
+    }
+  }, [isAuthenticated, selectedEntity?.id, apiFetch, canPerform]);
+
+  useEffect(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      loadLiveLedger();
+    }
+  }, [isAuthenticated, selectedEntity?.id, loadLiveLedger, version]);
+
+  const handleLockLivePeriod = async (periodId: string, periodCode: string) => {
+    if (!selectedEntity?.id) return;
+    try {
+      const res = await apiFetch(
+        `/api/v1/e2e/entities/${encodeURIComponent(selectedEntity.id)}/periods/${encodeURIComponent(periodId)}/lock`,
+        { method: 'POST' }
+      );
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error?.message || body?.message || `HTTP ${res.status}`);
+      setFeedback({ type: 'ok', text: isAr ? `تم إقفال الفترة ${periodCode}.` : `Locked accounting period ${periodCode}.` });
+      loadLiveLedger();
+    } catch (e: any) {
+      setFeedback({ type: 'err', text: e?.message || 'Failed to lock period.' });
+    }
+  };
+
+  const handleReverseLiveJournal = async (journalId: string) => {
+    if (!reverseReason.trim()) {
+      setFeedback({ type: 'err', text: isAr ? 'سبب العكس مطلوب لسجل التدقيق.' : 'Reversal reason is required for the audit trail.' });
+      return;
+    }
+    try {
+      const res = await apiFetch(`/api/v1/e2e/journals/${encodeURIComponent(journalId)}/reverse`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reverseReason.trim() }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error?.message || body?.message || `HTTP ${res.status}`);
+      setReverseTargetId(null);
+      setReverseReason('');
+      setFeedback({ type: 'ok', text: `Created reversal entry ${body?.data?.entryNumber || ''}.` });
+      loadLiveLedger();
+    } catch (e: any) {
+      setFeedback({ type: 'err', text: e?.message || 'Failed to reverse journal.' });
+    }
+  };
+
+  const previewAccounts = useMemo(() => engine.listAccounts(tenantId), [engine, tenantId, version]);
+  const previewPeriods = useMemo(() => engine.listPeriods(tenantId), [engine, tenantId, version]);
+  const previewJournals = useMemo(() => engine.listJournals(tenantId), [engine, tenantId, version]);
+  const previewAuditEvents = useMemo(() => engine.getAuditEvents(tenantId), [engine, tenantId, version]);
+  const previewTrialBalance = useMemo(
     () => engine.getTrialBalance(tenantId, { currency: currencyFilter }),
     [engine, tenantId, currencyFilter, version]
   );
+
+  const accounts = useMemo(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      return liveAccounts.map((a) => ({
+        id: a.id,
+        code: a.code,
+        nameEn: a.name_en,
+        nameAr: a.name_ar || a.name_en,
+        type: a.account_type as AccountType,
+        normalBalance: a.normal_balance,
+      }));
+    }
+    return previewAccounts;
+  }, [isAuthenticated, selectedEntity?.id, liveAccounts, previewAccounts]);
+
+  const periods = useMemo(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      return livePeriods.map((p) => ({
+        id: p.id,
+        code: p.period_code,
+        name: p.period_name || p.period_code,
+        startDate: p.start_date,
+        endDate: p.end_date,
+        status: p.status === 'LOCKED' ? 'CLOSED' : p.status,
+        closedBy: p.locked_by || undefined,
+      }));
+    }
+    return previewPeriods;
+  }, [isAuthenticated, selectedEntity?.id, livePeriods, previewPeriods]);
+
+  const journals = useMemo(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      return liveJournals.map((j) => {
+        const dec = getCurrencyDecimals(j.currency || 'AED');
+        const div = Math.pow(10, dec);
+        return {
+          id: j.id,
+          entryNumber: j.entry_number,
+          entryDate: j.entry_date,
+          jurisdiction: selectedEntity.countryCode || 'AE',
+          status: j.status,
+          description: j.description,
+          reference: j.transaction_id || j.entry_number,
+          createdBy: j.created_by,
+          createdByName: j.created_by,
+          approvedByName: j.approved_by || undefined,
+          currency: j.currency || 'AED',
+          currencyDecimals: dec,
+          totalDebit: Number(j.total_debit_minor || 0) / div,
+          totalCredit: Number(j.total_credit_minor || 0) / div,
+          lines: (j.lines || []).map((l: any) => ({
+            id: l.id,
+            accountCode: l.account_code,
+            accountName: l.account_name,
+            description: l.description,
+            debit: Number(l.debit_minor || 0) / div,
+            credit: Number(l.credit_minor || 0) / div,
+          })),
+        };
+      });
+    }
+    return previewJournals;
+  }, [isAuthenticated, selectedEntity?.id, selectedEntity?.countryCode, liveJournals, previewJournals]);
+
+  const auditEvents = useMemo(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      return liveAuditEvents.map((ev) => ({
+        id: ev.id,
+        timestamp: ev.created_at || new Date().toISOString(),
+        action: ev.action,
+        actorId: ev.actor_id,
+        actorName: `${ev.actor_id} (${ev.actor_role})`,
+        details: `${ev.entity_type} · ${ev.entity_id}`,
+        entryHash: ev.entry_hash || '',
+      }));
+    }
+    return previewAuditEvents;
+  }, [isAuthenticated, selectedEntity?.id, liveAuditEvents, previewAuditEvents]);
+
+  const trialBalance = useMemo(() => {
+    if (isAuthenticated && selectedEntity?.id) {
+      const cur = selectedEntity.functionalCurrency || liveReconciliation?.currency || 'AED';
+      const dec = getCurrencyDecimals(cur);
+      const posted = journals.filter((j) => j.status === 'POSTED');
+      const totalDebits = posted.reduce((s, j) => s + j.totalDebit, 0);
+      const totalCredits = posted.reduce((s, j) => s + j.totalCredit, 0);
+      const isBalanced = Math.abs(totalDebits - totalCredits) < Math.pow(10, -dec) / 2;
+      return {
+        ...previewTrialBalance,
+        currency: cur,
+        currencyDecimals: dec,
+        totalDebits,
+        totalCredits,
+        totalClosingDebits: totalDebits,
+        totalClosingCredits: totalCredits,
+        isBalanced,
+        postedJournalCount: posted.length,
+      };
+    }
+    return previewTrialBalance;
+  }, [isAuthenticated, selectedEntity?.id, selectedEntity?.functionalCurrency, liveReconciliation?.currency, journals, previewTrialBalance]);
 
   const openPeriod = periods.find((p) => p.status === 'OPEN');
 
@@ -204,43 +402,54 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={actorMode}
-            onChange={(e) => setActorMode(e.target.value as 'current' | 'reviewer')}
-            aria-label="Acting user role for Separation of Duties"
-            className="h-8 px-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)]"
-          >
-            <option value="current">
-              {isAr ? `المنفذ: ${currentPersona.nameEn}` : `Acting as: ${currentPersona.nameEn}`}
-            </option>
-            <option value="reviewer">
-              {isAr ? 'المنفذ: شريك مراجعة مستقل' : 'Acting as: Independent Tax Partner (SoD)'}
-            </option>
-          </select>
+          <span className="h-8 px-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-mono text-[var(--color-text-secondary)] flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-[var(--color-teal)]" />
+            <span>
+              {isAuthenticated
+                ? `LIVE SQLITE · ${authUser?.role || ''}`
+                : 'PREVIEW MODE'}
+            </span>
+          </span>
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowInvoiceDraft(true);
-              setShowNewJournal(false);
-            }}
-            className="h-8 px-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-xs font-medium text-[var(--color-text-primary)] flex items-center gap-1.5 cursor-pointer"
-          >
-            <FileText className="w-3.5 h-3.5 text-[var(--color-accent-secondary)]" />
-            <span>{isAr ? 'قيد من فاتورة' : 'Draft from Invoice'}</span>
-          </button>
+          {isAuthenticated && selectedEntity?.id && (
+            <button
+              type="button"
+              onClick={loadLiveLedger}
+              disabled={liveLoading}
+              className="h-8 px-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-xs text-[var(--color-text-primary)] flex items-center gap-1 cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${liveLoading ? 'animate-spin' : ''}`} />
+              <span>{isAr ? 'تحديث' : 'Refresh'}</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => {
-              setShowNewJournal(true);
-              setShowInvoiceDraft(false);
-            }}
-            className="h-8 px-3 rounded-md bg-[var(--color-accent-primary)] hover:bg-[var(--color-accent-hover)] text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>{isAr ? 'قيد جديد' : 'New Journal Entry'}</span>
-          </button>
+          {!isAuthenticated && !isReadOnlyRole && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowInvoiceDraft(true);
+                  setShowNewJournal(false);
+                }}
+                className="h-8 px-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-xs font-medium text-[var(--color-text-primary)] flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-[var(--color-accent-secondary)]" />
+                <span>{isAr ? 'قيد من فاتورة' : 'Draft from Invoice'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setShowNewJournal(true);
+                  setShowInvoiceDraft(false);
+                }}
+                className="h-8 px-3 rounded-md bg-[var(--color-accent-primary)] hover:bg-[var(--color-accent-hover)] text-xs font-medium text-white flex items-center gap-1.5 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{isAr ? 'قيد جديد' : 'New Journal Entry'}</span>
+              </button>
+            </>
+          )}
         </div>
       </div>
 
@@ -618,7 +827,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                     <div className="text-[11px] text-[var(--color-teal)]">Balanced ✓</div>
                   </div>
 
-                  {je.status === 'DRAFT' && (
+                  {!isAuthenticated && je.status === 'DRAFT' && (
                     <button
                       type="button"
                       onClick={() => runAction(() => engine.submitJournal(tenantId, je.id, activeActor), `Submitted ${je.entryNumber} for approval.`)}
@@ -627,7 +836,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                       <Send className="w-3 h-3" /> Submit
                     </button>
                   )}
-                  {je.status === 'PENDING_APPROVAL' && (
+                  {!isAuthenticated && je.status === 'PENDING_APPROVAL' && (
                     <button
                       type="button"
                       onClick={() => runAction(() => engine.approveJournal(tenantId, je.id, activeActor), `Approved ${je.entryNumber}.`)}
@@ -636,7 +845,7 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                       <ShieldCheck className="w-3.5 h-3.5" /> Approve
                     </button>
                   )}
-                  {je.status === 'APPROVED' && (
+                  {!isAuthenticated && je.status === 'APPROVED' && (
                     <button
                       type="button"
                       onClick={() => runAction(() => engine.postJournal(tenantId, je.id, activeActor), `Posted ${je.entryNumber} to General Ledger.`)}
@@ -645,13 +854,44 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                       Post to GL
                     </button>
                   )}
+                  {isAuthenticated && !isReadOnlyRole && je.status === 'POSTED' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setReverseTargetId(reverseTargetId === je.id ? null : je.id);
+                        setReverseReason('');
+                      }}
+                      className="h-8 px-3 rounded-lg border border-[var(--color-border)] text-xs font-medium hover:bg-[var(--color-surface-elevated)] flex items-center gap-1 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" /> Reverse
+                    </button>
+                  )}
                 </div>
               </div>
+
+              {isAuthenticated && reverseTargetId === je.id && (
+                <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--color-border)]/60">
+                  <input
+                    type="text"
+                    value={reverseReason}
+                    onChange={(e) => setReverseReason(e.target.value)}
+                    placeholder="Reversal reason (required for audit trail)..."
+                    className="flex-1 min-w-[220px] h-8 px-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-background)] text-xs text-[var(--color-text-primary)]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleReverseLiveJournal(je.id)}
+                    className="h-8 px-3 rounded-lg bg-[var(--color-error)] text-white text-xs font-medium cursor-pointer"
+                  >
+                    Confirm Reversal
+                  </button>
+                </div>
+              )}
 
               <div className="overflow-x-auto border-t border-[var(--color-border)]/60 pt-2">
                 <table className="w-full text-[11px]">
                   <tbody>
-                    {je.lines.map((line) => (
+                    {je.lines.map((line: any) => (
                       <tr key={line.id}>
                         <td className="py-1 font-mono text-[var(--color-text-secondary)] w-16">{line.accountCode}</td>
                         <td className="py-1 text-[var(--color-text-primary)]">{line.accountName} — {line.description}</td>
@@ -732,13 +972,23 @@ export const AccountingView: React.FC<AccountingViewProps> = ({
                 <div className="text-xs text-[var(--color-text-muted)] font-mono mt-0.5">{p.code} · {p.startDate} to {p.endDate}</div>
               </div>
               {p.status === 'OPEN' ? (
-                <button
-                  type="button"
-                  onClick={() => runAction(() => engine.closePeriod(tenantId, p.id, activeActor), `Closed accounting period ${p.code}. Posting is now locked.`)}
-                  className="h-8 px-3 rounded-lg border border-[var(--color-border)] text-xs font-medium hover:bg-[var(--color-surface-elevated)] flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Lock className="w-3.5 h-3.5 text-[var(--color-warning)]" /> Close Period
-                </button>
+                !isReadOnlyRole ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isAuthenticated) {
+                        handleLockLivePeriod(p.id, p.code);
+                      } else {
+                        runAction(() => engine.closePeriod(tenantId, p.id, activeActor), `Closed accounting period ${p.code}. Posting is now locked.`);
+                      }
+                    }}
+                    className="h-8 px-3 rounded-lg border border-[var(--color-border)] text-xs font-medium hover:bg-[var(--color-surface-elevated)] flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-[var(--color-warning)]" /> {isAuthenticated ? 'Lock Period' : 'Close Period'}
+                  </button>
+                ) : (
+                  <span className="text-xs text-[var(--color-text-muted)]">Open (Read-Only)</span>
+                )
               ) : (
                 <span className="text-xs font-medium text-[var(--color-text-muted)] flex items-center gap-1">
                   <Lock className="w-3.5 h-3.5" /> Locked ({p.closedBy || 'Closed'})

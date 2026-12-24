@@ -9,12 +9,18 @@ export type E2ERole =
   | 'COMPANY_ADMIN'
   | 'CFO'
   | 'TAX_DIRECTOR'
+  | 'PRACTICE_MANAGER'
   | 'TAX_MANAGER'
+  | 'SENIOR_TAX_CONSULTANT'
+  | 'TAX_CONSULTANT'
   | 'FINANCE_MANAGER'
   | 'ACCOUNTANT'
-  | 'TAX_CONSULTANT'
+  | 'COMPLIANCE_OFFICER'
   | 'AUDITOR'
-  | 'EMPLOYEE';
+  | 'CLIENT_RELATIONSHIP_MANAGER'
+  | 'OPERATIONS_EXECUTIVE'
+  | 'EMPLOYEE'
+  | 'CLIENT_USER';
 
 export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
   SUPER_ADMIN: [
@@ -25,7 +31,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override', 'admin.tax_rules.manage',
     'risk.read', 'risk.evaluate', 'risk.assign', 'risk.resolve',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read', 'integration.manage',
     'user.read', 'admin.users.manage', 'admin.roles.manage', 'admin.tenant.manage',
@@ -38,7 +44,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review',
     'risk.read', 'risk.evaluate', 'risk.resolve',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read', 'integration.manage',
     'user.read', 'admin.users.manage', 'admin.roles.manage',
@@ -49,7 +55,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override',
     'risk.read', 'risk.evaluate', 'risk.resolve',
     'document.read', 'invoice.read',
-    'workflow.read', 'workflow.approve', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read',
   ],
@@ -59,17 +65,38 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override', 'admin.tax_rules.manage',
     'risk.read', 'risk.evaluate', 'risk.resolve',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read', 'integration.manage',
+  ],
+  PRACTICE_MANAGER: [
+    'company.read', 'company.create', 'company.update',
+    'entity.read', 'entity.create', 'entity.update',
+    'transaction.read', 'transaction.approve',
+    'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review',
+    'risk.read', 'risk.evaluate', 'risk.assign', 'risk.resolve',
+    'document.read', 'document.upload', 'invoice.read', 'invoice.create',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
+    'report.read', 'report.generate', 'report.export', 'audit.read',
+    'integration.read',
+    'user.read',
   ],
   TAX_MANAGER: [
     'company.read', 'entity.read', 'entity.update', 'transaction.read', 'transaction.approve',
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override',
     'risk.read', 'risk.evaluate', 'risk.resolve',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
+    'integration.read',
+  ],
+  SENIOR_TAX_CONSULTANT: [
+    'company.read', 'entity.read', 'transaction.read',
+    'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override',
+    'risk.read', 'risk.evaluate', 'risk.resolve',
+    'document.read', 'document.upload', 'invoice.read',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
+    'report.read', 'report.generate', 'report.export', 'audit.read',
     'integration.read',
   ],
   FINANCE_MANAGER: [
@@ -78,7 +105,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review',
     'risk.read', 'risk.evaluate',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'workflow.approve', 'approval.create', 'approval.approve', 'approval.reject',
+    'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read',
     'integration.read',
   ],
@@ -89,7 +116,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck',
     'risk.read', 'risk.evaluate',
     'document.read', 'document.upload', 'invoice.read', 'invoice.create',
-    'workflow.read', 'approval.create',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create',
     'report.read', 'report.generate',
     'integration.read',
   ],
@@ -99,8 +126,17 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override',
     'risk.read', 'risk.evaluate', 'risk.resolve',
     'document.read', 'document.upload', 'invoice.read',
-    'workflow.read', 'approval.approve', 'approval.reject',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read',
+    'integration.read',
+  ],
+  COMPLIANCE_OFFICER: [
+    'company.read', 'entity.read', 'transaction.read',
+    'tax.read', 'tax.precheck',
+    'risk.read', 'risk.evaluate', 'risk.assign', 'risk.resolve',
+    'document.read', 'document.upload', 'invoice.read',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create',
+    'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read',
   ],
   AUDITOR: [
@@ -109,8 +145,24 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read',
   ],
+  CLIENT_RELATIONSHIP_MANAGER: [
+    'company.read', 'company.create', 'company.update', 'entity.read',
+    'document.read', 'document.upload', 'invoice.read',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create',
+    'report.read',
+  ],
+  OPERATIONS_EXECUTIVE: [
+    'company.read', 'entity.read',
+    'document.read', 'document.upload', 'invoice.read', 'invoice.create',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create',
+  ],
   EMPLOYEE: [
-    'transaction.read', 'document.read', 'document.upload', 'workflow.read', 'approval.create',
+    'transaction.read', 'document.read', 'document.upload',
+    'workflow.read', 'task.write', 'timesheet.write', 'approval.create',
+  ],
+  CLIENT_USER: [
+    'company.read', 'entity.read', 'tax.read',
+    'document.read', 'invoice.read', 'report.read', 'workflow.read',
   ],
 };
 
@@ -366,6 +418,7 @@ export class SqlitePlatformStore {
     this.runEnterpriseMigrations();
     this.seedIfEmpty();
     this.seedEnterpriseCatalogIfEmpty();
+    this.ensureCanonicalDemoPersonasSeeded();
   }
 
   public static getInstance(): SqlitePlatformStore {
@@ -2342,5 +2395,103 @@ export class SqlitePlatformStore {
       code: 'FORBIDDEN_ETHICAL_WALL_BREACH',
       message: `Ethical wall violation: user is not authorized for legal entity '${entity.legal_name_en}' (${entity.country_code}).`,
     };
+  }
+
+  /**
+   * Idempotently provisions all 16 canonical synthetic .demo identities (never overwrites passwords or existing records).
+   * Ensures both fresh and pre-existing SQLite databases have a complete 16-role directory with tenant/jurisdiction/entity scopes.
+   */
+  public ensureCanonicalDemoPersonasSeeded(): void {
+    const tenantA = this.db.prepare(`SELECT id FROM e2e_tenants WHERE id = ?`).get(SEEDED_TENANT_A) as { id: string } | undefined;
+    if (!tenantA) return;
+
+    const now = new Date().toISOString();
+    const envPassword = process.env.DEMO_USER_PASSWORD?.trim();
+    const initialHash = envPassword && envPassword.length >= 12 ? hashPasswordScrypt(envPassword) : null;
+
+    const entityAeExists = Boolean(this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ? AND tenant_id = ?`).get(SEEDED_ENTITY_AE, SEEDED_TENANT_A));
+    const entitySaExists = Boolean(this.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ? AND tenant_id = ?`).get(SEEDED_ENTITY_SA, SEEDED_TENANT_A));
+
+    const canonicalUsers: Array<{
+      id: string;
+      email: string;
+      name: string;
+      role: E2ERole;
+      jur: string;
+      scope: string;
+      scopeId: string | null;
+      rbacCountry: string;
+      rbacRoleCode: string;
+      rbacScope: string;
+    }> = [
+      { id: 'u-cfo', email: 'cfo@gccholdings.demo', name: 'Nadia Al-Qasimi (CFO)', role: 'CFO', jur: 'ALL', scope: 'ALL_TENANT', scopeId: null, rbacCountry: 'AE', rbacRoleCode: 'TAX_PARTNER_DIRECTOR', rbacScope: 'COUNTRY' },
+      { id: 'u-practice-mgr', email: 'practice.manager@gccholdings.demo', name: 'Tariq Al-Harbi (Practice Manager)', role: 'PRACTICE_MANAGER', jur: 'SA', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'SA', rbacRoleCode: 'FIRM_ADMIN', rbacScope: 'COUNTRY' },
+      { id: 'u-tax-mgr', email: 'tax.manager@gccholdings.demo', name: 'Fatima Al-Kuwari (Tax Manager)', role: 'TAX_MANAGER', jur: 'AE', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'AE', rbacRoleCode: 'TAX_MANAGER', rbacScope: 'CLIENT' },
+      { id: 'u-sr-consultant', email: 'senior.consultant@advisory.demo', name: 'Omar Al-Otaibi (Senior Tax Consultant)', role: 'SENIOR_TAX_CONSULTANT', jur: 'SA', scope: entitySaExists ? 'LEGAL_ENTITY' : 'ALL_JURISDICTION', scopeId: entitySaExists ? SEEDED_ENTITY_SA : null, rbacCountry: 'SA', rbacRoleCode: 'TAX_ADVISOR', rbacScope: 'CLIENT' },
+      { id: 'u-finance-mgr', email: 'finance.manager@gccholdings.demo', name: 'Khalid Mansoor (Finance Manager)', role: 'FINANCE_MANAGER', jur: 'AE', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'AE', rbacRoleCode: 'TAX_MANAGER', rbacScope: 'COUNTRY' },
+      { id: 'u-compliance', email: 'compliance@gccholdings.demo', name: 'Sarah Al-Thani (Compliance Officer)', role: 'COMPLIANCE_OFFICER', jur: 'AE', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'AE', rbacRoleCode: 'TAX_FILING_COMPLIANCE_OFFICER', rbacScope: 'COUNTRY' },
+      { id: 'u-crm', email: 'crm@gccholdings.demo', name: 'Zaid Al-Shammari (CRM Manager)', role: 'CLIENT_RELATIONSHIP_MANAGER', jur: 'SA', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'SA', rbacRoleCode: 'CLIENT_RELATIONSHIP_MANAGER', rbacScope: 'CLIENT' },
+      { id: 'u-ops', email: 'ops@gccholdings.demo', name: 'Hassan Al-Nuaimi (Operations Executive)', role: 'OPERATIONS_EXECUTIVE', jur: 'AE', scope: 'ALL_JURISDICTION', scopeId: null, rbacCountry: 'AE', rbacRoleCode: 'DOCUMENT_CONTROLLER', rbacScope: 'CLIENT' },
+      { id: 'u-employee', email: 'employee@gccholdings.demo', name: 'Mariam Al-Mazrouei (Employee)', role: 'EMPLOYEE', jur: 'AE', scope: entityAeExists ? 'LEGAL_ENTITY' : 'ALL_JURISDICTION', scopeId: entityAeExists ? SEEDED_ENTITY_AE : null, rbacCountry: 'AE', rbacRoleCode: 'CLIENT_FINANCE_USER', rbacScope: 'CLIENT' },
+      { id: 'u-client-user', email: 'client@saudioperations.demo', name: 'Dr. Nasser Al-Dosari (Client User)', role: 'CLIENT_USER', jur: 'SA', scope: entitySaExists ? 'LEGAL_ENTITY' : 'ALL_JURISDICTION', scopeId: entitySaExists ? SEEDED_ENTITY_SA : null, rbacCountry: 'SA', rbacRoleCode: 'CLIENT_VIEWER', rbacScope: 'CLIENT' },
+    ];
+
+    const insUser = this.db.prepare(
+      `INSERT OR IGNORE INTO e2e_users (id, email, full_name, password_hash, mfa_enabled, mfa_secret, is_active, created_at)
+       VALUES (?, ?, ?, ?, 0, NULL, 1, ?)`
+    );
+    const insMember = this.db.prepare(
+      `INSERT OR IGNORE INTO e2e_memberships (id, tenant_id, user_id, role_code, is_active, created_at)
+       VALUES (?, ?, ?, ?, 1, ?)`
+    );
+    const insAssign = this.db.prepare(
+      `INSERT OR IGNORE INTO e2e_role_assignments (id, tenant_id, user_id, role_code, jurisdiction_code, scope_type, scope_id, status, starts_at, expires_at, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, NULL, ?)`
+    );
+    const findCountryRole = this.db.prepare(
+      `SELECT id FROM rbac_country_roles WHERE country_code = ? AND role_code = ? AND is_active = 1 AND deleted_at IS NULL LIMIT 1`
+    );
+    const insRbacAssign = this.db.prepare(
+      `INSERT OR IGNORE INTO rbac_user_role_assignments
+        (id, user_id, tenant_id, country_code, role_id, role_type, scope_type, status, assigned_by, starts_at, expires_at, deleted_at, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'COUNTRY', ?, 'ACTIVE', 'system-16-role-seed', ?, NULL, NULL, ?, ?)`
+    );
+
+    for (const u of canonicalUsers) {
+      insUser.run(u.id, u.email, u.name, initialHash, now);
+      insMember.run(`mem-${u.id}`, SEEDED_TENANT_A, u.id, u.role, now);
+      insAssign.run(`asg-${u.id}`, SEEDED_TENANT_A, u.id, u.role, u.jur, u.scope, u.scopeId, now, now);
+
+      const cr = findCountryRole.get(u.rbacCountry, u.rbacRoleCode) as { id: string } | undefined;
+      if (cr?.id) {
+        insRbacAssign.run(
+          `rura-${u.id}-${u.rbacCountry}`,
+          u.id,
+          SEEDED_TENANT_A,
+          u.rbacCountry,
+          cr.id,
+          u.rbacScope,
+          now,
+          now,
+          now
+        );
+      }
+    }
+
+    // Ensure u-accountant, u-director, u-auditor, u-consultant-ae also have explicit RBAC rows if tables exist
+    const existingLinks: Array<{ id: string; country: string; roleCode: string; scope: string }> = [
+      { id: 'u-director', country: 'AE', roleCode: 'TAX_PARTNER_DIRECTOR', scope: 'COUNTRY' },
+      { id: 'u-accountant', country: 'AE', roleCode: 'TAX_ANALYST', scope: 'COUNTRY' },
+      { id: 'u-consultant-ae', country: 'AE', roleCode: 'TAX_ADVISOR', scope: 'CLIENT' },
+      { id: 'u-auditor', country: 'AE', roleCode: 'INTERNAL_REVIEWER_AUDITOR', scope: 'COUNTRY' },
+    ];
+    for (const l of existingLinks) {
+      const existsUser = this.db.prepare(`SELECT id FROM e2e_users WHERE id = ?`).get(l.id);
+      if (!existsUser) continue;
+      const cr = findCountryRole.get(l.country, l.roleCode) as { id: string } | undefined;
+      if (cr?.id) {
+        insRbacAssign.run(`rura-${l.id}-${l.country}`, l.id, SEEDED_TENANT_A, l.country, cr.id, l.scope, now, now, now);
+      }
+    }
   }
 }

@@ -17,7 +17,7 @@ export interface DemoPersonaAccount {
   nameAr: string;
   roleLabel: string;
   roleLabelAr: string;
-  category: 'PLATFORM_ADMIN' | 'EXECUTIVE_TAX' | 'FINANCE_AUDIT' | string;
+  category: 'PLATFORM_ADMIN' | 'EXECUTIVE_TAX' | 'PRACTICE_CLIENT' | 'FINANCE_AUDIT' | string;
   scopeLabel: string;
   scopeLabelAr: string;
   accent: 'blue' | 'slate' | 'emerald' | 'orange' | 'teal' | string;
@@ -35,39 +35,39 @@ const ACCENT_STYLES: Record<
   { border: string; title: string; role: string; action: string; hover: string }
 > = {
   blue: {
-    border: 'border-[#2563EB]',
-    title: 'text-[#1D4ED8]',
-    role: 'text-[#2563EB]',
-    action: 'text-[#1D4ED8]',
-    hover: 'hover:bg-[#EFF6FF]/60',
+    border: 'border-[var(--brand-primary)]/35',
+    title: 'text-[var(--color-text-primary)]',
+    role: 'text-[var(--status-info-fg)]',
+    action: 'text-[var(--brand-primary)]',
+    hover: 'hover:bg-[var(--brand-primary-soft)]',
   },
   slate: {
-    border: 'border-[#64748B]',
-    title: 'text-[#1E293B]',
-    role: 'text-[#475569]',
-    action: 'text-[#1E293B]',
-    hover: 'hover:bg-[#F8FAFC]',
+    border: 'border-[var(--color-border-strong)]',
+    title: 'text-[var(--color-text-primary)]',
+    role: 'text-[var(--color-text-secondary)]',
+    action: 'text-[var(--color-text-primary)]',
+    hover: 'hover:bg-[var(--surface-muted)]',
   },
   emerald: {
-    border: 'border-[#059669]',
-    title: 'text-[#047857]',
-    role: 'text-[#059669]',
-    action: 'text-[#047857]',
-    hover: 'hover:bg-[#ECFDF5]/60',
+    border: 'border-[var(--color-success)]/45',
+    title: 'text-[var(--status-success-fg)]',
+    role: 'text-[var(--status-success-fg)]',
+    action: 'text-[var(--status-success-fg)]',
+    hover: 'hover:bg-[var(--status-success-bg)]/60',
   },
   orange: {
-    border: 'border-[#EA580C]',
-    title: 'text-[#C2410C]',
-    role: 'text-[#EA580C]',
-    action: 'text-[#C2410C]',
-    hover: 'hover:bg-[#FFF7ED]/60',
+    border: 'border-[var(--brand-gold)]/50',
+    title: 'text-[var(--brand-gold-dark)] dark:text-[var(--brand-gold)]',
+    role: 'text-[var(--brand-gold-dark)] dark:text-[var(--brand-gold)]',
+    action: 'text-[var(--brand-gold-dark)] dark:text-[var(--brand-gold)]',
+    hover: 'hover:bg-[var(--brand-gold-tint)]/70',
   },
   teal: {
-    border: 'border-[#0891B2]',
-    title: 'text-[#0E7490]',
-    role: 'text-[#0891B2]',
-    action: 'text-[#0E7490]',
-    hover: 'hover:bg-[#ECFEFF]/60',
+    border: 'border-[var(--status-info-border)]',
+    title: 'text-[var(--color-text-primary)]',
+    role: 'text-[var(--status-info-fg)]',
+    action: 'text-[var(--status-info-fg)]',
+    hover: 'hover:bg-[var(--status-info-bg)]/60',
   },
 };
 
@@ -125,6 +125,11 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
         labelAr: `الإدارة والضرائب (${categoryCounts.EXECUTIVE_TAX || 0})`,
       },
       {
+        id: 'PRACTICE_CLIENT',
+        labelEn: `Practice & Client (${categoryCounts.PRACTICE_CLIENT || 0})`,
+        labelAr: `الممارسة والعملاء (${categoryCounts.PRACTICE_CLIENT || 0})`,
+      },
+      {
         id: 'FINANCE_AUDIT',
         labelEn: `Finance & Audit (${categoryCounts.FINANCE_AUDIT || 0})`,
         labelAr: `المالية والتدقيق (${categoryCounts.FINANCE_AUDIT || 0})`,
@@ -150,7 +155,20 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
   }, [accounts, search, selectedCategory]);
 
   if (fetching) {
-    return null;
+    return (
+      <section
+        aria-busy="true"
+        aria-label={isArabic ? 'جارٍ تحميل دليل شخصيات العرض التجريبي' : 'Loading demo persona directory'}
+        className="w-full rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-standard)] space-y-3"
+      >
+        <div className="h-4 w-56 rounded bg-[var(--surface-muted)] animate-pulse" />
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className="h-[88px] rounded-xl border border-[var(--color-border)] bg-[var(--surface-muted)]/60 animate-pulse" />
+          ))}
+        </div>
+      </section>
+    );
   }
 
   if (accounts.length === 0) {
@@ -161,13 +179,13 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
     <section
       data-testid="demo-login-card"
       aria-label={isArabic ? 'دليل شخصيات العرض التجريبي' : '1-Click Demo Persona Directory'}
-      className="w-full rounded-2xl border border-[#E2E8F0] bg-white p-4 shadow-sm space-y-3"
+      className="w-full rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-[var(--shadow-standard)] space-y-3"
     >
       {/* Header row + search input */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
         <div className="flex items-center gap-2 min-w-0">
-          <Sparkles className="w-4 h-4 text-[#2563EB] shrink-0" aria-hidden="true" />
-          <h3 className="font-display text-[12px] sm:text-[13px] font-bold tracking-wide uppercase text-[#1E293B] truncate">
+          <Sparkles className="w-4 h-4 text-[var(--brand-gold)] shrink-0" aria-hidden="true" />
+          <h3 className="font-display text-[12px] sm:text-[13px] font-bold tracking-wide uppercase text-[var(--color-text-primary)] truncate">
             {isArabic
               ? `دخول تجريبي بنقرة واحدة (${accounts.length} ملفات أدوار)`
               : `1-Click Demo Persona Directory (${accounts.length} Role Profiles)`}
@@ -176,34 +194,36 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
 
         <div className="relative sm:w-56 shrink-0">
           <Search
-            className="w-3.5 h-3.5 text-[#94A3B8] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
+            className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute top-1/2 -translate-y-1/2 start-3 pointer-events-none"
             aria-hidden="true"
           />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
+            aria-label={isArabic ? 'تصفية شخصيات العرض حسب الاسم أو الدور' : 'Filter demo personas by name or role'}
             placeholder={
               isArabic ? 'تصفية حسب الاسم أو الدور...' : 'Filter personas by name or role...'
             }
-            className="w-full h-8 ps-8 pe-3 rounded-full border border-[#CBD5E1] bg-white text-[11.5px] text-[#1E293B] placeholder:text-[#94A3B8] focus:outline-none focus:border-[#2563EB] focus:ring-2 focus:ring-[#2563EB]/15"
+            className="w-full h-8 ps-8 pe-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] text-[11.5px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--brand-gold)] focus:ring-2 focus:ring-[var(--focus-ring)]"
           />
         </div>
       </div>
 
-      {/* Filter pills */}
-      <div className="flex flex-wrap items-center gap-1.5">
+      {/* Filter tabs */}
+      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={isArabic ? 'تصنيف الأدوار' : 'Role categories'}>
         {filterTabs.map((tab) => {
           const active = selectedCategory === tab.id;
           return (
             <button
               key={tab.id}
               type="button"
+              aria-pressed={active}
               onClick={() => setSelectedCategory(tab.id)}
-              className={`px-3 py-1.5 rounded-full text-[11px] font-semibold transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                 active
-                  ? 'bg-[#0F172A] text-white'
-                  : 'bg-[#F1F5F9] text-[#334155] hover:bg-[#E2E8F0]'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                  : 'bg-[var(--surface-muted)] text-[var(--color-text-secondary)] hover:bg-[var(--color-border)]'
               }`}
             >
               {isArabic ? tab.labelAr : tab.labelEn}
@@ -212,10 +232,10 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
         })}
       </div>
 
-      {/* Scrollable persona card grid matching reference image */}
+      {/* Scrollable persona card grid */}
       <div className="max-h-[280px] overflow-y-auto pe-1">
         {filtered.length === 0 ? (
-          <div className="py-6 text-center text-xs text-[#64748B]">
+          <div className="py-6 text-center text-xs text-[var(--color-text-muted)]">
             {isArabic ? 'لا توجد شخصيات مطابقة للبحث.' : 'No personas match your filter.'}
           </div>
         ) : (
@@ -229,14 +249,14 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
                   type="button"
                   disabled={isLoading}
                   onClick={() => onSelectPersona(acc.id)}
-                  className={`group text-start rounded-xl border-[1.5px] bg-white p-3 transition-all flex flex-col justify-between gap-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed ${style.border} ${style.hover}`}
+                  className={`group text-start rounded-xl border-[1.5px] bg-[var(--color-surface)] p-3 transition-all flex flex-col justify-between gap-2.5 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] disabled:opacity-60 disabled:cursor-not-allowed ${style.border} ${style.hover}`}
                 >
                   <div className="space-y-1">
                     <div className="flex items-start justify-between gap-1.5">
                       <span className={`font-display text-[13.5px] font-bold leading-snug ${style.title}`}>
                         {isArabic ? acc.nameAr : acc.name}
                       </span>
-                      <span className="font-mono text-[10px] text-[#64748B] shrink-0 pt-0.5">
+                      <span className="font-mono text-[10px] text-[var(--color-text-muted)] shrink-0 pt-0.5">
                         {acc.handle}
                       </span>
                     </div>
@@ -246,7 +266,7 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
                   </div>
 
                   <div className="pt-1 flex items-center justify-between gap-2 text-[10.5px]">
-                    <span className="text-[#64748B] truncate">
+                    <span className="text-[var(--color-text-muted)] truncate">
                       {isArabic ? acc.scopeLabelAr : acc.scopeLabel}
                     </span>
                     <span className={`font-semibold inline-flex items-center gap-1 shrink-0 ${style.action}`}>
@@ -268,7 +288,7 @@ export const TemporaryDemoPersonaDirectory: React.FC<TemporaryDemoPersonaDirecto
       </div>
 
       {/* Clear temporary demo disclaimer */}
-      <p className="text-[10.5px] text-[#64748B] text-center pt-0.5 border-t border-[#F1F5F9]">
+      <p className="text-[10.5px] text-[var(--color-text-muted)] text-center pt-0.5 border-t border-[var(--color-border)]">
         {isArabic
           ? 'ميزة مؤقتة للعرض التجريبي والمراجعة فقط — تستخدم جلسات خادم حقيقية ببيانات اصطناعية ويتم تعطيلها في الإنتاج.'
           : 'Temporary demo-only feature for review & walkthroughs — uses server-verified synthetic accounts and is disabled in production.'}

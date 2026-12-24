@@ -97,7 +97,7 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
         aria-hidden={decorative ? true : undefined}
         title={decorative ? undefined : title || 'All GCC'}
         style={dimensionStyle}
-        className={`${baseFrameClass} ring-1 ring-inset ring-black/15 dark:ring-white/20 bg-[#10233F]`}
+        className={`${baseFrameClass} ring-1 ring-inset ring-black/15 dark:ring-white/20 bg-[var(--color-navy)]`}
       >
         <svg
           viewBox="0 0 513 342"
@@ -105,10 +105,10 @@ export const CountryFlag: React.FC<CountryFlagProps> = ({
           aria-hidden="true"
           focusable="false"
         >
-          <rect x="0" y="0" width="513" height="342" fill="#10233F" />
-          <circle cx="256.5" cy="171" r="106" fill="none" stroke="#C5963A" strokeWidth="18" />
-          <ellipse cx="256.5" cy="171" rx="48" ry="106" fill="none" stroke="#C5963A" strokeWidth="14" />
-          <line x1="150.5" y1="171" x2="362.5" y2="171" stroke="#C5963A" strokeWidth="14" />
+          <rect x="0" y="0" width="513" height="342" fill="#122338" />
+          <circle cx="256.5" cy="171" r="106" fill="none" stroke="#B68D3E" strokeWidth="18" />
+          <ellipse cx="256.5" cy="171" rx="48" ry="106" fill="none" stroke="#B68D3E" strokeWidth="14" />
+          <line x1="150.5" y1="171" x2="362.5" y2="171" stroke="#B68D3E" strokeWidth="14" />
         </svg>
       </span>
     );

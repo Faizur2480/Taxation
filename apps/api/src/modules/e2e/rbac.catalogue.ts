@@ -510,18 +510,24 @@ export function getCountryRoleCatalogue(countryCode: GccCountryCode): CountryRol
   ];
 }
 
-// Legacy E2ERole -> compatible default RBAC role mapping so existing logins continue seamlessly
+// Canonical 16-role -> compatible default RBAC country/platform role mapping
 export const LEGACY_ROLE_BRIDGE_MAP: Record<string, string> = {
   SUPER_ADMIN: 'PLATFORM_SUPER_ADMIN',
   COMPANY_ADMIN: 'FIRM_ADMIN',
   CFO: 'TAX_PARTNER_DIRECTOR',
   TAX_DIRECTOR: 'TAX_PARTNER_DIRECTOR',
+  PRACTICE_MANAGER: 'FIRM_ADMIN',
   TAX_MANAGER: 'TAX_MANAGER',
+  SENIOR_TAX_CONSULTANT: 'TAX_ADVISOR',
+  TAX_CONSULTANT: 'TAX_ADVISOR',
   FINANCE_MANAGER: 'TAX_MANAGER',
   ACCOUNTANT: 'TAX_ANALYST',
-  TAX_CONSULTANT: 'TAX_ADVISOR',
+  COMPLIANCE_OFFICER: 'TAX_FILING_COMPLIANCE_OFFICER',
   AUDITOR: 'INTERNAL_REVIEWER_AUDITOR',
+  CLIENT_RELATIONSHIP_MANAGER: 'CLIENT_RELATIONSHIP_MANAGER',
+  OPERATIONS_EXECUTIVE: 'DOCUMENT_CONTROLLER',
   EMPLOYEE: 'CLIENT_FINANCE_USER',
+  CLIENT_USER: 'CLIENT_VIEWER',
 };
 
 export const ACTION_LABELS: Record<RbacAction, { en: string; ar: string }> = {

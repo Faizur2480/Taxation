@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useId } from 'react';
 
 interface SparklineProps {
   color: string;
@@ -6,6 +6,7 @@ interface SparklineProps {
 }
 
 export const Sparkline: React.FC<SparklineProps> = ({ color, variant }) => {
+  const gradId = useId();
   const path =
     variant === 'amber'
       ? 'M2 24 L12 18 L20 22 L30 12 L40 16 L50 6 L60 11 L68 3'
@@ -17,12 +18,12 @@ export const Sparkline: React.FC<SparklineProps> = ({ color, variant }) => {
   return (
     <svg viewBox="0 0 70 28" className="w-[74px] h-[30px] shrink-0" aria-hidden="true">
       <defs>
-        <linearGradient id={`spark-grad-${variant}`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor={color} stopOpacity="0.22" />
           <stop offset="100%" stopColor={color} stopOpacity="0.0" />
         </linearGradient>
       </defs>
-      <path d={fillPath} fill={`url(#spark-grad-${variant})`} />
+      <path d={fillPath} fill={`url(#${gradId})`} />
       <path
         d={path}
         fill="none"

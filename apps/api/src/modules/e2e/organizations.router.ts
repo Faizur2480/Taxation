@@ -5,6 +5,7 @@ import {
   E2ERole,
   ROLE_PERMISSIONS_MAP,
   hashPasswordScrypt,
+  validatePasswordPolicy,
   sha256Hex,
 } from '../../persistence/SqlitePlatformStore';
 import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
@@ -179,11 +180,12 @@ export function registerPublicOrganizationRoutes(
       if (!adminName || adminName.length < 2) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'adminName is required.' };
       }
-      if (adminPassword.length < 12) {
+      const passwordPolicy = validatePasswordPolicy(adminPassword);
+      if (!passwordPolicy.valid) {
         throw {
           statusCode: 400,
           code: 'WEAK_PASSWORD',
-          message: 'adminPassword must be at least 12 characters long.',
+          message: passwordPolicy.errors.join(' '),
         };
       }
 

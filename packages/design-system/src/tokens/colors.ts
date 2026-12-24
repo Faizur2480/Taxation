@@ -68,6 +68,10 @@ export const COLOR_TOKENS = {
       warning: '#D99A2B',
       error: '#C94B50',
       info: '#3B82F6',
+      onSuccess: '#FFFFFF',
+      onWarning: '#26364B',
+      onCritical: '#FFFFFF',
+      onInfo: '#FFFFFF',
     },
     dark: {
       background: '#0B1626',
@@ -92,6 +96,10 @@ export const COLOR_TOKENS = {
       warning: '#E4AE4B',
       error: '#DF6B70',
       info: '#6FA3D4',
+      onSuccess: '#0B1626',
+      onWarning: '#0B1626',
+      onCritical: '#0B1626',
+      onInfo: '#0B1626',
     },
   },
 
@@ -228,9 +236,11 @@ export const COLOR_TOKENS = {
       green: '#226845',
       purple: '#7C4DFF',
       blue: '#3B82F6',
+      warning: '#D99A2B',
       positive: '#226845',
       negative: '#C94B50',
       neutral: '#64748B',
+      categorical: ['#122338', '#8E6B23', '#226845', '#7C4DFF', '#3B82F6', '#64748B'] as const,
       grid: 'rgba(229, 226, 218, 0.90)',
       axis: '#505F76',
       axisLine: '#E5E2DA',
@@ -247,9 +257,11 @@ export const COLOR_TOKENS = {
       green: '#2BC4B5',
       purple: '#A78BFA',
       blue: '#60A5FA',
+      warning: '#E4AE4B',
       positive: '#2BC4B5',
       negative: '#DF6B70',
       neutral: '#8A9BB0',
+      categorical: ['#6FA3D4', '#E4AE4B', '#2BC4B5', '#A78BFA', '#60A5FA', '#8A9BB0'] as const,
       grid: 'rgba(33, 56, 84, 0.90)',
       axis: '#B4C2D1',
       axisLine: '#314E70',
@@ -292,3 +304,11 @@ export const DEPRECATED_TOKEN_ALIASES = {
 export type ThemeMode = 'light' | 'dark';
 export type DensityMode = 'compact' | 'comfortable' | 'spacious';
 export type StatusSeverity = 'success' | 'warning' | 'critical' | 'info' | 'neutral';
+
+/**
+ * Returns resolved hex/rgba chart tokens for canvas-based renderers (e.g. ECharts)
+ * that cannot resolve CSS custom properties directly.
+ */
+export function getChartPalette(isDark: boolean) {
+  return isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+}

@@ -13,6 +13,7 @@
   --color-gcc-surface: #FFFFFF;
   --color-gcc-ink: #26364B;
   --color-gcc-secondary: #505F76;
+  --color-gcc-text-secondary: #505F76;
   --color-gcc-muted: #64748B;
   --color-gcc-border: #E5E2DA;
   --color-gcc-border-strong: #C9C5B9;
@@ -24,6 +25,9 @@
   --color-gcc-critical-soft: #FFEDEB;
   --color-gcc-purple: #7C4DFF;
   --color-gcc-blue: #3B82F6;
+  --color-gcc-chart-green: #226845;
+  --color-gcc-chart-purple: #7C4DFF;
+  --color-gcc-chart-blue: #3B82F6;
   --font-sans: 'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-arabic: 'IBM Plex Sans Arabic', 'Inter', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -122,6 +126,13 @@
     --color-warning: #D99A2B;
     --color-error: #C94B50;
     --color-info: #3B82F6;
+    --color-navy-dark: #0A182C;
+
+    /* Accessible On-Color Foregrounds */
+    --on-success: #FFFFFF;
+    --on-warning: #26364B;
+    --on-critical: #FFFFFF;
+    --on-info: #FFFFFF;
 
     /* Theme Aliases */
     --background: var(--color-background);
@@ -129,6 +140,7 @@
     --surface: var(--color-surface);
     --surface-elevated: var(--color-surface-elevated);
     --surface-muted: #F2EFE8;
+    --surface-hover: #F2EFE8;
     --surface-card: var(--color-surface);
     --surface-nested: #FAF8F3;
 
@@ -310,12 +322,20 @@
     --color-warning: #E4AE4B;
     --color-error: #DF6B70;
     --color-info: #6FA3D4;
+    --color-navy-dark: #08121E;
+
+    /* Accessible On-Color Foregrounds (Dark Mode) */
+    --on-success: #0B1626;
+    --on-warning: #0B1626;
+    --on-critical: #0B1626;
+    --on-info: #0B1626;
 
     --background: var(--color-background);
     --foreground: var(--color-text-primary);
     --surface: var(--color-surface);
     --surface-elevated: var(--color-surface-elevated);
     --surface-muted: #162E47;
+    --surface-hover: #1B2C44;
     --surface-card: var(--color-surface);
     --surface-nested: #0E1C2E;
 

@@ -52,6 +52,8 @@ export const PERMISSION_CATALOG: Record<PermissionCode, PermissionDefinition> = 
   // Workflows & Approvals
   'workflow.read': { code: 'workflow.read', domain: 'Workflow', name: 'View Workflows', description: 'Browse and inspect workflow queues and steps', isMutatingAction: false },
   'workflow.approve': { code: 'workflow.approve', domain: 'Workflow', name: 'Execute Workflow Step', description: 'Authorize workflow state transition', isMutatingAction: true },
+  'task.write': { code: 'task.write', domain: 'Workflow', name: 'Create & Update Tasks', description: 'Create, assign, and update operational workflow tasks', isMutatingAction: true },
+  'timesheet.write': { code: 'timesheet.write', domain: 'Workflow', name: 'Log & Submit Timesheets', description: 'Record billable time entries and submit for approval', isMutatingAction: true },
   'approval.create': { code: 'approval.create', domain: 'Approval', name: 'Initiate Approval Chain', description: 'Submit transaction or filing for multi-level approval', isMutatingAction: true },
   'approval.approve': { code: 'approval.approve', domain: 'Approval', name: 'Approve Submission', description: 'Sign off on step in approval workflow', isMutatingAction: true },
   'approval.reject': { code: 'approval.reject', domain: 'Approval', name: 'Reject Submission', description: 'Reject submission and request revisions', isMutatingAction: true },

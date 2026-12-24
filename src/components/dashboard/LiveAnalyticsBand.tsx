@@ -4,7 +4,7 @@ import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { CountryFlagIcon } from '../country';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
-import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
+import { COLOR_TOKENS, getChartPalette } from '../../../packages/design-system/src/tokens/colors';
 import { Layers, Shield, Globe, Users } from 'lucide-react';
 
 export interface LiveJurisdictionRow {
@@ -113,10 +113,10 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
     };
   }, [isPlatformSuperAdmin, apiFetch]);
 
-  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
-  const paletteTokens = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
-  const axisColor = chartTokens.axis;
-  const gridColor = chartTokens.grid;
+  const chartPalette = getChartPalette(isDark);
+  const themePalette = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
+  const axisColor = chartPalette.axis;
+  const gridColor = chartPalette.grid;
 
   // Filter priority actions by selected range window relative to today
   const filteredActions = useMemo(() => {
@@ -145,28 +145,23 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
     const approvals = summary?.pendingApprovalsCount ?? 0;
     const posted = summary?.postedTransactionsCount ?? 0;
     const data: Array<{ value: number; name: string; itemStyle: { color: string } }> = [
-      { value: overdue, name: isArabic ? 'متأخر' : 'Overdue', itemStyle: { color: chartTokens.negative } },
-      { value: due7, name: isArabic ? 'مستحق خلال 7 أيام' : 'Due ≤ 7d', itemStyle: { color: paletteTokens.warning } },
-      { value: openOther, name: isArabic ? 'قيد الانتظار' : 'Upcoming Open', itemStyle: { color: chartTokens.primary } },
-      { value: approvals, name: isArabic ? 'موافقات معلقة' : 'Approvals', itemStyle: { color: chartTokens.blue } },
-      { value: posted, name: isArabic ? 'معاملات مرحّلة' : 'Posted Tx', itemStyle: { color: chartTokens.positive } },
+      { value: overdue, name: isArabic ? 'متأخر' : 'Overdue', itemStyle: { color: chartPalette.negative } },
+      { value: due7, name: isArabic ? 'مستحق خلال 7 أيام' : 'Due ≤ 7d', itemStyle: { color: chartPalette.warning } },
+      { value: openOther, name: isArabic ? 'قيد الانتظار' : 'Upcoming Open', itemStyle: { color: chartPalette.primary } },
+      { value: approvals, name: isArabic ? 'موافقات معلقة' : 'Approvals', itemStyle: { color: chartPalette.blue } },
+      { value: posted, name: isArabic ? 'معاملات مرحّلة' : 'Posted Tx', itemStyle: { color: chartPalette.green } },
     ].filter((d) => d.value > 0);
 
-    if (data.length === 0) {
-      data.push({
-        value: 1,
-        name: isArabic ? 'لا توجد التزامات نشطة' : 'No Active Items',
-        itemStyle: { color: chartTokens.neutral },
-      });
-    }
+    const hasData = data.length > 0;
+    if (!hasData) return { series: [] };
 
     return {
       tooltip: {
         trigger: 'item',
-        backgroundColor: chartTokens.tooltipBg,
-        borderColor: chartTokens.tooltipBorder,
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+        textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
         formatter: '{b}: <b>{c}</b> ({d}%)',
       },
       legend: {
@@ -185,12 +180,26 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           center: ['50%', '42%'],
           avoidLabelOverlap: true,
           label: { show: false },
-          itemStyle: { borderColor: paletteTokens.surface, borderWidth: 2 },
+          itemStyle: { borderColor: themePalette.surface, borderWidth: 2 },
           data,
         },
       ],
     };
-  }, [summary, isArabic, chartTokens, paletteTokens, axisColor]);
+  }, [summary, isArabic, axisColor, chartPalette, themePalette]);
+
+  const hasStatusDonutData = Boolean(
+    summary &&
+      ((summary.overdueObligationsCount ?? 0) > 0 ||
+        (summary.dueIn7DaysCount ?? 0) > 0 ||
+        Math.max(
+          0,
+          (summary.openObligationsCount ?? 0) -
+            (summary.overdueObligationsCount ?? 0) -
+            (summary.dueIn7DaysCount ?? 0)
+        ) > 0 ||
+        (summary.pendingApprovalsCount ?? 0) > 0 ||
+        (summary.postedTransactionsCount ?? 0) > 0)
+  );
 
   // 2. Bar Chart: Jurisdiction Activity Comparison (Entities vs Open Obligations vs Tx)
   const jurisdictionBarOption: echarts.EChartsOption = useMemo(() => {
@@ -200,10 +209,10 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        backgroundColor: chartTokens.tooltipBg,
-        borderColor: chartTokens.tooltipBorder,
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+        textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
       },
       legend: {
         top: 0,
@@ -231,26 +240,26 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           name: isArabic ? 'الكيانات' : 'Entities',
           type: 'bar',
           barMaxWidth: 20,
-          itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.primary, borderRadius: [3, 3, 0, 0] },
           data: rows.map((r) => r.entityCount),
         },
         {
           name: isArabic ? 'الالتزامات' : 'Obligations',
           type: 'bar',
           barMaxWidth: 20,
-          itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.secondary, borderRadius: [3, 3, 0, 0] },
           data: rows.map((r) => r.openObligations),
         },
         {
           name: isArabic ? 'المعاملات' : 'Tx',
           type: 'bar',
           barMaxWidth: 20,
-          itemStyle: { color: chartTokens.positive, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.green, borderRadius: [3, 3, 0, 0] },
           data: rows.map((r) => r.transactionCount),
         },
       ],
     };
-  }, [summary?.jurisdictionBreakdown, isArabic, chartTokens, axisColor, gridColor]);
+  }, [summary?.jurisdictionBreakdown, isArabic, axisColor, gridColor, chartPalette]);
 
   // 3. Line Chart: Statutory Filing Deadline Schedule (derived strictly from real persisted dueDates)
   const deadlineLineOption: echarts.EChartsOption = useMemo(() => {
@@ -273,10 +282,10 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
     return {
       tooltip: {
         trigger: 'axis',
-        backgroundColor: chartTokens.tooltipBg,
-        borderColor: chartTokens.tooltipBorder,
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+        textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
       },
       legend: {
         top: 0,
@@ -305,7 +314,7 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           name: isArabic ? 'استحقاقات الشهر' : 'Due in Month',
           type: 'bar',
           barMaxWidth: 26,
-          itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.warning, borderRadius: [3, 3, 0, 0] },
           data: monthly.length > 0 ? monthly : [0],
         },
         {
@@ -314,17 +323,24 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           smooth: true,
           symbol: 'circle',
           symbolSize: 6,
-          itemStyle: { color: chartTokens.primary },
-          lineStyle: { width: 2.2, color: chartTokens.primary },
+          itemStyle: { color: chartPalette.primary },
+          lineStyle: { width: 2.2, color: chartPalette.primary },
           areaStyle: {
-            color: chartTokens.primary,
+            color: chartPalette.primary,
             opacity: isDark ? 0.14 : 0.08,
           },
           data: cumulative.length > 0 ? cumulative : [0],
         },
       ],
     };
-  }, [filteredActions, isArabic, chartTokens, axisColor, gridColor, isDark]);
+  }, [filteredActions, isArabic, axisColor, gridColor, isDark, chartPalette]);
+
+  const hasDeadlinePoints = useMemo(() => {
+    return filteredActions.some((act) => {
+      if (!act.dueDate) return false;
+      return !Number.isNaN(new Date(act.dueDate).getTime());
+    });
+  }, [filteredActions]);
 
   // 4. Platform Governance Bar Chart (Platform Super Admin only)
   const platformBarOption: echarts.EChartsOption = useMemo(() => {
@@ -333,10 +349,10 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        backgroundColor: chartTokens.tooltipBg,
-        borderColor: chartTokens.tooltipBorder,
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+        textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
       },
       legend: {
         top: 0,
@@ -364,24 +380,24 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           name: isArabic ? 'الوحدات المفعلة' : 'Enabled Modules',
           type: 'bar',
           barMaxWidth: 22,
-          itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.primary, borderRadius: [3, 3, 0, 0] },
           data: cs.map((c) => c.enabledModuleCount),
         },
         {
           name: isArabic ? 'الأدوار المعرّفة' : 'Country Roles',
           type: 'bar',
           barMaxWidth: 22,
-          itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
+          itemStyle: { color: chartPalette.secondary, borderRadius: [3, 3, 0, 0] },
           data: cs.map((c) => c.roleCount),
         },
       ],
     };
-  }, [platformStats, isArabic, chartTokens, axisColor, gridColor]);
+  }, [platformStats, isArabic, axisColor, gridColor, chartPalette]);
 
   return (
     <div className="flex-1 flex flex-col justify-between gap-4">
       {/* KPI Stat Strip */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" aria-busy={loading ? 'true' : 'false'}>
         {[
           {
             label: isArabic ? 'المعاملات' : 'Transactions',
@@ -405,30 +421,34 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
             className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] px-3.5 py-2.5"
           >
             <div className="text-[11px] text-[var(--color-text-muted)]">{stat.label}</div>
-            <div className="font-mono text-[20px] font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
-              {loading ? '—' : stat.value === null ? (isArabic ? 'غير متاح' : 'N/A') : stat.value}
-            </div>
+            {loading ? (
+              <div className="h-6 w-12 rounded bg-[var(--surface-muted)] animate-pulse mt-1" aria-hidden="true" />
+            ) : (
+              <div className="font-mono text-[20px] font-semibold text-[var(--color-text-primary)] tabular-nums mt-0.5">
+                {stat.value === null ? (isArabic ? 'غير متاح' : 'N/A') : stat.value}
+              </div>
+            )}
           </div>
         ))}
       </div>
 
       {/* Platform Admin Governance Strip & Country Matrix Chart */}
       {isPlatformSuperAdmin && platformStats && (
-        <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--surface-elevated)] p-3.5 space-y-3">
+        <div className="rounded-lg border border-[var(--brand-gold)]/30 bg-[var(--brand-gold-tint)]/40 dark:bg-[var(--surface-elevated)] p-3.5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="text-[12px] font-bold text-[var(--color-text-primary)] dark:text-[var(--brand-gold-text)] inline-flex items-center gap-1.5">
-              <Shield className="w-3.5 h-3.5 text-[var(--accent)]" />
+            <div className="text-[12px] font-bold text-[var(--color-text-primary)] inline-flex items-center gap-1.5">
+              <Shield className="w-3.5 h-3.5 text-[var(--brand-gold)]" />
               <span>{isArabic ? 'تحليلات حوكمة المنصة (6 دول)' : 'Platform Governance Analytics (6 GCC Countries)'}</span>
             </div>
             <div className="flex items-center gap-3 text-[11px] font-mono text-[var(--color-text-secondary)]">
               <span className="inline-flex items-center gap-1">
-                <Users className="w-3 h-3 text-[var(--accent)]" /> {platformStats.tenantCount} {isArabic ? 'مؤسسة' : 'tenants'}
+                <Users className="w-3 h-3 text-[var(--brand-gold)]" /> {platformStats.tenantCount} {isArabic ? 'مؤسسة' : 'tenants'}
               </span>
               <span className="inline-flex items-center gap-1">
-                <Globe className="w-3 h-3 text-[var(--brand-primary)]" /> {platformStats.activeCountryCount} {isArabic ? 'دول' : 'countries'}
+                <Globe className="w-3 h-3 text-[var(--color-accent-primary)]" /> {platformStats.activeCountryCount} {isArabic ? 'دول' : 'countries'}
               </span>
               <span className="inline-flex items-center gap-1">
-                <Layers className="w-3 h-3 text-[var(--status-success-fg)]" /> {platformStats.totalModules} {isArabic ? 'وحدة' : 'modules'} · {platformStats.totalRoles} {isArabic ? 'دور' : 'roles'}
+                <Layers className="w-3 h-3 text-[var(--color-success)]" /> {platformStats.totalModules} {isArabic ? 'وحدة' : 'modules'} · {platformStats.totalRoles} {isArabic ? 'دور' : 'roles'}
               </span>
             </div>
           </div>
@@ -447,7 +467,7 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
           <EChartsWrapper
             option={platformBarOption}
             height={170}
-            ariaLabel="Enabled modules and configured roles per GCC country"
+            ariaLabel={isArabic ? 'الوحدات المفعلة والأدوار لكل دولة خليجية' : 'Enabled modules and configured roles per GCC country'}
             isRTL={isArabic}
           />
         </div>
@@ -455,28 +475,48 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
 
       {/* Operational Charts Grid: Donut + Bar */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3 flex flex-col">
           <div className="text-[11.5px] font-semibold mb-1 text-[var(--color-text-primary)]">
             {isArabic ? 'توزيع حالة الالتزامات والإقرارات' : 'Compliance & Filing Status Mix'}
           </div>
-          <EChartsWrapper
-            option={statusDonutOption}
-            height={190}
-            ariaLabel="Compliance and filing status donut chart"
-            isRTL={isArabic}
-          />
+          {loading ? (
+            <div className="h-[190px] rounded bg-[var(--surface-muted)]/60 animate-pulse" aria-hidden="true" />
+          ) : hasStatusDonutData ? (
+            <EChartsWrapper
+              option={statusDonutOption}
+              height={190}
+              ariaLabel={isArabic ? 'مخطط توزيع حالة الالتزامات والإقرارات' : 'Compliance and filing status donut chart'}
+              isRTL={isArabic}
+            />
+          ) : (
+            <div className="h-[190px] flex items-center justify-center rounded-lg border border-dashed border-[var(--border)] text-xs text-[var(--color-text-muted)] px-4 text-center">
+              {isArabic
+                ? 'لا توجد التزامات أو معاملات مرحّلة في هذا النطاق بعد.'
+                : 'No active obligations, approvals, or posted transactions in this scope.'}
+            </div>
+          )}
         </div>
 
-        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3">
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)]/40 p-3 flex flex-col">
           <div className="text-[11.5px] font-semibold mb-1 text-[var(--color-text-primary)]">
             {isArabic ? 'مقارنة النشاط حسب الدولة' : 'Activity Comparison by Jurisdiction'}
           </div>
-          <EChartsWrapper
-            option={jurisdictionBarOption}
-            height={190}
-            ariaLabel="Activity comparison bar chart by GCC jurisdiction"
-            isRTL={isArabic}
-          />
+          {loading ? (
+            <div className="h-[190px] rounded bg-[var(--surface-muted)]/60 animate-pulse" aria-hidden="true" />
+          ) : (summary?.jurisdictionBreakdown?.length ?? 0) > 0 ? (
+            <EChartsWrapper
+              option={jurisdictionBarOption}
+              height={190}
+              ariaLabel={isArabic ? 'مخطط مقارنة النشاط حسب الدولة الخليجية' : 'Activity comparison bar chart by GCC jurisdiction'}
+              isRTL={isArabic}
+            />
+          ) : (
+            <div className="h-[190px] flex items-center justify-center rounded-lg border border-dashed border-[var(--border)] text-xs text-[var(--color-text-muted)] px-4 text-center">
+              {isArabic
+                ? 'لا توجد بيانات دولية لعرضها حالياً.'
+                : 'No jurisdiction activity available for the selected filter.'}
+            </div>
+          )}
         </div>
       </div>
 
@@ -500,9 +540,9 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
                   role="tab"
                   aria-selected={active}
                   onClick={() => onRangeChange(rng)}
-                  className={`px-2 py-0.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-2 py-0.5 rounded text-[10.5px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                     active
-                      ? 'bg-[var(--accent)] text-[var(--accent-foreground)]'
+                      ? 'bg-[var(--brand-gold)] text-white'
                       : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                   }`}
                 >
@@ -512,12 +552,22 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
             })}
           </div>
         </div>
-        <EChartsWrapper
-          option={deadlineLineOption}
-          height={175}
-          ariaLabel="Statutory filing deadlines line and bar chart"
-          isRTL={isArabic}
-        />
+        {loading ? (
+          <div className="h-[175px] rounded bg-[var(--surface-muted)]/60 animate-pulse" aria-hidden="true" />
+        ) : hasDeadlinePoints ? (
+          <EChartsWrapper
+            option={deadlineLineOption}
+            height={175}
+            ariaLabel={isArabic ? 'الجدول الزمني لاستحقاقات الإقرارات' : 'Statutory filing deadlines line and bar chart'}
+            isRTL={isArabic}
+          />
+        ) : (
+          <div className="h-[175px] flex items-center justify-center rounded-lg border border-dashed border-[var(--border)] text-xs text-[var(--color-text-muted)] px-4 text-center">
+            {isArabic
+              ? 'لا توجد مواعيد استحقاق محفوظة ضمن النطاق الزمني المحدد.'
+              : 'No persisted filing due dates fall within the selected range.'}
+          </div>
+        )}
       </div>
     </div>
   );

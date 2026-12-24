@@ -1,6 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts';
-import { BarChart3, Download } from 'lucide-react';
+import { BarChart3, Download, FilePlus2, RefreshCw } from 'lucide-react';
 import { AccountingEngine } from '../../../packages/accounting-core/src';
 import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { GCCCountry } from '../../types/architecture';
@@ -9,7 +9,8 @@ import { Language } from '../../i18n/translations';
 import { CountryDisplay, CountrySelect } from '../country';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
-import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { COLOR_TOKENS, getChartPalette } from '../../../packages/design-system/src/tokens/colors';
 
 interface ExecutiveReportsViewProps {
   currentLang: Language;
@@ -17,16 +18,14 @@ interface ExecutiveReportsViewProps {
   clients: ConsultancyClient[];
 }
 
-function getJurisdictionChartColors(chartTokens: typeof COLOR_TOKENS.charts.light | typeof COLOR_TOKENS.charts.dark): Record<string, string> {
-  return {
-    AE: chartTokens.primary,
-    SA: chartTokens.green,
-    QA: chartTokens.purple,
-    BH: chartTokens.secondary,
-    OM: chartTokens.blue,
-    KW: chartTokens.negative,
-  };
-}
+const JUR_COLORS: Record<string, string> = {
+  AE: COLOR_TOKENS.charts.light.categorical[0],
+  SA: COLOR_TOKENS.charts.light.categorical[1],
+  QA: COLOR_TOKENS.charts.light.categorical[2],
+  BH: COLOR_TOKENS.charts.light.categorical[3],
+  OM: COLOR_TOKENS.charts.light.categorical[4],
+  KW: COLOR_TOKENS.charts.light.categorical[5],
+};
 
 export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   currentLang,
@@ -35,9 +34,73 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
 }) => {
   const isAr = currentLang === 'ar';
   const { isDark } = useTheme();
+  const { isAuthenticated, selectedEntity, apiFetch, canPerform } = useWorkspace();
   const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const accounting = useMemo(() => AccountingEngine.getInstance(), []);
   const tbAed = useMemo(() => accounting.getTrialBalance(tenantId, { currency: 'AED' }), [accounting, tenantId]);
+
+  const [liveReports, setLiveReports] = useState<any[]>([]);
+  const [liveSummary, setLiveSummary] = useState<any | null>(null);
+  const [reportMsg, setReportMsg] = useState<string | null>(null);
+  const [generating, setGenerating] = useState(false);
+
+  const loadLiveReports = useCallback(async () => {
+    if (!isAuthenticated) return;
+    try {
+      const [repRes, sumRes] = await Promise.all([
+        canPerform('report.read') ? apiFetch('/api/v1/e2e/reports') : Promise.resolve(null),
+        apiFetch(`/api/v1/e2e/dashboard/summary${selectedEntity?.id ? `?legalEntityId=${encodeURIComponent(selectedEntity.id)}` : ''}`),
+      ]);
+      if (repRes && repRes.ok) {
+        const body = await repRes.json();
+        setLiveReports(Array.isArray(body?.data) ? body.data : []);
+      }
+      if (sumRes.ok) {
+        const body = await sumRes.json();
+        setLiveSummary(body?.data || null);
+      }
+    } catch {
+      // Keep UI responsive; message shown only on user-initiated generation failure
+    }
+  }, [isAuthenticated, selectedEntity?.id, apiFetch, canPerform]);
+
+  useEffect(() => {
+    if (isAuthenticated) loadLiveReports();
+  }, [isAuthenticated, loadLiveReports]);
+
+  const handleGenerateServerReport = async (reportType: 'TRIAL_BALANCE' | 'VAT_RETURN') => {
+    if (!selectedEntity?.id) {
+      setReportMsg(isAr ? 'اختر كياناً قانونياً أولاً.' : 'Select a legal entity first to generate a report.');
+      return;
+    }
+    setGenerating(true);
+    setReportMsg(null);
+    try {
+      const res = await apiFetch('/api/v1/e2e/reports/generate', {
+        method: 'POST',
+        body: JSON.stringify({ legalEntityId: selectedEntity.id, reportType, format: 'CSV' }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body?.error?.message || body?.message || `HTTP ${res.status}`);
+      setReportMsg(`Generated ${reportType} report (${body?.data?.id || 'saved'}).`);
+      await loadLiveReports();
+    } catch (e: any) {
+      setReportMsg(e?.message || 'Report generation failed.');
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const handleDownloadLiveReport = async (reportId: string, filename: string) => {
+    try {
+      const res = await apiFetch(`/api/v1/e2e/reports/${encodeURIComponent(reportId)}/download`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const text = await res.text();
+      triggerDownload(filename, text, 'text/csv;charset=utf-8;');
+    } catch (e: any) {
+      setReportMsg(e?.message || 'Download failed.');
+    }
+  };
 
   const byCountry = useMemo(() => {
     return (['AE', 'SA', 'QA', 'KW', 'BH', 'OM'] as GCCCountry[]).map((code) => {
@@ -62,20 +125,18 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
     return countryFilter === 'ALL' ? byCountry : byCountry.filter((r) => r.code === countryFilter);
   }, [byCountry, countryFilter]);
 
-  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
-  const surfaceColor = isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface;
-  const jurColors = useMemo(() => getJurisdictionChartColors(chartTokens), [chartTokens]);
-  const axisColor = chartTokens.axis;
-  const gridColor = chartTokens.grid;
+  const chartPalette = useMemo(() => getChartPalette(isDark), [isDark]);
+  const axisColor = chartPalette.axis;
+  const gridColor = chartPalette.grid;
 
   const barOption: echarts.EChartsOption = useMemo(() => ({
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
-      backgroundColor: chartTokens.tooltipBg,
-      borderColor: chartTokens.tooltipBorder,
+      backgroundColor: chartPalette.tooltipBg,
+      borderColor: chartPalette.tooltipBorder,
       borderWidth: 1,
-      textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+      textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
     },
     legend: {
       top: 0,
@@ -103,18 +164,18 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
         name: isAr ? 'العملاء' : 'Clients',
         type: 'bar',
         barMaxWidth: 26,
-        itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartPalette.primary, borderRadius: [3, 3, 0, 0] },
         data: filteredCountries.map((r) => r.clientCount),
       },
       {
         name: isAr ? 'التفويضات الضريبية' : 'Tax Mandates',
         type: 'bar',
         barMaxWidth: 26,
-        itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartPalette.secondary, borderRadius: [3, 3, 0, 0] },
         data: filteredCountries.map((r) => r.mandateCount),
       },
     ],
-  }), [filteredCountries, isAr, chartTokens, axisColor, gridColor]);
+  }), [filteredCountries, isAr, axisColor, gridColor, chartPalette]);
 
   const donutOption: echarts.EChartsOption = useMemo(() => {
     const items = filteredCountries
@@ -122,18 +183,18 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
       .map((r) => ({
         value: r.clientCount,
         name: `${r.code} (${r.authority})`,
-        itemStyle: { color: jurColors[r.code] || chartTokens.primary },
+        itemStyle: { color: JUR_COLORS[r.code] || chartPalette.primary },
       }));
     if (items.length === 0) {
-      items.push({ value: 1, name: isAr ? 'لا توجد بيانات' : 'No Clients', itemStyle: { color: chartTokens.neutral } });
+      items.push({ value: 1, name: isAr ? 'لا توجد بيانات' : 'No Clients', itemStyle: { color: chartPalette.neutral } });
     }
     return {
       tooltip: {
         trigger: 'item',
-        backgroundColor: chartTokens.tooltipBg,
-        borderColor: chartTokens.tooltipBorder,
+        backgroundColor: chartPalette.tooltipBg,
+        borderColor: chartPalette.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
+        textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 },
         formatter: '{b}: <b>{c}</b> ({d}%)',
       },
       legend: {
@@ -150,12 +211,12 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           radius: ['48%', '72%'],
           center: ['50%', '43%'],
           label: { show: false },
-          itemStyle: { borderColor: surfaceColor, borderWidth: 2 },
+          itemStyle: { borderColor: isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface, borderWidth: 2 },
           data: items,
         },
       ],
     };
-  }, [filteredCountries, isAr, jurColors, chartTokens, surfaceColor, axisColor]);
+  }, [filteredCountries, isAr, isDark, axisColor, chartPalette]);
 
   const triggerDownload = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });
@@ -240,6 +301,25 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
             className="min-w-[130px]"
             buttonClassName="h-8 text-xs"
           />
+          {isAuthenticated && canPerform('report.generate') && (
+            <button
+              type="button"
+              disabled={generating || !selectedEntity?.id}
+              onClick={() => handleGenerateServerReport('TRIAL_BALANCE')}
+              className="h-8 px-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-xs font-medium flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <FilePlus2 className="w-3.5 h-3.5" /> {generating ? 'Generating...' : 'Generate Trial Balance'}
+            </button>
+          )}
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={loadLiveReports}
+              className="h-8 px-2.5 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-xs flex items-center gap-1 cursor-pointer"
+            >
+              <RefreshCw className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={exportCsv}
@@ -256,6 +336,12 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           </button>
         </div>
       </div>
+
+      {reportMsg && (
+        <div className="px-4 py-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-xs text-[var(--color-text-primary)]">
+          {reportMsg}
+        </div>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -333,6 +419,66 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           </table>
         </div>
       </div>
+
+      {/* Persisted Server Reports Archive (Live SQLite mode) */}
+      {isAuthenticated && (
+        <div className="rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
+            <span className="text-sm font-semibold text-[var(--color-text-primary)]">
+              {isAr ? 'أرشيف التقارير المحفوظة' : 'Persisted Reports Archive (SQLite)'}
+            </span>
+            {liveSummary?.metrics && (
+              <span className="text-[11px] font-mono text-[var(--color-text-muted)]">
+                TX: {liveSummary.metrics.transactionsCount ?? '—'} · Docs: {liveSummary.metrics.documentsCount ?? '—'}
+              </span>
+            )}
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs text-start">
+              <thead className="bg-[var(--color-surface-elevated)] border-b border-[var(--color-border)] text-[10px] uppercase tracking-wider text-[var(--color-text-muted)]">
+                <tr>
+                  <th className="py-2.5 px-4 text-start font-medium">ID</th>
+                  <th className="py-2.5 px-4 text-start font-medium">Type</th>
+                  <th className="py-2.5 px-4 text-start font-medium">Format</th>
+                  <th className="py-2.5 px-4 text-start font-medium">Created</th>
+                  <th className="py-2.5 px-4 text-end font-medium">Download</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]/60">
+                {liveReports.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="py-6 px-4 text-center text-[var(--color-text-muted)]">
+                      {isAr ? 'لا توجد تقارير محفوظة بعد.' : 'No generated reports stored yet. Use "Generate Trial Balance" above.'}
+                    </td>
+                  </tr>
+                ) : (
+                  liveReports.map((rep) => (
+                    <tr key={rep.id} className="hover:bg-[var(--color-surface-elevated)]/40">
+                      <td className="py-2.5 px-4 font-mono">{rep.id}</td>
+                      <td className="py-2.5 px-4 font-medium">{rep.report_type}</td>
+                      <td className="py-2.5 px-4 font-mono">{rep.format}</td>
+                      <td className="py-2.5 px-4 font-mono text-[var(--color-text-muted)]">{String(rep.created_at || '').slice(0, 19).replace('T', ' ')}</td>
+                      <td className="py-2.5 px-4 text-end">
+                        {canPerform('report.export') ? (
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadLiveReport(rep.id, `${rep.report_type}-${rep.id}.${String(rep.format || 'csv').toLowerCase()}`)}
+                            className="inline-flex items-center gap-1 text-[var(--color-accent-primary)] font-medium hover:underline cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Download
+                          </button>
+                        ) : (
+                          <span className="text-[var(--color-text-muted)]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

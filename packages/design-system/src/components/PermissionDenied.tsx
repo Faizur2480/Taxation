@@ -6,6 +6,7 @@ export interface PermissionDeniedProps {
   requiredPermission?: string;
   requiredRole?: string;
   resourceName?: string;
+  currentLang?: 'en' | 'ar';
   onBack?: () => void;
   onRequestAccess?: () => void;
 }
@@ -13,36 +14,58 @@ export interface PermissionDeniedProps {
 export const PermissionDenied: React.FC<PermissionDeniedProps> = ({
   requiredPermission,
   requiredRole,
-  resourceName = 'this tax module or compliance workspace',
+  resourceName,
+  currentLang = 'en',
   onBack,
   onRequestAccess,
 }) => {
+  const isArabic = currentLang === 'ar';
+  const resolvedResource =
+    resourceName ||
+    (isArabic
+      ? 'وحدة الضرائب أو مساحة الامتثال هذه'
+      : 'this tax module or compliance workspace');
+
   return (
-    <div className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]">
-      <div className="w-14 h-14 rounded-2xl bg-[var(--color-error)]/10 text-[var(--color-error)] flex items-center justify-center mb-4 border border-[var(--color-error)]/20">
-        <ShieldX className="w-7 h-7" />
+    <div
+      role="alert"
+      className="flex flex-col items-center justify-center min-h-[400px] p-8 text-center rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface)]"
+    >
+      <div className="w-14 h-14 rounded-2xl bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)] flex items-center justify-center mb-4 border border-[var(--status-critical-border)]">
+        <ShieldX className="w-7 h-7" aria-hidden="true" />
       </div>
 
       <h2 className="text-lg font-bold text-[var(--color-text-primary)] mb-2">
-        Access Restricted by GCC Compliance RBAC
+        {isArabic
+          ? 'تم تقييد الوصول بموجب سياسة الصلاحيات'
+          : 'Access Restricted by GCC Compliance RBAC'}
       </h2>
 
       <p className="text-xs text-[var(--color-text-secondary)] max-w-md mb-6 leading-relaxed">
-        Your current session profile does not meet the authorization policy required to access{' '}
-        <span className="font-semibold text-[var(--color-text-primary)]">{resourceName}</span>.
+        {isArabic ? (
+          <>
+            لا يستوفي ملف الجلسة الحالي سياسة التفويض المطلوبة للوصول إلى{' '}
+            <span className="font-semibold text-[var(--color-text-primary)]">{resolvedResource}</span>.
+          </>
+        ) : (
+          <>
+            Your current session profile does not meet the authorization policy required to access{' '}
+            <span className="font-semibold text-[var(--color-text-primary)]">{resolvedResource}</span>.
+          </>
+        )}
         {requiredRole && (
           <span className="block mt-2 font-mono text-[11px] text-[var(--color-accent-primary)] bg-[var(--color-surface-elevated)] py-1 px-2.5 rounded-md border border-[var(--color-border)] inline-block">
-            Required Role: {requiredRole}
+            {isArabic ? `الدور الحالي: ${requiredRole}` : `Current Role: ${requiredRole}`}
           </span>
         )}
         {requiredPermission && (
           <span className="block mt-1 font-mono text-[11px] text-[var(--color-text-muted)]">
-            Required Scope: {requiredPermission}
+            {isArabic ? `النطاق المطلوب: ${requiredPermission}` : `Required Scope: ${requiredPermission}`}
           </span>
         )}
       </p>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center justify-center gap-3">
         {onBack && (
           <Button
             variant="outline"
@@ -50,12 +73,12 @@ export const PermissionDenied: React.FC<PermissionDeniedProps> = ({
             onClick={onBack}
             leftIcon={<ArrowLeft className="w-3.5 h-3.5 rtl:rotate-180" />}
           >
-            Return to Dashboard
+            {isArabic ? 'العودة إلى لوحة القيادة' : 'Return to Dashboard'}
           </Button>
         )}
         {onRequestAccess && (
           <Button variant="primary" size="sm" onClick={onRequestAccess}>
-            Request Role Elevation
+            {isArabic ? 'طلب ترقية الصلاحية' : 'Request Role Elevation'}
           </Button>
         )}
       </div>

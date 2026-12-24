@@ -25,9 +25,14 @@ export function runAuthAndRbacTests(): {
     }
   }
 
-  // 1. Role Profiles Coverage (10 Roles)
+  // 1. Role Profiles Coverage (16 Canonical Roles)
   const roleKeys = Object.keys(ROLE_DEFINITIONS);
-  assert('RBAC: All 10 enterprise roles are registered with permission profiles', roleKeys.length === 10);
+  assert(
+    'RBAC: All 16 canonical enterprise roles are registered with permission profiles',
+    roleKeys.length === 16 &&
+      ROLE_DEFINITIONS.AUDITOR.isReadOnlyEnforced === true &&
+      ROLE_DEFINITIONS.CLIENT_USER.isReadOnlyEnforced === true
+  );
 
   // 2. Cryptographic JWT Service Verification
   const jwt = new JwtService('test-secret-key-32-bytes-long-123456');

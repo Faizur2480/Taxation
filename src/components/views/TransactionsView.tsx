@@ -48,8 +48,9 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   onNavigate,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { workspace, formatMoney, currentCurrency, isSuperAdmin, can } = useWorkspace();
+  const { workspace, formatMoney, can, isAuthenticated, authUser, apiFetch } = useWorkspace();
   const txService = useMemo(() => new TransactionService(), []);
+  const isReadOnlyRole = authUser?.role === 'AUDITOR' || authUser?.role === 'CLIENT_USER';
 
   // Filter & Search State
   const [searchQuery, setSearchQuery] = useState('');
@@ -57,6 +58,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [selectedCountryFilter, setSelectedCountryFilter] = useState<string>(
     workspace.jurisdictionCode === 'ALL' ? 'ALL' : workspace.jurisdictionCode
   );
+  const [txFeedback, setTxFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [liveTransactions, setLiveTransactions] = useState<Transaction[]>([]);
 
   useEffect(() => {
     setSelectedCountryFilter(workspace.jurisdictionCode === 'ALL' ? 'ALL' : workspace.jurisdictionCode);
@@ -66,6 +69,96 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
   const [selectedStatus, setSelectedStatus] = useState<ApprovalStatus | 'ALL'>('ALL');
   const [relatedPartyOnly, setRelatedPartyOnly] = useState<boolean>(false);
   const [refreshKey, setRefreshKey] = useState(0);
+
+  // Fetch live persisted SQLite transactions when authenticated
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setLiveTransactions([]);
+      return;
+    }
+    let active = true;
+    apiFetch('/api/v1/e2e/transactions')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!active || !Array.isArray(body?.data)) return;
+        const mapped: Transaction[] = body.data.map((r: any) => {
+          const cur = r.currency || 'AED';
+          const dec = cur === 'BHD' || cur === 'KWD' || cur === 'OMR' ? 3 : 2;
+          const div = Math.pow(10, dec);
+          const net = Number(r.net_minor || 0) / div;
+          const taxAmt = Number(r.vat_minor || 0) / div;
+          const whtAmt = Number(r.wht_minor || 0) / div;
+          return {
+            id: r.id,
+            tenantId: r.tenant_id,
+            companyId: r.company_id || '',
+            legalEntityId: r.legal_entity_id,
+            transactionType: (String(r.category || 'services').toLowerCase().includes('royalt')
+              ? 'royalties'
+              : String(r.category || 'services').toLowerCase().includes('manage')
+                ? 'management_fees'
+                : 'services') as TransactionType,
+            date: r.transaction_date || String(r.created_at || '').slice(0, 10),
+            description: r.description || r.reference || 'Persisted transaction',
+            transactionCurrency: cur,
+            transactionAmount: net,
+            functionalCurrency: cur,
+            functionalAmount: net,
+            baseCurrency: cur,
+            baseAmount: net,
+            exchangeRateUsed: Number(r.fx_rate || 1),
+            vendor: r.direction === 'INBOUND' ? r.counterparty_name : undefined,
+            customer: r.direction === 'OUTBOUND' ? r.counterparty_name : undefined,
+            country: r.counterparty_country || 'AE',
+            isRelatedParty: Boolean(r.is_related_party),
+            relationType: r.is_related_party ? 'SISTER' : 'NONE',
+            contractReference: r.reference || '',
+            invoiceReference: r.invoice_id || r.reference || '',
+            approvalStatus: (r.status === 'POSTED'
+              ? 'APPROVED'
+              : r.status === 'PENDING_APPROVAL'
+                ? 'PENDING_REVIEW'
+                : 'DRAFT') as ApprovalStatus,
+            currencyInfo: {
+              isoCode: cur,
+              symbol: cur,
+              decimals: dec,
+            } as any,
+            lines: [],
+            vatStatus: {
+              applicable: taxAmt > 0,
+              vatAmount: taxAmt,
+              rate: net > 0 ? Math.round((taxAmt / net) * 10000) / 100 : 0,
+              treatment: r.tax_treatment || 'STANDARD',
+            } as any,
+            taxStatus: {
+              calculated: taxAmt > 0,
+              vatAmount: taxAmt,
+              effectiveVatRate: net > 0 ? Math.round((taxAmt / net) * 10000) / 100 : 0,
+            } as any,
+            whtStatus: {
+              applicable: whtAmt > 0,
+              withheldAmount: whtAmt,
+              rate: net > 0 ? Math.round((whtAmt / net) * 10000) / 100 : 0,
+            } as any,
+            riskStatus: {
+              level: (r.risk_level || 'LOW') as RiskLevel,
+              score: r.risk_level === 'CRITICAL' ? 95 : r.risk_level === 'HIGH' ? 75 : r.risk_level === 'MEDIUM' ? 45 : 15,
+              flags: [],
+            } as any,
+            auditTrail: [],
+            auditHash: r.integrity_hash || '',
+          } as unknown as Transaction;
+        });
+        setLiveTransactions(mapped);
+      })
+      .catch(() => {
+        if (active) setLiveTransactions([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, apiFetch, refreshKey]);
 
   // Selected Transaction for Inspection & Audit
   const [inspectedTx, setInspectedTx] = useState<Transaction | null>(null);
@@ -90,6 +183,27 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
   // Query transactions with authoritative scope
   const transactionsList = useMemo(() => {
+    if (isAuthenticated) {
+      const q = searchQuery.trim().toLowerCase();
+      const filtered = liveTransactions.filter((tx) => {
+        if (selectedEntity?.id && tx.legalEntityId !== selectedEntity.id) return false;
+        if (selectedType !== 'ALL' && tx.transactionType !== selectedType) return false;
+        if (selectedCountryFilter !== 'ALL' && tx.country !== selectedCountryFilter) return false;
+        if (relatedPartyOnly && !tx.isRelatedParty) return false;
+        if (selectedRisk !== 'ALL' && tx.riskStatus.level !== selectedRisk) return false;
+        if (selectedStatus !== 'ALL' && tx.approvalStatus !== selectedStatus) return false;
+        if (q) {
+          return (
+            tx.id.toLowerCase().includes(q) ||
+            (tx.description || '').toLowerCase().includes(q) ||
+            (tx.vendor || '').toLowerCase().includes(q) ||
+            (tx.customer || '').toLowerCase().includes(q)
+          );
+        }
+        return true;
+      });
+      return { data: filtered, total: filtered.length };
+    }
     return txService.listTransactions({
       tenantId: workspace.tenantId,
       legalEntityId: selectedEntity?.id,
@@ -102,6 +216,8 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
       limit: 50,
     });
   }, [
+    isAuthenticated,
+    liveTransactions,
     txService,
     workspace.tenantId,
     selectedEntity?.id,
@@ -138,12 +254,17 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
 
       setShowCreateModal(false);
       setRefreshKey((prev) => prev + 1);
+      setTxFeedback({ type: 'ok', text: isArabic ? 'تم إنشاء المعاملة بنجاح' : 'Transaction recorded.' });
     } catch (err: any) {
-      alert(err?.message || 'Failed to create transaction');
+      setTxFeedback({ type: 'err', text: err?.message || 'Failed to create transaction' });
     }
   };
 
   const handleApprove = (txId: string) => {
+    if (isAuthenticated) {
+      setTxFeedback({ type: 'err', text: isArabic ? 'استخدم مسار الاعتمادات المباشر (/workflows) لاعتماد المعاملات المحفوظة.' : 'Use the Live Approvals queue (/workflows) to approve persisted transactions under server-side SoD.' });
+      return;
+    }
     try {
       txService.approveTransaction(txId, 'usr-00000000-0000-0000-0000-000000000001', workspace.role);
       setRefreshKey((prev) => prev + 1);
@@ -151,7 +272,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
         setInspectedTx(txService.getTransaction(workspace.tenantId, txId) || null);
       }
     } catch (err: any) {
-      alert(err?.message || 'Approval failed');
+      setTxFeedback({ type: 'err', text: err?.message || 'Approval failed' });
     }
   };
 
@@ -200,7 +321,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
             {isArabic ? 'الفحص المسبق (12 مرحلة)' : 'Run 12-Stage Pre-Check'}
           </Button>
 
-          {can('transaction.create') && (
+          {can('transaction.create') && !isAuthenticated && !isReadOnlyRole && (
             <Button
               variant="primary"
               size="compact"
@@ -212,6 +333,21 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
           )}
         </div>
       </div>
+
+      {txFeedback && (
+        <div
+          className={`flex items-center justify-between gap-3 px-4 py-2 rounded-lg border text-xs ${
+            txFeedback.type === 'ok'
+              ? 'border-[var(--color-success)]/40 text-[var(--color-success)] bg-[var(--color-surface)]'
+              : 'border-[var(--color-error)]/40 text-[var(--color-error)] bg-[var(--color-surface)]'
+          }`}
+        >
+          <span>{txFeedback.text}</span>
+          <button type="button" onClick={() => setTxFeedback(null)} className="underline cursor-pointer">
+            {isArabic ? 'إغلاق' : 'Dismiss'}
+          </button>
+        </div>
+      )}
 
       {/* KPI Stats Row (Section 26 & 27 No Hardcoded SAR) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

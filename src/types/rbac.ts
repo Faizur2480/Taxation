@@ -1,17 +1,7 @@
 import { GCCCountry } from './architecture';
+import type { AppRole } from '../../packages/types/src';
 
-export type ConsultancyRole =
-  | 'SUPER_ADMIN'
-  | 'PRACTICE_MANAGER'
-  | 'TAX_MANAGER'
-  | 'SENIOR_TAX_CONSULTANT'
-  | 'TAX_CONSULTANT'
-  | 'FINANCE_MANAGER'
-  | 'ACCOUNTANT'
-  | 'COMPLIANCE_OFFICER'
-  | 'CLIENT_RELATIONSHIP_MANAGER'
-  | 'OPERATIONS_EXECUTIVE'
-  | 'CLIENT_USER';
+export type ConsultancyRole = AppRole;
 
 export interface ConsultancyClient {
   id: string;

@@ -53,11 +53,8 @@ export const CountryDisplay: React.FC<CountryDisplayProps> = ({
       <span
         className={`inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] text-xs font-medium text-[var(--color-text-primary)] ${className}`}
       >
-        <CountryFlagIcon code={code} size={size} decorative />
-        <span className="truncate">
-          <span className="font-mono font-semibold">{labelCode}</span>
-          {meta && <span className="text-[var(--color-text-secondary)]"> – {fullName}</span>}
-        </span>
+        <CountryFlagIcon code={code} size={size} decorative={Boolean(meta)} />
+        <span className="truncate">{meta ? fullName : labelCode}</span>
         {showStatus && meta?.enabled && (
           <span className="ms-1 text-[10px] font-semibold text-[var(--status-success-fg)] bg-[var(--status-success-bg)] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap">
             {isArabic ? 'مفعّل' : 'Enabled'}
@@ -69,18 +66,10 @@ export const CountryDisplay: React.FC<CountryDisplayProps> = ({
 
   return (
     <span className={`inline-flex items-center gap-2 min-w-0 ${className}`}>
-      <CountryFlagIcon code={code} size={size} decorative />
-      {variant === 'code' && (
-        <span className="font-mono font-semibold text-[var(--color-text-primary)]">{labelCode}</span>
-      )}
+      <CountryFlagIcon code={code} size={size} decorative={variant !== 'code'} />
       {variant === 'name' && <span className="truncate">{fullName}</span>}
       {variant === 'short-name' && <span className="truncate">{shortName}</span>}
-      {variant === 'code-name' && (
-        <span className="truncate">
-          <span className="font-mono font-semibold">{labelCode}</span>
-          {meta && <span> – {fullName}</span>}
-        </span>
-      )}
+      {variant === 'code-name' && <span className="truncate">{meta ? fullName : labelCode}</span>}
       {variant === 'calling-code' && (
         <span className="inline-flex items-center gap-1.5 tabular-nums whitespace-nowrap">
           <span className="font-mono font-semibold text-[var(--color-text-primary)]">{labelCode}</span>

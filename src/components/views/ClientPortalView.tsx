@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import * as echarts from 'echarts';
 import {
   Building2,
@@ -25,7 +25,8 @@ import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
-import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { COLOR_TOKENS, getChartPalette } from '../../../packages/design-system/src/tokens/colors';
 
 interface ClientPortalViewProps {
   client: ConsultancyClient;
@@ -40,9 +41,17 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
 }) => {
   const isArabic = currentLang === 'ar';
   const { isDark } = useTheme();
-  const countryConfig = GCC_COUNTRY_CONFIGS[client.country];
+  const { isAuthenticated, authUser, selectedEntity, apiFetch } = useWorkspace();
+  const isReadOnlyLive = isAuthenticated && (authUser?.role === 'CLIENT_USER' || authUser?.role === 'AUDITOR');
+  const countryCode = (isAuthenticated && selectedEntity?.countryCode
+    ? selectedEntity.countryCode
+    : client.country) as keyof typeof GCC_COUNTRY_CONFIGS;
+  const countryConfig = GCC_COUNTRY_CONFIGS[countryCode] || GCC_COUNTRY_CONFIGS[client.country];
 
   const [activeTab, setActiveTab] = useState<'overview' | 'tax_returns' | 'documents' | 'service_requests'>('overview');
+  const [liveDocs, setLiveDocs] = useState<any[]>([]);
+  const [liveObligations, setLiveObligations] = useState<any[]>([]);
+  const [liveInvoices, setLiveInvoices] = useState<any[]>([]);
   const [requestText, setRequestText] = useState('');
   const [requestType, setRequestType] = useState('TAX_ADVISORY');
   const [requestsList, setRequestsList] = useState([
@@ -64,6 +73,24 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
     },
   ]);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let active = true;
+    Promise.all([
+      apiFetch('/api/v1/e2e/documents').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiFetch('/api/v1/e2e/compliance/obligations').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+      apiFetch('/api/v1/e2e/practice/invoices').then((r) => (r.ok ? r.json() : null)).catch(() => null),
+    ]).then(([docs, obl, inv]) => {
+      if (!active) return;
+      if (Array.isArray(docs?.data)) setLiveDocs(docs.data);
+      if (Array.isArray(obl?.data)) setLiveObligations(obl.data);
+      if (Array.isArray(inv?.data)) setLiveInvoices(inv.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, apiFetch]);
+
   const handleCreateRequest = (e: React.FormEvent) => {
     e.preventDefault();
     if (!requestText.trim()) return;
@@ -82,47 +109,46 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
     setRequestText('');
   };
 
-  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
-  const surfaceColor = isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface;
+  const chartPalette = useMemo(() => getChartPalette(isDark), [isDark]);
 
   const clientStatusDonutOption = useMemo<echarts.EChartsOption>(() => {
     const completed = requestsList.filter((r) => r.status.includes('COMPLETED')).length;
     const review = requestsList.filter((r) => r.status.includes('REVIEW')).length;
     const pending = Math.max(0, requestsList.length - completed - review);
     return {
-      tooltip: { trigger: 'item', backgroundColor: chartTokens.tooltipBg, borderColor: chartTokens.tooltipBorder, borderWidth: 1, textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 } },
-      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: chartTokens.axis, fontSize: 10.5 } },
+      tooltip: { trigger: 'item', backgroundColor: chartPalette.tooltipBg, borderColor: chartPalette.tooltipBorder, borderWidth: 1, textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 } },
+      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: chartPalette.axis, fontSize: 10.5 } },
       series: [{
         type: 'pie',
         radius: ['48%', '72%'],
         center: ['50%', '42%'],
         label: { show: false },
-        itemStyle: { borderColor: surfaceColor, borderWidth: 2 },
+        itemStyle: { borderColor: isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface, borderWidth: 2 },
         data: [
-          { value: completed, name: isArabic ? 'مكتمل' : 'Completed', itemStyle: { color: chartTokens.positive } },
-          { value: review, name: isArabic ? 'قيد المراجعة' : 'Under Review', itemStyle: { color: chartTokens.secondary } },
-          { value: pending, name: isArabic ? 'بانتظار الفرز' : 'Submitted', itemStyle: { color: chartTokens.primary } },
+          { value: completed, name: isArabic ? 'مكتمل' : 'Completed', itemStyle: { color: chartPalette.positive } },
+          { value: review, name: isArabic ? 'قيد المراجعة' : 'Under Review', itemStyle: { color: chartPalette.secondary } },
+          { value: pending, name: isArabic ? 'بانتظار الفرز' : 'Submitted', itemStyle: { color: chartPalette.primary } },
         ].filter((d) => d.value > 0),
       }],
     };
-  }, [requestsList, chartTokens, surfaceColor, isArabic]);
+  }, [requestsList, isDark, isArabic, chartPalette]);
 
   const clientFilingsBarOption = useMemo<echarts.EChartsOption>(() => {
     const mods = client.taxTypes && client.taxTypes.length > 0 ? client.taxTypes : ['VAT', 'CIT', 'WHT'];
     return {
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: chartTokens.tooltipBg, borderColor: chartTokens.tooltipBorder, borderWidth: 1, textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: chartPalette.tooltipBg, borderColor: chartPalette.tooltipBorder, borderWidth: 1, textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 } },
       grid: { left: 10, right: 10, top: 18, bottom: 8, containLabel: true },
-      xAxis: { type: 'category', data: mods, axisLabel: { color: chartTokens.axis, fontSize: 11, fontWeight: 600 }, axisTick: { show: false } },
-      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: chartTokens.axis, fontSize: 10.5 }, splitLine: { lineStyle: { color: chartTokens.grid } } },
+      xAxis: { type: 'category', data: mods, axisLabel: { color: chartPalette.axis, fontSize: 11, fontWeight: 600 }, axisTick: { show: false } },
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: chartPalette.axis, fontSize: 10.5 }, splitLine: { lineStyle: { color: chartPalette.grid } } },
       series: [{
         name: isArabic ? 'إقرارات سنوية' : 'Annual Filings',
         type: 'bar',
         barMaxWidth: 28,
-        itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartPalette.primary, borderRadius: [3, 3, 0, 0] },
         data: mods.map((m) => (m === 'WHT' ? 12 : m === 'VAT' ? 4 : 1)),
       }],
     };
-  }, [client.taxTypes, chartTokens, isArabic]);
+  }, [client.taxTypes, isArabic, chartPalette]);
 
   return (
     <div className="space-y-6">
@@ -154,7 +180,11 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
         {/* Ethical Isolation Guarantee */}
         <div className="px-3 py-2 rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[11px] text-[var(--color-text-secondary)] flex items-center gap-2">
           <Lock className="w-3.5 h-3.5 text-[var(--color-accent-primary)] shrink-0" />
-          <span>{isArabic ? 'وصول مقتصر على بيانات شركتك' : 'Scoped to your organization only'}</span>
+          <span>
+            {isReadOnlyLive
+              ? isArabic ? 'وصول عميل للقراءة فقط (بيانات الشركة فقط)' : 'Read-Only Client Portal (Scoped to your entity)'
+              : isArabic ? 'وصول مقتصر على بيانات شركتك' : 'Scoped to your organization only'}
+          </span>
         </div>
       </div>
 
@@ -257,29 +287,40 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
             subtitle={isArabic ? 'متابعة مباشرة عبر فريق الاستشارات الضريبية' : 'Directly tracked and filed by your dedicated tax consultancy team'}
           >
             <div className="space-y-3">
-              {[
-                {
-                  title: `${countryConfig.countryCode} Q3 2026 VAT Return Submission`,
-                  authority: countryConfig.taxAuthorityShort,
-                  due: '2026-10-31',
-                  status: 'READY_TO_FILE',
-                  preparedBy: 'Ahmed Al-Ghamdi (Tax Consultant)',
-                },
-                {
-                  title: 'Annual Income Tax & Zakat Declaration (FY2026)',
-                  authority: countryConfig.taxAuthorityShort,
-                  due: '2026-12-31',
-                  status: 'WORKING_PAPERS_PREPARED',
-                  preparedBy: 'Tariq Al-Harbi (Practice Manager)',
-                },
-                {
-                  title: 'Withholding Tax (WHT) Monthly Return & Form 11',
-                  authority: countryConfig.taxAuthorityShort,
-                  due: '2026-11-15',
-                  status: 'PENDING_FINAL_SIGN_OFF',
-                  preparedBy: 'Ahmed Al-Ghamdi (Tax Consultant)',
-                },
-              ].map((item, idx) => (
+              {(isAuthenticated && liveObligations.length > 0
+                ? liveObligations.slice(0, 6).map((o) => ({
+                    title: o.title || o.obligation_type || 'Statutory Filing',
+                    authority: o.authority || countryConfig.taxAuthorityShort,
+                    due: o.due_date || '—',
+                    status: o.status || 'OPEN',
+                    preparedBy: o.legal_entity_id || 'Assigned Tax Team',
+                  }))
+                : isAuthenticated
+                  ? []
+                  : [
+                      {
+                        title: `${countryConfig.countryCode} Q3 2026 VAT Return Submission`,
+                        authority: countryConfig.taxAuthorityShort,
+                        due: '2026-10-31',
+                        status: 'READY_TO_FILE',
+                        preparedBy: 'Ahmed Al-Ghamdi (Tax Consultant)',
+                      },
+                      {
+                        title: 'Annual Income Tax & Zakat Declaration (FY2026)',
+                        authority: countryConfig.taxAuthorityShort,
+                        due: '2026-12-31',
+                        status: 'WORKING_PAPERS_PREPARED',
+                        preparedBy: 'Tariq Al-Harbi (Practice Manager)',
+                      },
+                      {
+                        title: 'Withholding Tax (WHT) Monthly Return & Form 11',
+                        authority: countryConfig.taxAuthorityShort,
+                        due: '2026-11-15',
+                        status: 'PENDING_FINAL_SIGN_OFF',
+                        preparedBy: 'Ahmed Al-Ghamdi (Tax Consultant)',
+                      },
+                    ]
+              ).map((item, idx) => (
                 <div
                   key={idx}
                   className="p-3.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
@@ -300,11 +341,16 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                       <div className="font-mono font-bold text-[var(--color-text-primary)]">{item.due}</div>
                     </div>
                     <span className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold bg-[var(--color-success)]/10 text-[var(--color-success)] border border-[var(--color-success)]/20">
-                      {item.status.replace(/_/g, ' ')}
+                      {String(item.status).replace(/_/g, ' ')}
                     </span>
                   </div>
                 </div>
               ))}
+              {isAuthenticated && liveObligations.length === 0 && (
+                <div className="p-4 text-center text-xs text-[var(--color-text-muted)]">
+                  {isArabic ? 'لا توجد التزامات مسجلة لهذا الكيان حالياً.' : 'No live statutory obligations recorded for your scoped entity yet.'}
+                </div>
+              )}
             </div>
           </Card>
         </div>
@@ -391,41 +437,71 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)]/30 space-y-3">
               <div className="font-bold text-xs text-[var(--color-text-primary)] flex items-center gap-2">
-                <Upload className="w-4 h-4 text-[var(--color-accent-primary)]" />
-                <span>{isArabic ? 'رفع وثيقة داعمة' : 'Upload Document'}</span>
+                <FileText className="w-4 h-4 text-[var(--color-accent-primary)]" />
+                <span>{isReadOnlyLive ? (isArabic ? 'المستندات المشتركة (قراءة فقط)' : 'Shared Vault Documents (Read-Only)') : (isArabic ? 'رفع وثيقة داعمة' : 'Upload Document')}</span>
               </div>
-              <p className="text-[11px] text-[var(--color-text-muted)]">
-                {isArabic
-                  ? 'عقود أو فواتير أو قوائم مالية مدققة.'
-                  : 'Contracts, invoices, or audited statements.'}
-              </p>
-              <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent-primary)] transition-colors cursor-pointer bg-[var(--color-surface)]">
-                <FileText className="w-8 h-8 mx-auto text-[var(--color-text-muted)] mb-2" />
-                <div className="font-semibold text-[var(--color-text-primary)]">Drag & drop tax documents here</div>
-                <div className="text-[10px] mt-1">PDF, XML (UBL 2.1), XLSX up to 50MB</div>
-              </div>
+              {isReadOnlyLive ? (
+                <div className="space-y-2 text-xs">
+                  {liveDocs.length === 0 ? (
+                    <div className="p-4 rounded-lg border border-dashed border-[var(--color-border)] text-center text-[var(--color-text-muted)]">
+                      {isArabic ? 'لا توجد مستندات مشاركة بعد.' : 'No documents shared for your entity yet.'}
+                    </div>
+                  ) : (
+                    liveDocs.slice(0, 6).map((d) => (
+                      <div key={d.id} className="p-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{d.file_name}</div>
+                          <div className="text-[10px] font-mono text-[var(--color-text-muted)]">{d.document_type}</div>
+                        </div>
+                        <span className="text-[10px] font-mono text-[var(--color-success)] shrink-0">{d.ocr_status || 'VERIFIED'}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ) : (
+                <>
+                  <p className="text-[11px] text-[var(--color-text-muted)]">
+                    {isArabic
+                      ? 'عقود أو فواتير أو قوائم مالية مدققة.'
+                      : 'Contracts, invoices, or audited statements.'}
+                  </p>
+                  <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent-primary)] transition-colors cursor-pointer bg-[var(--color-surface)]">
+                    <FileText className="w-8 h-8 mx-auto text-[var(--color-text-muted)] mb-2" />
+                    <div className="font-semibold text-[var(--color-text-primary)]">Drag & drop tax documents here</div>
+                    <div className="text-[10px] mt-1">PDF, XML (UBL 2.1), XLSX up to 50MB</div>
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)]/30 space-y-3">
               <div className="font-bold text-xs text-[var(--color-text-primary)] flex items-center gap-2">
                 <ShieldCheck className="w-4 h-4 text-[var(--color-success)]" />
-                <span>{isArabic ? 'الفواتير الإلكترونية المعتمدة مشفراً' : 'Cryptographically Verified Invoices'}</span>
+                <span>{isArabic ? 'الفواتير المسجلة' : 'Scoped Invoices'}</span>
               </div>
               <div className="space-y-2 text-xs">
-                {[
-                  {
-                    no: 'INV-2026-9018',
-                    desc: 'Heavy Machinery Maintenance (Industrial)',
-                    amt: `SAR 480,000`,
-                    status: 'ZATCA Phase 2 Cleared',
-                  },
-                  {
-                    no: 'INV-2026-9019',
-                    desc: 'Petrochemical Raw Material Supply Batch 4',
-                    amt: `SAR 1,250,000`,
-                    status: 'ZATCA Phase 2 Cleared',
-                  },
-                ].map((inv, i) => (
+                {(isAuthenticated
+                  ? liveInvoices.slice(0, 6).map((inv) => ({
+                      no: inv.invoice_number || inv.id,
+                      desc: inv.description || inv.client_id || 'Advisory invoice',
+                      amt: `${inv.currency || countryConfig.currency} ${inv.total_decimal ?? inv.total_amount ?? '—'}`,
+                      status: inv.status || 'ISSUED',
+                    }))
+                  : [
+                      {
+                        no: 'INV-2026-9018',
+                        desc: 'Heavy Machinery Maintenance (Industrial)',
+                        amt: `SAR 480,000`,
+                        status: 'ZATCA Phase 2 Cleared',
+                      },
+                      {
+                        no: 'INV-2026-9019',
+                        desc: 'Petrochemical Raw Material Supply Batch 4',
+                        amt: `SAR 1,250,000`,
+                        status: 'ZATCA Phase 2 Cleared',
+                      },
+                    ]
+                ).map((inv, i) => (
                   <div
                     key={i}
                     className="p-2.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between"
@@ -440,6 +516,11 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                     </div>
                   </div>
                 ))}
+                {isAuthenticated && liveInvoices.length === 0 && (
+                  <div className="p-4 text-center text-[var(--color-text-muted)]">
+                    {isArabic ? 'لا توجد فواتير مسجلة حالياً.' : 'No live invoices recorded for your scoped entity yet.'}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -449,54 +530,62 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
       {/* Tab 4: Service Requests */}
       {activeTab === 'service_requests' && (
         <div className="space-y-4">
-          <Card
-            title={isArabic ? 'طلب استشارة جديد' : 'New Advisory Request'}
-            subtitle={isArabic ? 'يوجه مباشرة إلى فريق الحساب' : 'Routed to your account team'}
-          >
-            <form onSubmit={handleCreateRequest} className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block text-[11px] font-bold text-[var(--color-text-primary)] mb-1">
-                    {isArabic ? 'عنوان الطلب أو موضوع الاستشارة' : 'Request Subject / Advisory Topic'}
-                  </label>
-                  <input
-                    type="text"
-                    value={requestText}
-                    onChange={(e) => setRequestText(e.target.value)}
-                    placeholder={
-                      isArabic
-                        ? 'مثال: طلب دراسة اتفاقية تفادي الازدواج الضريبي لعقد بريطاني جديد...'
-                        : 'e.g. Request double tax treaty relief evaluation for upcoming overseas contract...'
-                    }
-                    className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-primary)]"
-                  />
+          {isReadOnlyLive ? (
+            <div className="p-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)]/40 text-xs text-[var(--color-text-secondary)]">
+              {isArabic
+                ? 'صلاحية حساب العميل الحالي للقراءة فقط. لتقديم طلبات جديدة، تواصل مع مدير الحساب المعين.'
+                : 'Your CLIENT_USER session enforces read-only server authorization. Contact your assigned tax manager to open new advisory requests.'}
+            </div>
+          ) : (
+            <Card
+              title={isArabic ? 'طلب استشارة جديد' : 'New Advisory Request'}
+              subtitle={isArabic ? 'يوجه مباشرة إلى فريق الحساب' : 'Routed to your account team'}
+            >
+              <form onSubmit={handleCreateRequest} className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div className="sm:col-span-2">
+                    <label className="block text-[11px] font-bold text-[var(--color-text-primary)] mb-1">
+                      {isArabic ? 'عنوان الطلب أو موضوع الاستشارة' : 'Request Subject / Advisory Topic'}
+                    </label>
+                    <input
+                      type="text"
+                      value={requestText}
+                      onChange={(e) => setRequestText(e.target.value)}
+                      placeholder={
+                        isArabic
+                          ? 'مثال: طلب دراسة اتفاقية تفادي الازدواج الضريبي لعقد بريطاني جديد...'
+                          : 'e.g. Request double tax treaty relief evaluation for upcoming overseas contract...'
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-primary)]"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-bold text-[var(--color-text-primary)] mb-1">
+                      {isArabic ? 'نوع الخدمة' : 'Service Category'}
+                    </label>
+                    <select
+                      value={requestType}
+                      onChange={(e) => setRequestType(e.target.value)}
+                      className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-primary)]"
+                    >
+                      <option value="TAX_ADVISORY">Cross-Border Tax Advisory</option>
+                      <option value="VAT_ZAKAT_FILING">VAT / Zakat Filing Review</option>
+                      <option value="TP_STUDY">Transfer Pricing Benchmark</option>
+                      <option value="AUDIT_DEFENSE">ZATCA / GTA Audit Defense</option>
+                    </select>
+                  </div>
                 </div>
 
-                <div>
-                  <label className="block text-[11px] font-bold text-[var(--color-text-primary)] mb-1">
-                    {isArabic ? 'نوع الخدمة' : 'Service Category'}
-                  </label>
-                  <select
-                    value={requestType}
-                    onChange={(e) => setRequestType(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-xs text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-accent-primary)]"
-                  >
-                    <option value="TAX_ADVISORY">Cross-Border Tax Advisory</option>
-                    <option value="VAT_ZAKAT_FILING">VAT / Zakat Filing Review</option>
-                    <option value="TP_STUDY">Transfer Pricing Benchmark</option>
-                    <option value="AUDIT_DEFENSE">ZATCA / GTA Audit Defense</option>
-                  </select>
+                <div className="flex justify-end">
+                  <Button type="submit" variant="primary" size="sm">
+                    <Send className="w-3.5 h-3.5 me-1.5" />
+                    <span>{isArabic ? 'إرسال الطلب إلى الفريق' : 'Send Request to Tax Team'}</span>
+                  </Button>
                 </div>
-              </div>
-
-              <div className="flex justify-end">
-                <Button type="submit" variant="primary" size="sm">
-                  <Send className="w-3.5 h-3.5 me-1.5" />
-                  <span>{isArabic ? 'إرسال الطلب إلى الفريق' : 'Send Request to Tax Team'}</span>
-                </Button>
-              </div>
-            </form>
-          </Card>
+              </form>
+            </Card>
+          )}
 
           <Card
             title={isArabic ? 'سجل طلبات الاستشارة والخدمات' : 'Service Requests History & Engagement Status'}

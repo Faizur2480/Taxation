@@ -261,14 +261,14 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--sidebar-bg)] text-white rounded-2xl p-6 border border-[var(--sidebar-border)]">
         <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-[var(--sidebar-accent)] text-xs font-semibold uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-[var(--brand-gold-light)] text-xs font-semibold uppercase tracking-wider">
             <Network className="w-4 h-4" />
             <span>{isArabic ? 'إدارة الموصلات والتكاملات' : 'Enterprise Integration & Plugin Manager'}</span>
           </div>
           <h1 className="font-display text-2xl font-bold text-white">
             {isArabic ? 'مركز موصلات أنظمة ERP والهيئات الضريبية' : 'ERP & Tax Authority Connector Hub'}
           </h1>
-          <p className="text-sm text-[var(--sidebar-text)] max-w-2xl">
+          <p className="text-sm text-[var(--sidebar-text-muted)] max-w-2xl">
             {isArabic
               ? 'إدارة دورة حياة الموصلات لكل مستأجر مع تحقق آمن من الروابط وبصمات تدقيق SHA-256. جميع الموصلات حالياً في وضع المحاكاة أو جاهزية Webhook.'
               : 'Tenant-isolated connector lifecycle with URL safety validation, canonical tax pre-checks, and SHA-256 audit digests. Live customer ERP and ZATCA/FTA credentials are not connected.'}
@@ -278,7 +278,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
           type="button"
           onClick={() => void loadData()}
           disabled={!isAuthenticated || loading}
-          className="h-10 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-foreground)] text-xs font-semibold flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
+          className="h-10 px-4 rounded-lg bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-hover)] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-2 shrink-0 cursor-pointer transition-colors"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>{isArabic ? 'تحديث الحالة' : 'Refresh'}</span>
@@ -326,7 +326,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
         </div>
         <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-xl p-4">
           <div className="text-xs text-[var(--color-text-muted)] font-medium">{isArabic ? 'عمليات المزامنة المسجلة' : 'Persisted Sync Runs'}</div>
-          <div className="font-mono text-2xl font-bold text-[var(--brand-gold-text)] mt-1">{syncLogs.length}</div>
+          <div className="font-mono text-2xl font-bold text-[var(--brand-gold-dark)] mt-1">{syncLogs.length}</div>
         </div>
       </div>
 
@@ -340,7 +340,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
             className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
               categoryFilter === cat
                 ? 'bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)]'
-                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--accent)]'
+                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border-[var(--color-border)] hover:border-[var(--brand-gold)]'
             }`}
           >
             {cat === 'ALL'
@@ -371,7 +371,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                       <h3 className="font-display text-base font-bold text-[var(--color-text-primary)]">
                         {isArabic ? plugin.nameAr : plugin.nameEn}
                       </h3>
-                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--brand-gold-text)] font-semibold">
+                      <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-[var(--brand-gold-soft)] text-[var(--brand-gold-dark)] font-semibold">
                         v{plugin.version}
                       </span>
                     </div>
@@ -385,7 +385,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                         ? 'bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border-[var(--status-info-border)]'
                         : status === 'SUSPENDED'
                         ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border-[var(--status-warning-border)]'
-                        : 'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-fg)] border-[var(--status-neutral-border)]'
+                        : 'bg-[var(--surface-muted)] text-[var(--color-text-muted)] border-[var(--color-border)]'
                     }`}
                   >
                     {status}
@@ -396,8 +396,8 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                   {isArabic ? plugin.descriptionAr : plugin.descriptionEn}
                 </p>
 
-                <div className="rounded-lg bg-[var(--color-surface-elevated)] border border-[var(--color-border)] p-2.5 text-[11px] text-[var(--color-text-secondary)] flex items-start gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--accent)] shrink-0 mt-0.5" />
+                <div className="rounded-lg bg-[var(--color-background)] border border-[var(--color-border)] p-2.5 text-[11px] text-[var(--color-text-secondary)] flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--brand-gold)] shrink-0 mt-0.5" />
                   <div>
                     <span className="font-semibold text-[var(--color-text-primary)]">
                       {plugin.readinessTier === 'WEBHOOK_FRAMEWORK_READY'
@@ -433,7 +433,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                       type="button"
                       disabled={!canManage || busy}
                       onClick={() => openConfigModal(plugin)}
-                      className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] disabled:opacity-50 text-[var(--color-text-primary)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:bg-[var(--surface-muted)] disabled:opacity-50 text-[var(--color-text-primary)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Settings className="w-3.5 h-3.5" />
                       <span>{isArabic ? 'إعداد' : 'Configure'}</span>
@@ -442,7 +442,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                       type="button"
                       disabled={!canManage || busy}
                       onClick={() => void handleStatusChange(plugin, status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE')}
-                      className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] disabled:opacity-50 text-[var(--color-text-primary)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface)] hover:bg-[var(--surface-muted)] disabled:opacity-50 text-[var(--color-text-primary)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Power className="w-3.5 h-3.5" />
                       <span>
@@ -455,7 +455,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                       type="button"
                       disabled={!canManage || busy || status !== 'ACTIVE'}
                       onClick={() => void handleRunSync(plugin)}
-                      className="h-9 px-3.5 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-45 text-[var(--accent-foreground)] text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3.5 rounded-lg bg-[var(--brand-gold)] hover:bg-[var(--brand-gold-hover)] disabled:opacity-45 text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
                     >
                       <Play className="w-3.5 h-3.5" />
                       <span>{isArabic ? 'تشغيل مزامنة اختبار' : 'Run Sandbox Sync'}</span>
@@ -494,7 +494,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-start">
-              <thead className="bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] font-semibold border-b border-[var(--color-border)]">
+              <thead className="bg-[var(--color-background)] text-[var(--color-text-secondary)] font-semibold border-b border-[var(--color-border)]">
                 <tr>
                   <th className="px-4 py-3 text-start">{isArabic ? 'الموصل' : 'Connector'}</th>
                   <th className="px-4 py-3 text-start">{isArabic ? 'الدولة' : 'Jurisdiction'}</th>
@@ -507,7 +507,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
                 {syncLogs.map((log) => (
-                  <tr key={log.id} className="hover:bg-[var(--color-surface-elevated)]/60">
+                  <tr key={log.id} className="hover:bg-[var(--surface-hover)]">
                     <td className="px-4 py-3 font-medium text-[var(--color-text-primary)]">{log.systemType}</td>
                     <td className="px-4 py-3 font-mono">{log.jurisdiction}</td>
                     <td className="px-4 py-3">
@@ -573,7 +573,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                     <select
                       value={configDraft[field.key] || field.options[0]?.value || ''}
                       onChange={(e) => setConfigDraft((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                      className="w-full h-10 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-sm text-[var(--color-text-primary)]"
+                      className="w-full h-10 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-sm text-[var(--color-text-primary)]"
                     >
                       {field.options.map((opt) => (
                         <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -590,7 +590,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
                       }
                       value={configDraft[field.key] || ''}
                       onChange={(e) => setConfigDraft((prev) => ({ ...prev, [field.key]: e.target.value }))}
-                      className="w-full h-10 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-surface-elevated)] text-sm text-[var(--color-text-primary)]"
+                      className="w-full h-10 px-3 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-background)] text-sm text-[var(--color-text-primary)]"
                     />
                   )}
                 </div>

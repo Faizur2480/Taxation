@@ -75,7 +75,7 @@ export function runExecutiveDashboardTests(): {
     ['platform admin gate', liveBand.includes('isPlatformSuperAdmin')],
     ['range tablist', liveBand.includes('role="tablist"') && liveBand.includes('role="tab"')],
     ['selected range state', liveBand.includes('aria-selected={active}')],
-    ['chart aria labels', liveBand.includes('ariaLabel="Compliance and filing status donut chart"')],
+    ['chart aria labels', liveBand.includes('Compliance and filing status donut chart')],
     ['jurisdiction chart', liveBand.includes('Activity Comparison by Jurisdiction')],
   ]);
 

@@ -28,6 +28,7 @@ import {
   GitBranch,
   MapPin,
   FileCheck,
+  PieChart,
   Users,
   Clock,
   Receipt,
@@ -37,12 +38,14 @@ import {
   Landmark,
   FileSpreadsheet,
   FolderTree,
-  PieChart,
 } from 'lucide-react';
-import { AppRoute } from '../../types/navigation';
+import { AppRoute, FINANCIAL_PERIODS } from '../../types/navigation';
+import { GCCCountry } from '../../types/architecture';
+import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
-import { CountryFlagIcon } from '../country';
+import { CountryFlagIcon, CountrySelect } from '../country';
+import { EntitySelector } from './EntitySelector';
 
 interface SidebarProps {
   currentRoute: AppRoute;
@@ -52,6 +55,12 @@ interface SidebarProps {
   isMobileOpen: boolean;
   onCloseMobile: () => void;
   currentLang: Language;
+  entities?: LegalEntity[];
+  selectedEntity?: LegalEntity | null;
+  onSelectEntity?: (entity: LegalEntity) => void;
+  selectedCountry?: GCCCountry | 'ALL';
+  onSelectCountry?: (country: GCCCountry | 'ALL') => void;
+  allowedJurisdictions?: (GCCCountry | 'ALL')[];
 }
 
 interface PrimaryNavDef {
@@ -208,7 +217,17 @@ const SECONDARY_GROUPS: SecondaryGroupDef[] = [
 ];
 
 const SECONDARY_MODULES: SecondaryModuleDef[] = SECONDARY_GROUPS.flatMap((g) => g.modules);
-const TAX_ROUTE_IDS: AppRoute[] = ['tax-workspace', 'tax-cit', 'tax-vat', 'tax-wht', 'tax-tp', 'tax-pe', 'tax-treaties', 'tax-precheck'];
+
+const TAX_ROUTE_IDS: AppRoute[] = [
+  'tax-workspace',
+  'tax-cit',
+  'tax-vat',
+  'tax-wht',
+  'tax-tp',
+  'tax-pe',
+  'tax-treaties',
+  'tax-precheck',
+];
 
 export const Sidebar: React.FC<SidebarProps> = ({
   currentRoute,
@@ -218,15 +237,31 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isMobileOpen,
   onCloseMobile,
   currentLang,
+  entities = [],
+  selectedEntity = null,
+  onSelectEntity,
+  selectedCountry = 'ALL',
+  onSelectCountry,
+  allowedJurisdictions,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { isAuthenticated, effectiveAccess, canAccessRoute } = useWorkspace();
-  const [taxExpanded, setTaxExpanded] = useState<boolean>(TAX_ROUTE_IDS.includes(currentRoute));
+  const {
+    isAuthenticated,
+    effectiveAccess,
+    canAccessRoute,
+    financialPeriod,
+    setFinancialPeriod,
+    entitiesLoading,
+    entitiesError,
+  } = useWorkspace();
+  const [taxExpanded, setTaxExpanded] = useState<boolean>(
+    TAX_ROUTE_IDS.includes(currentRoute)
+  );
   const [moreExpanded, setMoreExpanded] = useState<boolean>(
     SECONDARY_MODULES.some((m) => m.id === currentRoute) || Boolean(effectiveAccess?.isPlatformSuperAdmin)
   );
 
-  // Route-synchronised expanded groups: auto-expand parent group when navigating into a child route
+  // Auto-expand parent group when navigating via Command Palette or direct hash link
   useEffect(() => {
     if (TAX_ROUTE_IDS.includes(currentRoute)) {
       setTaxExpanded(true);
@@ -244,7 +279,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         labelEn: 'Global Platform Admin',
         labelAr: 'مشرف المنصة العالمي',
         countryCode: 'ALL',
-        accentClass: 'text-[var(--brand-gold-light)] bg-[var(--sidebar-surface)] border-[var(--sidebar-accent)]/40',
+        accentClass: 'text-[var(--brand-gold-tint)] bg-[var(--sidebar-active-bg)]/25 border-[var(--sidebar-accent)]/45',
       };
     }
     if (effectiveAccess.isFirmAdminCountries.length > 0) {
@@ -253,7 +288,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         labelEn: `Firm Admin · ${effectiveAccess.isFirmAdminCountries.join('/')}`,
         labelAr: `مدير مكتب · ${effectiveAccess.isFirmAdminCountries.join('/')}`,
         countryCode: cc,
-        accentClass: 'text-[var(--sidebar-text)] bg-[var(--sidebar-surface)] border-[var(--sidebar-border)]',
+        accentClass: 'text-white bg-white/12 border-white/25',
       };
     }
     const primaryRole = effectiveAccess.roles[0];
@@ -262,7 +297,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         labelEn: `Client Portal · ${primaryRole.countryCode}`,
         labelAr: `بوابة العميل · ${primaryRole.countryCode}`,
         countryCode: primaryRole.countryCode,
-        accentClass: 'text-[var(--sidebar-text)] bg-[var(--sidebar-surface)] border-[var(--brand-teal)]/40',
+        accentClass: 'text-[var(--brand-teal-tint)] bg-[var(--brand-teal)]/25 border-[var(--brand-teal)]/45',
       };
     }
     if (primaryRole) {
@@ -294,12 +329,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
         if (!active) return;
         const ts = body?.timestamp
           ? new Date(body.timestamp).toLocaleString(isArabic ? 'ar-AE' : 'en-US', {
-            month: 'short',
-            day: 'numeric',
-            year: 'numeric',
-            hour: '2-digit',
-            minute: '2-digit',
-          })
+              month: 'short',
+              day: 'numeric',
+              year: 'numeric',
+              hour: '2-digit',
+              minute: '2-digit',
+            })
           : new Date().toLocaleString();
         if (res.ok && body?.status === 'HEALTHY') {
           setHealthState({ status: 'healthy', updatedAt: ts });
@@ -323,19 +358,25 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   useEffect(() => {
     if (!isMobileOpen) return;
+
     previousActiveElement.current = document.activeElement as HTMLElement | null;
+    const container = mobileRef.current;
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
     const getFocusable = () =>
-      Array.from(
-        mobileRef.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-        ) ?? []
-      ).filter((el) => el.offsetParent !== null);
+      container
+        ? Array.from(
+            container.querySelectorAll<HTMLElement>(
+              'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+            )
+          ).filter((el) => el.offsetParent !== null)
+        : [];
 
-    const focusable = getFocusable();
-    if (focusable.length > 0) focusable[0].focus();
+    const initial = getFocusable();
+    if (initial.length > 0) {
+      initial[0].focus();
+    }
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -344,23 +385,34 @@ export const Sidebar: React.FC<SidebarProps> = ({
         return;
       }
       if (e.key === 'Tab') {
-        const items = getFocusable();
-        if (items.length === 0) return;
-        const first = items[0];
-        const last = items[items.length - 1];
-        if (e.shiftKey && document.activeElement === first) {
-          e.preventDefault();
-          last.focus();
-        } else if (!e.shiftKey && document.activeElement === last) {
-          e.preventDefault();
-          first.focus();
+        const focusable = getFocusable();
+        if (focusable.length === 0) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (e.shiftKey) {
+          if (document.activeElement === first || !container?.contains(document.activeElement)) {
+            e.preventDefault();
+            last.focus();
+          }
+        } else {
+          if (document.activeElement === last || !container?.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+          }
         }
       }
     };
 
+    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const handleResize = (e: MediaQueryListEvent) => {
+      if (e.matches) onCloseMobile();
+    };
+
     window.addEventListener('keydown', handleKeyDown);
+    mediaQuery.addEventListener('change', handleResize);
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
+      mediaQuery.removeEventListener('change', handleResize);
       document.body.style.overflow = prevOverflow;
       previousActiveElement.current?.focus();
     };
@@ -373,15 +425,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const renderNavContent = (collapsed: boolean) => (
     <div className="relative flex flex-col h-full bg-[var(--sidebar-bg)] text-[var(--sidebar-text)] border-e border-[var(--sidebar-border)] overflow-hidden no-print">
-      {/* Brand Header matching reference screenshot */}
+      {/* Brand Header */}
       <div className={`px-4 pt-5 pb-4 flex items-start justify-between gap-2 shrink-0 ${collapsed ? 'px-2.5 justify-center' : ''}`}>
         <button
           type="button"
           onClick={() => handleSelectRoute('dashboard')}
           className="flex items-center gap-3 text-start cursor-pointer min-w-0 group"
-          title="GCC Business Tax & Compliance Intelligence Platform"
+          title={
+            isArabic
+              ? 'منصة ذكاء الأعمال والضرائب والامتثال الخليجية'
+              : 'GCC Business Tax & Compliance Intelligence Platform'
+          }
         >
-          {/* Crisp geometric gold emblem matching screenshot */}
+          {/* Crisp geometric gold emblem */}
           <svg
             viewBox="0 0 40 40"
             className="w-9 h-9 shrink-0 transition-transform group-hover:scale-105"
@@ -391,7 +447,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             <polygon points="20,8 32,20 20,32 8,20" fill="none" stroke="var(--sidebar-accent)" strokeWidth="1.3" opacity="0.85" />
             <line x1="20" y1="2" x2="20" y2="38" stroke="var(--sidebar-accent)" strokeWidth="1" opacity="0.65" />
             <line x1="2" y1="20" x2="38" y2="20" stroke="var(--sidebar-accent)" strokeWidth="1" opacity="0.65" />
-            <polygon points="20,14 26,20 20,26 14,20" fill="var(--brand-gold)" />
+            <polygon points="20,14 26,20 20,26 14,20" fill="var(--sidebar-active-bg)" />
           </svg>
           {!collapsed && (
             <div className="leading-[1.22] min-w-0">
@@ -413,8 +469,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onToggleCollapse}
             aria-label={isArabic ? 'طي الشريط الجانبي' : 'Collapse sidebar'}
-            aria-expanded={!collapsed}
-            className="hidden md:flex p-1 mt-1 rounded-md text-[var(--sidebar-text-muted)] hover:text-[var(--sidebar-active-text)] hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+            className="hidden md:flex p-1 mt-1 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition-colors cursor-pointer shrink-0"
           >
             <ChevronLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
           </button>
@@ -423,8 +478,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onCloseMobile}
-          aria-label={isArabic ? 'إغلاق القائمة' : 'Close navigation'}
-          className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-md text-[var(--sidebar-text-muted)] hover:text-[var(--sidebar-active-text)] hover:bg-white/10 cursor-pointer shrink-0"
+          aria-label={isArabic ? 'إغلاق قائمة التنقل' : 'Close navigation'}
+          className="md:hidden p-1.5 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer shrink-0"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -436,8 +491,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onToggleCollapse}
             aria-label={isArabic ? 'توسيع الشريط الجانبي' : 'Expand sidebar'}
-            aria-expanded={!collapsed}
-            className="p-1.5 rounded-md text-[var(--sidebar-text-muted)] hover:text-[var(--sidebar-active-text)] hover:bg-white/10 transition-colors cursor-pointer"
+            className="p-1.5 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition-colors cursor-pointer"
           >
             <ChevronRight className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
           </button>
@@ -453,6 +507,65 @@ export const Sidebar: React.FC<SidebarProps> = ({
           >
             <CountryFlagIcon code={scopeMeta.countryCode} size="xs" decorative />
             <span className="truncate">{isArabic ? scopeMeta.labelAr : scopeMeta.labelEn}</span>
+          </div>
+        </div>
+      )}
+
+      {/* Mobile-only Workspace Context Switchers (mirrors hidden TopNav controls on < md viewports) */}
+      {!collapsed && isMobileOpen && (onSelectEntity || onSelectCountry) && (
+        <div className="md:hidden px-3 pb-2.5 mb-1 border-b border-white/10 space-y-2 shrink-0">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sidebar-text-muted)]">
+            {isArabic ? 'سياق مساحة العمل' : 'Workspace Context'}
+          </div>
+          {onSelectEntity && (
+            <EntitySelector
+              entities={entities}
+              selectedEntity={selectedEntity}
+              onSelectEntity={(ent) => {
+                onSelectEntity(ent);
+              }}
+              currentLang={currentLang}
+              loading={entitiesLoading}
+              error={entitiesError}
+              fullWidth
+            />
+          )}
+          <div className="flex items-center gap-2">
+            {onSelectCountry && (
+              <div className="flex-1 min-w-0">
+                <CountrySelect
+                  value={selectedCountry}
+                  onChange={(code) => onSelectCountry(code as GCCCountry | 'ALL')}
+                  includeAll
+                  allLabelEn="All GCC"
+                  allLabelAr="جميع دول الخليج"
+                  labelFormat="short"
+                  currentLang={currentLang}
+                  compact
+                  disabled={Boolean(allowedJurisdictions && allowedJurisdictions.length <= 1)}
+                  ariaLabel={isArabic ? 'اختر الدولة الخليجية' : 'Select GCC jurisdiction'}
+                />
+              </div>
+            )}
+            <div className="relative flex items-center h-9 px-2 rounded-lg border border-white/20 bg-white/10 shrink-0">
+              <Calendar className="w-3.5 h-3.5 text-[var(--sidebar-text-muted)] shrink-0 me-1" aria-hidden="true" />
+              <select
+                aria-label={isArabic ? 'اختر السنة المالية' : 'Select financial year'}
+                value={financialPeriod}
+                onChange={(e) => setFinancialPeriod(e.target.value)}
+                className="appearance-none bg-transparent text-[11.5px] font-medium text-white pe-4 tabular-nums focus:outline-none cursor-pointer"
+              >
+                {FINANCIAL_PERIODS.map((p) => (
+                  <option key={p.id} value={p.id} className="text-[var(--brand-primary)] bg-white">
+                    {isArabic ? p.labelAr : p.labelEn}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown
+                className="w-3 h-3 text-[var(--sidebar-text-muted)] pointer-events-none absolute end-1.5"
+                aria-hidden="true"
+              />
+            </div>
           </div>
         </div>
       )}
@@ -500,17 +613,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   }}
                   title={collapsed ? (isArabic ? item.labelAr : item.labelEn) : undefined}
                   className={`
-                    w-full min-h-[44px] md:min-h-0 flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] transition-all duration-150 cursor-pointer whitespace-nowrap
+                    w-full min-h-[44px] md:min-h-0 flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] transition-all duration-150 cursor-pointer whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]
                     ${collapsed ? 'justify-center px-2' : ''}
-                    ${isActive
-                      ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] font-semibold shadow-sm'
-                      : isChildActive
-                        ? 'bg-[var(--sidebar-surface)] text-[var(--sidebar-active-text)] font-medium'
-                        : 'text-[var(--sidebar-text)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-active-text)] font-normal'
+                    ${
+                      isActive
+                        ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] font-semibold shadow-sm'
+                        : isChildActive
+                        ? 'bg-[var(--sidebar-surface)] text-white font-medium'
+                        : 'text-[var(--sidebar-text)] hover:bg-[var(--sidebar-surface)] hover:text-white font-normal'
                     }
                   `}
                 >
-                  <span className={isActive ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-muted)]'}>{item.icon}</span>
+                  <span className={isActive ? 'text-white' : 'text-[var(--sidebar-text-muted)]'}>{item.icon}</span>
                   {!collapsed && (
                     <span className="truncate flex-1 text-start">
                       {isArabic ? item.labelAr : item.labelEn}
@@ -518,8 +632,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   )}
                   {!collapsed && hasChildren && (
                     <ChevronDown
-                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${taxExpanded ? 'rotate-180' : ''
-                        } ${isActive ? 'text-[var(--sidebar-active-text)]' : 'text-[var(--sidebar-text-muted)]'}`}
+                      className={`w-3.5 h-3.5 shrink-0 transition-transform ${
+                        taxExpanded ? 'rotate-180' : ''
+                      } ${isActive ? 'text-white' : 'text-[var(--sidebar-text-muted)]'}`}
                       aria-hidden="true"
                     />
                   )}
@@ -537,10 +652,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                         type="button"
                         aria-current={activeSub ? 'page' : undefined}
                         onClick={() => handleSelectRoute(child.id)}
-                        className={`w-full min-h-[44px] md:min-h-0 flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${activeSub
-                            ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] font-medium'
-                            : 'text-[var(--sidebar-text)] hover:text-[var(--sidebar-active-text)] hover:bg-white/5'
-                          }`}
+                        className={`w-full min-h-[44px] md:min-h-0 flex items-center gap-2 px-2.5 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${
+                          activeSub
+                            ? 'bg-[var(--sidebar-active-bg)]/30 text-[var(--brand-gold-tint)] font-medium'
+                            : 'text-[var(--sidebar-text)]/85 hover:text-white hover:bg-white/5'
+                        }`}
                       >
                         <span className="opacity-80">{child.icon}</span>
                         <span className="truncate">{isArabic ? child.labelAr : child.labelEn}</span>
@@ -554,14 +670,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
         })}
 
         {/* Segregated Role & Permission-Driven Module Groups */}
-        {!collapsed ? (
+        {!collapsed && (
           <div className="pt-3 mt-3 border-t border-white/10 space-y-1">
             <button
               type="button"
               aria-expanded={moreExpanded}
               aria-controls="sidebar-secondary-modules"
               onClick={() => setMoreExpanded((prev) => !prev)}
-              className="w-full min-h-[44px] md:min-h-0 px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--sidebar-text-muted)] hover:text-[var(--sidebar-active-text)] transition-colors cursor-pointer"
+              className="w-full px-3 py-1.5 flex items-center justify-between text-[11px] font-medium text-[var(--sidebar-text-muted)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] rounded-md transition-colors cursor-pointer"
             >
               <span>{isArabic ? 'وحدات المنصة والوصول' : 'Modules by Domain'}</span>
               <ChevronDown
@@ -591,10 +707,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                             type="button"
                             aria-current={isActive ? 'page' : undefined}
                             onClick={() => handleSelectRoute(mod.id)}
-                            className={`w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${isActive
+                            className={`w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-1.5 rounded-md text-[12px] transition-colors cursor-pointer whitespace-nowrap ${
+                              isActive
                                 ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] font-medium'
-                                : 'text-[var(--sidebar-text)] hover:text-[var(--sidebar-active-text)] hover:bg-white/5'
-                              }`}
+                                : 'text-[var(--sidebar-text)]/85 hover:text-white hover:bg-white/5'
+                            }`}
                           >
                             <span className="opacity-80">{mod.icon}</span>
                             <span className="truncate flex-1 text-start">
@@ -612,7 +729,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
               </div>
             )}
           </div>
-        ) : (
+        )}
+
+        {collapsed && (
           <div className="pt-3 mt-3 border-t border-white/10 space-y-1" aria-label={isArabic ? 'وحدات المنصة' : 'Platform Modules'}>
             {SECONDARY_MODULES.filter((mod) => {
               if (!isAuthenticated || !effectiveAccess) return true;
@@ -628,7 +747,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                   aria-label={label}
                   title={label}
                   onClick={() => handleSelectRoute(mod.id)}
-                  className={`w-full flex items-center justify-center px-2 py-2 rounded-lg transition-colors cursor-pointer ${isActive
+                  className={`w-full flex items-center justify-center px-2 py-2 rounded-lg transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${isActive
                       ? 'bg-[var(--sidebar-active-bg)] text-[var(--sidebar-active-text)] font-medium shadow-sm'
                       : 'text-[var(--sidebar-text-muted)] hover:bg-[var(--sidebar-surface)] hover:text-[var(--sidebar-active-text)]'
                     }`}
@@ -641,78 +760,72 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </nav>
 
-
-      {/* Compact Bottom System Status & GCC Skyline */}
-      <div className="relative shrink-0 pt-0">
-
+      {/* Bottom System Status (live /health probe) & Gulf Skyline Silhouette */}
+      <div className="relative shrink-0 pt-3">
         {!collapsed && (
-          <div className="relative z-10 px-3 pb-1 space-y-0.5 text-[10px]">
-            <div className="flex items-center gap-1.5">
+          <div className="relative z-10 px-4 pb-3 space-y-1 text-[11px]">
+            <div className="flex items-center gap-2">
               <span
-                className={`w-1.5 h-1.5 rounded-full shrink-0 ${healthState.status === 'healthy'
+                className={`w-2 h-2 rounded-full shrink-0 ${
+                  healthState.status === 'healthy'
                     ? 'bg-[var(--color-success)]'
                     : healthState.status === 'checking'
-                      ? 'bg-[var(--color-warning)]'
-                      : 'bg-[var(--color-error)]'
-                  }`}
+                    ? 'bg-[var(--color-gcc-warning)]'
+                    : 'bg-[var(--color-error)]'
+                }`}
                 aria-hidden="true"
               />
               <span className="text-[var(--sidebar-text)] font-medium">
                 {isArabic ? 'حالة النظام' : 'System Status'}
               </span>
             </div>
-
             <div
-              className={`ps-3 text-[9.5px] font-medium ${healthState.status === 'healthy'
+              className={`ps-4 text-[10.5px] font-medium ${
+                healthState.status === 'healthy'
                   ? 'text-[var(--sidebar-text)]'
                   : healthState.status === 'checking'
-                    ? 'text-[var(--color-warning)]'
-                    : 'text-[var(--color-error)]'
-                }`}
+                  ? 'text-[var(--color-gcc-warning)]'
+                  : 'text-[var(--color-error)]'
+              }`}
             >
               {healthState.status === 'healthy'
                 ? isArabic
                   ? 'الخدمات الأساسية تعمل'
                   : 'Core API operational'
                 : healthState.status === 'checking'
-                  ? isArabic
-                    ? 'جاري التحقق...'
-                    : 'Checking /health...'
-                  : healthState.status === 'degraded'
-                    ? isArabic
-                      ? 'تشغيل محدود'
-                      : 'Degraded — check readiness'
-                    : isArabic
-                      ? 'تعذر التحقق'
-                      : 'Unverified (probe unreachable)'}
+                ? isArabic
+                  ? 'جاري التحقق...'
+                  : 'Checking /health...'
+                : healthState.status === 'degraded'
+                ? isArabic
+                  ? 'تشغيل محدود'
+                  : 'Degraded — check readiness'
+                : isArabic
+                ? 'تعذر التحقق'
+                : 'Unverified (probe unreachable)'}
             </div>
-
             {healthState.updatedAt && (
-              <div className="pt-0.5 text-[9px] text-[var(--sidebar-text-muted)] leading-tight">
+              <div className="pt-1.5 text-[10px] text-[var(--sidebar-text-muted)] leading-tight">
                 <div>{isArabic ? 'آخر تحديث:' : 'Last updated:'}</div>
-                <div className="text-[var(--sidebar-text)] tabular-nums">
-                  {healthState.updatedAt}
-                </div>
+                <div className="text-[var(--sidebar-text)]/90 tabular-nums">{healthState.updatedAt}</div>
               </div>
             )}
           </div>
         )}
 
-        {/* Compact Golden GCC Skyline */}
+        {/* Golden GCC Skyline artwork blended into navy rail */}
         <div
-          className={`w-full overflow-hidden pointer-events-none select-none ${collapsed
-              ? 'h-10'
-              : 'h-[65px] flex items-end justify-center'
-            }`}
+          className={`w-full pointer-events-none select-none ${
+            collapsed ? 'h-14 overflow-hidden' : 'mt-1'
+          }`}
           aria-hidden="true"
         >
           <img
             src="/assets/gcc-skyline-gold.png"
             alt=""
-            className={`block mix-blend-lighten ${collapsed
-                ? 'w-full h-full object-cover object-center'
-                : 'w-full h-auto max-h-[65px] object-contain object-bottom'
-              }`}
+            className={`w-full block mix-blend-lighten ${
+              collapsed ? 'h-full object-cover object-center' : 'h-auto object-cover object-bottom'
+            }`}
             style={{
               WebkitMaskImage:
                 'radial-gradient(ellipse 92% 88% at 50% 56%, #000 50%, rgba(0,0,0,0.68) 72%, transparent 98%)',
@@ -722,15 +835,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
           />
         </div>
       </div>
-
     </div>
   );
 
   return (
     <>
       <aside
-        className={`hidden md:block shrink-0 transition-[width] duration-200 z-30 no-print ${isCollapsed ? 'w-[72px]' : 'w-[248px]'
-          }`}
+        className={`hidden md:block shrink-0 transition-[width] duration-200 z-30 no-print ${
+          isCollapsed ? 'w-[72px]' : 'w-[248px]'
+        }`}
       >
         <div className="sticky top-0 h-screen overflow-hidden">{renderNavContent(isCollapsed)}</div>
       </aside>

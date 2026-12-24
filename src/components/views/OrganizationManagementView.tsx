@@ -253,7 +253,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
         />
         <Card>
           <div className="flex items-start gap-3 text-sm text-[var(--color-text-secondary)]">
-            <Lock className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
+            <Lock className="w-5 h-5 text-[var(--brand-gold)] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold text-[var(--color-text-primary)]">
                 {isAr ? 'وضع المعاينة المقيدة (قراءة فقط)' : 'Restricted Preview Mode'}
@@ -808,7 +808,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     key={org.id}
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                       org.isCurrent
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        ? 'border-[var(--brand-gold)] bg-[var(--brand-gold-soft)]'
                         : 'border-[var(--color-border)] bg-[var(--color-surface)]'
                     }`}
                   >
@@ -821,7 +821,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     <div className="flex items-center gap-2 shrink-0">
                       <StatusBadge status={org.status === 'ACTIVE' ? 'active' : 'rejected'} label={org.status} />
                       {org.isCurrent ? (
-                        <span className="text-[11px] font-semibold text-[var(--brand-gold-text)]">{isAr ? 'نشطة' : 'Active'}</span>
+                        <span className="text-[11px] font-semibold text-[var(--brand-gold-dark)]">{isAr ? 'نشطة' : 'Active'}</span>
                       ) : (
                         <Button
                           size="sm"
@@ -947,7 +947,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
               {suspendTargetId && (
                 <div className="mt-3 p-3 rounded-lg border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] flex flex-wrap items-center gap-2 text-xs">
                   <ShieldAlert className="w-4 h-4 text-[var(--status-critical-fg)]" />
-                  <input value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} placeholder="Mandatory suspension reason" className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-[var(--status-critical-border)] bg-[var(--surface)]" />
+                  <input value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} placeholder="Mandatory suspension reason" className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-[var(--status-critical-border)] bg-[var(--color-surface)]" />
                   <Button
                     size="sm"
                     variant="primary"
@@ -1004,20 +1004,20 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 
           <Card title={isAr ? 'الدعوات والانضمام متعدد المؤسسات' : 'Organization Invitations'}>
             {lastInviteToken && (
-              <div className="mb-3 p-3 rounded-lg bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-xs space-y-1">
-                <div className="font-semibold text-[var(--status-warning-fg)] flex items-center gap-1.5">
+              <div className="mb-3 p-3 rounded-lg bg-[var(--brand-gold-soft)] border border-[var(--status-warning-border)] text-xs space-y-1">
+                <div className="font-semibold text-[var(--brand-gold-dark)] flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" />
                   <span>{isAr ? 'رمز الدعوة (يظهر مرة واحدة فقط):' : 'One-Time Invite Token (shown once only):'}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="font-mono text-[11px] bg-[var(--surface)] px-2 py-1 rounded border border-[var(--status-warning-border)] break-all flex-1">{lastInviteToken}</code>
+                  <code className="font-mono text-[11px] bg-[var(--color-surface)] px-2 py-1 rounded border border-[var(--status-warning-border)] break-all flex-1">{lastInviteToken}</code>
                   <button
                     type="button"
                     onClick={() => navigator.clipboard?.writeText(lastInviteToken).catch(() => {})}
-                    className="p-1.5 rounded border border-[var(--status-warning-border)] bg-[var(--surface)] cursor-pointer"
+                    className="p-1.5 rounded border border-[var(--status-warning-border)] bg-[var(--color-surface)] cursor-pointer"
                     title="Copy token"
                   >
-                    <Copy className="w-3.5 h-3.5 text-[var(--status-warning-fg)]" />
+                    <Copy className="w-3.5 h-3.5 text-[var(--brand-gold-dark)]" />
                   </button>
                 </div>
               </div>

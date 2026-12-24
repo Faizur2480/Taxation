@@ -1,13 +1,45 @@
 # GCC Finance OS — Enterprise Design System Specification
 
-> **Canonical Architecture:** Tailwind CSS v4 (`@import "tailwindcss";` + `@theme` in `src/index.css`) paired with TypeScript token exports in `packages/design-system/src/tokens/colors.ts` (re-exported from `packages/design-system/src/tokens/index.ts`). There is **no** Tailwind v3 `tailwind.config.js`.
+> **Canonical Architecture:** Tailwind CSS v4 (`@import "tailwindcss";` + `@theme` in `src/index.css`) paired with TypeScript token exports in `packages/design-system/src/tokens/colors.ts` (re-exported from `packages/design-system/src/tokens/index.ts`). There is **no** Tailwind v3 `tailwind.config.js`. Automated governance runs in `npm test` (`scripts/run-all-tests.ts`) and via `npx tsx scripts/verify-design-tokens.ts` / `scripts/verify-design-system.ts`.
 
 ---
 
 ## 1. Canonical Token Source & CSS/TS Synchronization
-- **TypeScript Canonical Source:** `packages/design-system/src/tokens/colors.ts` (`COLOR_TOKENS`, `DEPRECATED_TOKEN_ALIASES`)
+- **TypeScript Canonical Source:** `packages/design-system/src/tokens/colors.ts` (`COLOR_TOKENS`, `DEPRECATED_TOKEN_ALIASES`, `getChartPalette`)
 - **CSS Canonical Source:** `src/index.css` (`@theme`, `:root` light mode, `.dark` dark mode)
-- **Synchronization Rule:** Every hex/rgba value in `COLOR_TOKENS` must match its corresponding CSS custom property in `src/index.css` (`@theme`, `:root`, `.dark`). Automated governance checks in `npm test` (`scripts/run-all-tests.ts`) verify CSS/TS parity and reject unauthorized literal presentation colors.
+- **Synchronization Rule:** Every hex/rgba value in `COLOR_TOKENS` must match its corresponding CSS custom property in `src/index.css` (`@theme`, `:root`, `.dark`). Automated governance checks verify CSS/TS parity and reject unauthorized literal presentation colors.
+
+### Authoritative Brand & Semantic Tokens (Light Mode)
+| Token | CSS Variable | Hex | Role |
+| --- | --- | --- | --- |
+| Primary Navy | `--brand-primary` / `--sidebar-bg` / `--color-gcc-navy` | `#122338` | Persistent sidebar rail, structural headers, primary CTA, chart primary |
+| Navy Dark | `--brand-primary-dark` / `--color-gcc-navy-dark` | `#0A182C` | Pressed/active dark navy state |
+| Bronze Gold | `--brand-gold` / `--accent` / `--color-gcc-gold` | `#8E6B23` | Active navigation highlight, primary gold actions, secondary chart accent |
+| Gold Light | `--brand-gold-light` / `--color-gcc-gold-light` | `#B68D3E` | Subtle highlight accent on dark navy rails |
+| Gold Hover | `--brand-gold-hover` / `--accent-hover` | `#785A1C` | Gold button hover state |
+| Accessible Gold Text | `--brand-gold-dark` / `--status-warning-fg` | `#6E5118` | WCAG AA accessible bronze-gold text on light surfaces |
+| Gold Soft | `--brand-gold-tint` / `--accent-soft` | `#F7F1E3` | Warm highlight background |
+| Warm Canvas | `--color-background` / `--color-gcc-canvas` | `#FAF8F3` | Primary application workspace background |
+| White Surface | `--color-surface` / `--color-gcc-surface` | `#FFFFFF` | Cards, tables, inputs, and modals |
+| Primary Ink | `--color-text-primary` / `--color-gcc-ink` | `#26364B` | Primary headings and financial figures |
+| Secondary Text | `--color-text-secondary` / `--color-gcc-text-secondary` | `#505F76` | Body text and table cell labels |
+| Muted Text | `--color-text-muted` / `--color-gcc-muted` | `#64748B` | Captions and secondary metadata |
+| Border | `--color-border` / `--color-gcc-border` | `#E5E2DA` | 1px card borders and table dividers |
+| Strong Border | `--color-border-strong` / `--color-gcc-border-strong` | `#C9C5B9` | Focused/hover dividers and input outlines |
+| Success | `--color-success` / `--color-gcc-success` | `#226845` | Verified controls and positive states (`#EBF7EE` soft) |
+| Warning | `--color-warning` / `--color-gcc-warning` | `#D99A2B` | Statutory deadline alerts (`#FFEEDB` soft; pair text with `#6E5118` or `--on-warning`) |
+| Critical | `--color-error` / `--color-gcc-critical` | `#C94B50` | Overdue obligations and high-risk flags (`#FFEDEB` soft; text `#9C2F35`) |
+| Chart Green | `--chart-green` / `--color-gcc-chart-green` | `#226845` | Positive/compliant chart series |
+| Chart Purple | `--chart-purple` / `--color-gcc-chart-purple` | `#7C4DFF` | Quaternary categorical chart series |
+| Chart Blue | `--chart-blue` / `--color-gcc-chart-blue` / `--color-info` | `#3B82F6` | Info/supplemental chart series |
+
+### Accessible On-Color Pairings
+- Light mode: `--on-success: #FFFFFF`, `--on-warning: #26364B`, `--on-critical: #FFFFFF`, `--on-info: #FFFFFF`
+- Dark mode: `--on-success: #0B1626`, `--on-warning: #0B1626`, `--on-critical: #0B1626`, `--on-info: #0B1626`
+- Also exposed as `COLOR_TOKENS.palette.{light|dark}.onSuccess/onWarning/onCritical/onInfo`.
+
+### Canvas & Chart Helper
+Canvas-based chart libraries (e.g., ECharts) cannot resolve CSS `var(...)` strings directly. Import `getChartPalette(isDark)` from `packages/design-system/src/tokens/colors.ts` (re-exported via `packages/design-system/src/tokens/index.ts`) to keep all charts synchronized with Light/Dark mode tokens.
 
 ---
 
@@ -24,7 +56,7 @@
 | Warm Canvas | `--color-background` / `--background` / `--color-gcc-canvas` | `palette.light.background` | `#FAF8F3` | Primary application workspace background |
 | White Surface | `--color-surface` / `--surface` / `--color-gcc-surface` | `palette.light.surface` | `#FFFFFF` | Cards, tables, inputs, and modals |
 | Primary Ink | `--color-text-primary` / `--text-primary` / `--color-gcc-ink` | `palette.light.primaryText` | `#26364B` | Primary headings and financial figures |
-| Secondary Text | `--color-text-secondary` / `--text-secondary` / `--color-gcc-secondary` | `palette.light.secondaryText` | `#505F76` | Body text and table cell labels |
+| Secondary Text | `--color-text-secondary` / `--text-secondary` / `--color-gcc-text-secondary` | `palette.light.secondaryText` | `#505F76` | Body text and table cell labels |
 | Muted Text | `--color-text-muted` / `--text-muted` / `--color-gcc-muted` | `palette.light.mutedText` | `#64748B` | Captions and secondary metadata on `#FFFFFF` |
 | Border | `--color-border` / `--border` / `--color-gcc-border` | `palette.light.border` | `#E5E2DA` | 1px card borders and table dividers |
 | Strong Border | `--color-border-strong` / `--border-strong` / `--color-gcc-border-strong` | `palette.light.borderStrong` | `#C9C5B9` | Focused/hover dividers and input outlines |
@@ -33,7 +65,7 @@
 
 ## 3. Dark Theme Semantic Mappings (`.dark`)
 Dark mode uses deep navy surfaces with luminous teal/amber/rose accents rather than copying light hexes:
-- **Canvas & Surfaces:** `--color-background: #0B1626`, `--color-surface: #102136`, `--color-surface-elevated: #172B44`, `--surface-muted: #162E47`, `--surface-nested: #0E1C2E`
+- **Canvas & Surfaces:** `--color-background: #0B1626`, `--color-surface: #102136`, `--color-surface-elevated: #172B44`, `--surface-muted: #162E47`, `--surface-nested: #0E1C2E`, `--surface-hover: #1B2C44`
 - **Text Hierarchy:** `--color-text-primary: #F2F5F9`, `--color-text-secondary: #B4C2D1`, `--color-text-muted: #8A9BB0`
 - **Borders:** `--color-border: #213854`, `--color-border-strong: #314E70`
 - **Primary / Accent:** `--primary: #0E9F91`, `--primary-hover: #2BC4B5`, `--primary-active: #0A7A6F`, `--primary-foreground: #0B1626`, `--color-accent-primary: #2BC4B5`, `--color-accent-hover: #4CD4C6`, `--accent: #2BC4B5`, `--accent-foreground: #0B1626`
@@ -110,6 +142,7 @@ Literal presentation colors and un-tokenized Tailwind default palette utilities 
 - **Fonts:** `Inter` (`--font-display`, `--font-body`), `IBM Plex Sans Arabic` (`--font-arabic`), `JetBrains Mono` (`--font-mono` with `.financial-isolate`).
 - **Layout Dimensions (`SPACING_TOKENS.layout`):** Sidebar `248px` expanded / `72px` collapsed, Topbar `68px` desktop, Max Content `1440px` (`1600px` dashboard).
 - **Radii (`RADII_TOKENS`):** `6px` small, `8px` standard, `12px` cards, `14px` modals, `9999px` pills.
+- **Elevation:** Hairline `1px solid var(--color-border)` surface separation with restrained navy-tinted ambient shadows (`0 1px 2px rgba(18,35,56,0.04)` / `0 1px 3px rgba(18,35,56,0.06)` / `0 8px 24px rgba(18,35,56,0.10)` for overlays).
 - **Accessibility & Print:** `.skip-link`, `:focus-visible`, `prefers-reduced-motion: reduce`, `[dir="rtl"]`, and `@media print` white-paper table formatting.
 
 ---
@@ -118,4 +151,4 @@ Literal presentation colors and un-tokenized Tailwind default palette utilities 
 1. Add the token to `COLOR_TOKENS` in `packages/design-system/src/tokens/colors.ts` (both `light` and `dark` if theme-dependent) and verify WCAG 2.1 AA contrast.
 2. Add the matching CSS custom property to `src/index.css` (`@theme`, `:root`, `.dark`).
 3. Document the token and approved usage in `DESIGN_SYSTEM.md`.
-4. Run `npm test` (or `node ./node_modules/tsx/dist/cli.mjs scripts/run-all-tests.ts`), `npm run test:design-system` (`scripts/verify-design-system.ts`), `npm run typecheck`, and `npm run build` to verify token synchronization and palette governance.
+4. Run `npm test` (or `node ./node_modules/tsx/dist/cli.mjs scripts/run-all-tests.ts`), `npm run test:design-system` (`scripts/verify-design-system.ts`), `npx tsx scripts/verify-design-tokens.ts` (authoritative 20-token spec, CSS/TS sync, deprecated-hex scan, WCAG contrast matrix, literal hex inventory), `npm run typecheck`, and `npm run build` to verify token synchronization and palette governance.

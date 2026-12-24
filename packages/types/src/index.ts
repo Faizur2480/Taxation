@@ -16,17 +16,23 @@ export type VerificationStatus = 'UNVERIFIED' | 'PENDING_REVIEW' | 'VERIFIED' | 
 // ==========================================
 // 1. Roles & Permissions
 // ==========================================
-export type AppRole = 
+export type AppRole =
   | 'SUPER_ADMIN'
   | 'COMPANY_ADMIN'
   | 'CFO'
   | 'TAX_DIRECTOR'
+  | 'PRACTICE_MANAGER'
   | 'TAX_MANAGER'
+  | 'SENIOR_TAX_CONSULTANT'
+  | 'TAX_CONSULTANT'
   | 'FINANCE_MANAGER'
   | 'ACCOUNTANT'
-  | 'TAX_CONSULTANT'
+  | 'COMPLIANCE_OFFICER'
   | 'AUDITOR'
-  | 'EMPLOYEE';
+  | 'CLIENT_RELATIONSHIP_MANAGER'
+  | 'OPERATIONS_EXECUTIVE'
+  | 'EMPLOYEE'
+  | 'CLIENT_USER';
 
 export type PermissionCode = 
   // Company & Entities
@@ -67,6 +73,8 @@ export type PermissionCode =
   // Workflows & Approvals
   | 'workflow.read'
   | 'workflow.approve'
+  | 'task.write'
+  | 'timesheet.write'
   | 'approval.create'
   | 'approval.approve'
   | 'approval.reject'

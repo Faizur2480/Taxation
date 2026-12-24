@@ -171,7 +171,7 @@ export const WorkflowApprovalsView: React.FC<WorkflowApprovalsViewProps> = ({ cu
       </div>
 
       {feedback && (
-        <div className="px-4 py-2.5 rounded-lg border border-[var(--color-teal)]/40 bg-[var(--color-surface)] text-xs text-[var(--color-teal)] flex items-center justify-between">
+        <div className="px-4 py-2.5 rounded-lg border border-[var(--color-success)]/40 bg-[var(--color-surface)] text-xs text-[var(--color-success)] flex items-center justify-between">
           <span>{feedback}</span>
           <button type="button" onClick={() => setFeedback(null)} className="underline cursor-pointer">Dismiss</button>
         </div>

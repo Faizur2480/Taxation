@@ -110,7 +110,7 @@ export const ConsultancyRbacView: React.FC<ConsultancyRbacViewProps> = ({
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-7 h-7 rounded-full bg-[var(--color-navy)] text-white border border-[var(--color-gold)]/40 flex items-center justify-center font-semibold text-[10px] shrink-0 select-none">
+                    <div className="w-7 h-7 rounded-full bg-[var(--sidebar-bg)] text-white border border-[var(--accent)]/40 flex items-center justify-center font-semibold text-[10px] shrink-0 select-none">
                       {getInitials(persona.nameEn)}
                     </div>
                     <div className="min-w-0">
@@ -141,7 +141,7 @@ export const ConsultancyRbacView: React.FC<ConsultancyRbacViewProps> = ({
           <div className="lg:col-span-8 p-4 rounded-2xl border border-[var(--color-border)] bg-[var(--color-surface-elevated)]/30 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--color-border)] pb-3">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-full bg-[var(--color-navy)] text-white border-2 border-[var(--color-gold)]/60 flex items-center justify-center font-semibold text-sm shrink-0 select-none">
+                <div className="w-12 h-12 rounded-full bg-[var(--sidebar-bg)] text-white border-2 border-[var(--accent)]/60 flex items-center justify-center font-semibold text-sm shrink-0 select-none">
                   {getInitials(activePersonaDetail.nameEn)}
                 </div>
                 <div>

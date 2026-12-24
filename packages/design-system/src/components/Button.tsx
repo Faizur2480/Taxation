@@ -32,7 +32,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   const variantStyles = {
     primary:
-      'bg-[var(--color-accent-primary)] text-white hover:bg-[var(--color-accent-hover)] border border-transparent',
+      'bg-[var(--color-accent-primary)] text-[var(--primary-foreground)] hover:bg-[var(--color-accent-hover)] border border-transparent',
     secondary:
       'bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] hover:bg-[var(--surface-muted)] border border-[var(--color-border)]',
     outline:

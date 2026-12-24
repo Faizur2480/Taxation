@@ -1917,6 +1917,37 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     }
   });
 
+  router.get('/risks', requirePerm('risk.read'), (req: E2ERequest, res) => {
+    const u = req.e2eUser!;
+    const rows = store.db
+      .prepare(
+        `SELECT r.*, e.legal_name_en AS entity_name, e.country_code AS jurisdiction_code,
+                t.reference AS transaction_reference, t.counterparty_name
+         FROM e2e_tax_risks r
+         JOIN e2e_legal_entities e ON e.id = r.legal_entity_id
+         JOIN e2e_transactions t ON t.id = r.transaction_id
+         WHERE r.tenant_id = ?
+         ORDER BY r.created_at DESC`
+      )
+      .all(u.tenantId) as any[];
+    const visible = rows
+      .filter((r) => {
+        try {
+          store.assertEntityAccess(u.tenantId, u.id, r.legal_entity_id);
+          return true;
+        } catch {
+          return false;
+        }
+      })
+      .map((r) => ({
+        ...r,
+        category: r.risk_category,
+        jurisdiction: String(r.jurisdiction_code || '').toUpperCase(),
+        exposure: `${minorToDecimalString(Number(r.penalty_exposure_minor || 0), r.currency)} ${r.currency}`,
+      }));
+    res.json({ success: true, data: visible });
+  });
+
   router.post('/risks/:id/resolve', requirePerm('risk.resolve'), (req: E2ERequest, res) => {
     try {
       const u = req.e2eUser!;

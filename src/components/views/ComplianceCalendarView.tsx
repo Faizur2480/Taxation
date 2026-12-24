@@ -28,6 +28,7 @@ import { Language } from '../../i18n/translations';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { CountryFlagIcon } from '../country';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
 import { useWorkspace } from '../../context/WorkspaceContext';
 
 interface ComplianceCalendarViewProps {
@@ -122,8 +123,10 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
     return summary.obligations;
   }, [activeViewMode, mobileFilterTab, summary, mobileView]);
 
-  const axisColor = isDark ? '#A6B5C9' : '#5B6B82';
-  const gridColor = isDark ? 'rgba(49,78,112,0.45)' : '#EAE5DA';
+  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+  const paletteTokens = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
+  const axisColor = chartTokens.axis;
+  const gridColor = chartTokens.grid;
 
   const statusDonutOption: echarts.EChartsOption = useMemo(() => {
     const counts = { FILED: 0, DUE_SOON: 0, OVERDUE: 0, OTHER: 0 };
@@ -134,18 +137,18 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
       else counts.OTHER++;
     }
     const data = [
-      { value: counts.FILED, name: isArabic ? 'تم التقديم' : 'Filed', itemStyle: { color: '#1E7E5A' } },
-      { value: counts.DUE_SOON, name: isArabic ? 'مستحق قريباً' : 'Due Soon', itemStyle: { color: '#C59B27' } },
-      { value: counts.OVERDUE, name: isArabic ? 'متأخر' : 'Overdue', itemStyle: { color: '#B42318' } },
-      { value: counts.OTHER, name: isArabic ? 'مجدول' : 'Scheduled', itemStyle: { color: '#10233F' } },
+      { value: counts.FILED, name: isArabic ? 'تم التقديم' : 'Filed', itemStyle: { color: chartTokens.positive } },
+      { value: counts.DUE_SOON, name: isArabic ? 'مستحق قريباً' : 'Due Soon', itemStyle: { color: paletteTokens.warning } },
+      { value: counts.OVERDUE, name: isArabic ? 'متأخر' : 'Overdue', itemStyle: { color: chartTokens.negative } },
+      { value: counts.OTHER, name: isArabic ? 'مجدول' : 'Scheduled', itemStyle: { color: chartTokens.primary } },
     ].filter((d) => d.value > 0);
     return {
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#10233F',
-        borderColor: '#B8862B',
+        backgroundColor: chartTokens.tooltipBg,
+        borderColor: chartTokens.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
         formatter: '{b}: <b>{c}</b> ({d}%)',
       },
       legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: axisColor, fontSize: 10.5 } },
@@ -154,11 +157,11 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
         radius: ['48%', '72%'],
         center: ['50%', '42%'],
         label: { show: false },
-        itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
-        data: data.length > 0 ? data : [{ value: 1, name: 'None', itemStyle: { color: '#CBD5E1' } }],
+        itemStyle: { borderColor: paletteTokens.surface, borderWidth: 2 },
+        data: data.length > 0 ? data : [{ value: 1, name: 'None', itemStyle: { color: chartTokens.neutral } }],
       }],
     };
-  }, [summary.obligations, isArabic, isDark, axisColor]);
+  }, [summary.obligations, isArabic, chartTokens, paletteTokens, axisColor]);
 
   const byJurBarOption: echarts.EChartsOption = useMemo(() => {
     const map = new Map<string, number>();
@@ -170,10 +173,10 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
       tooltip: {
         trigger: 'axis',
         axisPointer: { type: 'shadow' },
-        backgroundColor: '#10233F',
-        borderColor: '#B8862B',
+        backgroundColor: chartTokens.tooltipBg,
+        borderColor: chartTokens.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
       },
       grid: { left: 10, right: 10, top: 18, bottom: 8, containLabel: true },
       xAxis: {
@@ -193,11 +196,11 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
         name: isArabic ? 'الالتزامات' : 'Obligations',
         type: 'bar',
         barMaxWidth: 28,
-        itemStyle: { color: '#B8862B', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
         data: keys.map((k) => map.get(k) || 0),
       }],
     };
-  }, [summary.obligations, isArabic, axisColor, gridColor]);
+  }, [summary.obligations, isArabic, chartTokens, axisColor, gridColor]);
 
   const handleOpenFiling = (task: ComplianceObligationItem) => {
     setActiveFilingTask(task);

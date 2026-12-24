@@ -13,7 +13,7 @@ export const TokenShowcaseView: React.FC = () => {
         </p>
       </div>
 
-      <Card title="Mandatory Color Tokens — Light Mode (#F4EDE1 Core)" subtitle="Semantic palette mapped to brand specifications">
+      <Card title="Mandatory Color Tokens — Light Mode (Warm Ivory)" subtitle="Semantic palette mapped to authoritative brand specifications">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {Object.entries(COLOR_TOKENS.palette.light).map(([key, value]) => (
             <div key={key} className="p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] space-y-2">
@@ -32,7 +32,7 @@ export const TokenShowcaseView: React.FC = () => {
         </div>
       </Card>
 
-      <Card title="Mandatory Color Tokens — Dark Mode (#0C0C0C Core)" subtitle="High-contrast dark theme tokens">
+      <Card title="Mandatory Color Tokens — Dark Mode (Deep Navy)" subtitle="High-contrast dark theme tokens">
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
           {Object.entries(COLOR_TOKENS.palette.dark).map(([key, value]) => (
             <div key={key} className="p-3 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] space-y-2">

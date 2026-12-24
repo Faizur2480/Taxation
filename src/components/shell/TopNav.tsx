@@ -39,6 +39,7 @@ interface TopNavProps {
   onNavigate: (route: AppRoute) => void;
   currentLang: Language;
   onToggleLang: () => void;
+  isMobileSidebarOpen?: boolean;
   onOpenMobileSidebar: () => void;
   onOpenCommandPalette: () => void;
 }
@@ -56,6 +57,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onNavigate,
   currentLang,
   onToggleLang,
+  isMobileSidebarOpen = false,
   onOpenMobileSidebar,
   onOpenCommandPalette,
 }) => {
@@ -79,19 +81,22 @@ export const TopNav: React.FC<TopNavProps> = ({
   return (
     <header className="h-[68px] px-4 sm:px-6 bg-[var(--surface)] border-b border-[var(--border)] sticky top-0 z-20 flex items-center justify-between gap-3 no-print">
       {/* Start: Mobile menu + Organization / Entity / Jurisdiction / FY Selectors */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-2 min-w-0 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <button
+          id="mobile-sidebar-toggle"
           type="button"
           onClick={onOpenMobileSidebar}
+          aria-expanded={isMobileSidebarOpen}
+          aria-controls="mobile-sidebar-drawer"
           aria-label={isArabic ? 'فتح القائمة الرئيسية' : 'Open navigation menu'}
-          className="md:hidden p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] cursor-pointer shrink-0"
+          className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] cursor-pointer shrink-0"
         >
           <Menu className="w-5 h-5" aria-hidden="true" />
         </button>
 
         {/* Organization Selector — never substitutes demo organizations in authenticated mode */}
         <div className="relative flex items-center h-9 px-3 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
-          <Building2 className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-2" aria-hidden="true" />
+          <Building2 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0 me-2" aria-hidden="true" />
           <select
             aria-label={isArabic ? 'اختر المؤسسة' : 'Select organization'}
             disabled={isAuthenticated && !hasLiveOrgs}
@@ -184,7 +189,7 @@ export const TopNav: React.FC<TopNavProps> = ({
 
         {/* Financial Year Selector */}
         <div className="relative hidden xl:flex items-center h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors">
-          <Calendar className="w-3.5 h-3.5 text-[#4A5A70] shrink-0 me-1.5" aria-hidden="true" />
+          <Calendar className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0 me-1.5" aria-hidden="true" />
           <select
             aria-label={isArabic ? 'اختر السنة المالية' : 'Select financial year'}
             value={financialPeriod}
@@ -210,7 +215,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           <span
             data-testid="demo-session-badge"
             title={isArabic ? 'جلسة تجريبية ببيانات افتراضية' : 'Authenticated synthetic demo session'}
-            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#FBF2DD] border border-[#EED49B] text-[11px] font-medium text-[#8C6111] whitespace-nowrap"
+            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[11px] font-medium text-[var(--status-warning-fg)] whitespace-nowrap"
           >
             <FlaskConical className="w-3 h-3" aria-hidden="true" />
             <span>{isArabic ? 'جلسة تجريبية' : 'Demo Session'}</span>
@@ -220,7 +225,7 @@ export const TopNav: React.FC<TopNavProps> = ({
         {isRestrictedPreview && (
           <span
             title={isArabic ? 'وضع القراءة فقط — الصلاحيات الإدارية معطلة' : 'Read-only non-privileged preview'}
-            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[#FBF2DD] border border-[#EED49B] text-[11px] font-medium text-[#8C6111] whitespace-nowrap"
+            className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[11px] font-medium text-[var(--status-warning-fg)] whitespace-nowrap"
           >
             <Lock className="w-3 h-3" aria-hidden="true" />
             <span>{isArabic ? 'معاينة قراءة فقط' : 'Read-Only Preview'}</span>
@@ -232,9 +237,9 @@ export const TopNav: React.FC<TopNavProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           aria-label={isArabic ? 'البحث في المعاملات والمستندات' : 'Search transactions, documents'}
-          className="hidden md:flex items-center gap-2 h-9 w-[190px] lg:w-[230px] px-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] text-[12.5px] text-[var(--text-muted)] transition-colors cursor-pointer"
+          className="hidden lg:flex items-center gap-2 h-9 w-[190px] xl:w-[230px] px-3 rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] text-[12.5px] text-[var(--text-muted)] transition-colors cursor-pointer"
         >
-          <Search className="w-3.5 h-3.5 text-[#5B6B82] shrink-0" aria-hidden="true" />
+          <Search className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
           <span className="truncate flex-1 text-start">
             {isArabic ? 'ابحث في المعاملات...' : 'Search...'}
           </span>
@@ -244,7 +249,7 @@ export const TopNav: React.FC<TopNavProps> = ({
           type="button"
           onClick={onOpenCommandPalette}
           aria-label={isArabic ? 'بحث' : 'Search'}
-          className="md:hidden h-9 w-9 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] cursor-pointer"
+          className="lg:hidden min-h-[44px] min-w-[44px] h-9 w-9 flex items-center justify-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] text-[var(--text-secondary)] cursor-pointer"
         >
           <Search className="w-4 h-4" aria-hidden="true" />
         </button>

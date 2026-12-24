@@ -337,59 +337,59 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         {/* PHONE SIMULATOR CONTAINER (Col 1-6) */}
         <div className="lg:col-span-6 flex justify-center">
-          <div className="w-full max-w-[390px] h-[780px] bg-[#0c1017] text-white rounded-[44px] shadow-2xl border-[6px] border-[#1e293b] flex flex-col relative overflow-hidden ring-1 ring-white/10">
+          <div className="dark w-full max-w-[390px] h-[780px] bg-[var(--color-background)] text-[var(--color-text-primary)] rounded-[44px] shadow-2xl border-[6px] border-[var(--color-surface-elevated)] flex flex-col relative overflow-hidden ring-1 ring-white/10">
             {/* Top Speaker & Camera Notch */}
-            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-36 h-6 bg-[#1e293b] rounded-b-2xl z-40 flex items-center justify-center gap-2">
-              <div className="w-2.5 h-2.5 rounded-full bg-[#0c1017] ring-1 ring-white/20"></div>
-              <div className="w-10 h-1.5 rounded-full bg-[#0c1017]"></div>
+            <div className="absolute top-0 left-1/2 -translate-x-1/2 w-36 h-6 bg-[var(--color-surface-elevated)] rounded-b-2xl z-40 flex items-center justify-center gap-2">
+              <div className="w-2.5 h-2.5 rounded-full bg-[var(--color-background)] ring-1 ring-white/20"></div>
+              <div className="w-10 h-1.5 rounded-full bg-[var(--color-background)]"></div>
             </div>
 
             {/* Status Bar */}
-            <div className="h-10 pt-2 px-6 flex items-center justify-between text-[11px] font-mono text-zinc-400 z-30 select-none">
+            <div className="h-10 pt-2 px-6 flex items-center justify-between text-[11px] font-mono text-[var(--color-text-muted)] z-30 select-none">
               <span>9:41</span>
               <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#10b981] font-bold">5G</span>
+                <span className="text-[10px] text-[var(--accent)] font-bold">5G</span>
                 <span>GCC-Cloud</span>
                 <span>100%</span>
               </div>
             </div>
 
             {/* APP CONTENT AREA */}
-            <div className="flex-1 flex flex-col min-h-0 bg-[#0c1017] overflow-y-auto px-4 pb-16 pt-2">
+            <div className="flex-1 flex flex-col min-h-0 bg-[var(--color-background)] overflow-y-auto px-4 pb-16 pt-2">
               {/* LOCK SCREEN OVERLAY */}
               {isLocked ? (
                 <div className="flex-1 flex flex-col items-center justify-center text-center p-4 space-y-6">
-                  <div className="w-16 h-16 rounded-xl bg-[#19242E] flex items-center justify-center text-[#C2A77D] border border-[#2B3A47]">
+                  <div className="w-16 h-16 rounded-xl bg-[var(--color-surface-elevated)] flex items-center justify-center text-[var(--brand-gold)] border border-[var(--color-border-strong)]">
                     <Fingerprint className="w-8 h-8" />
                   </div>
                   <div>
                     <h3 className="text-base font-bold text-white">Biometric Vault Locked</h3>
-                    <p className="text-xs text-zinc-400 mt-1">Enterprise GCC Tax Session Protected</p>
+                    <p className="text-xs text-[var(--color-text-muted)] mt-1">Enterprise GCC Tax Session Protected</p>
                   </div>
 
                   <div className="w-full space-y-3">
                     <button
                       onClick={handleBiometricUnlock}
-                      className="w-full py-3 px-4 rounded-xl bg-[#10b981] hover:bg-[#059669] text-black font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                      className="w-full py-3 px-4 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-bold text-xs flex items-center justify-center gap-2 transition-colors cursor-pointer"
                     >
                       <Fingerprint className="w-4 h-4" />
                       <span>Unlock with Face ID / Biometrics</span>
                     </button>
 
-                    <form onSubmit={handlePinUnlock} className="space-y-2 pt-2 border-t border-zinc-800">
-                      <div className="text-[11px] text-zinc-400">Or enter 4-digit PIN fallback:</div>
+                    <form onSubmit={handlePinUnlock} className="space-y-2 pt-2 border-t border-[var(--color-border)]">
+                      <div className="text-[11px] text-[var(--color-text-muted)]">Or enter 4-digit PIN fallback:</div>
                       <input
                         type="password"
                         maxLength={4}
                         value={pinInput}
                         onChange={(e) => setPinInput(e.target.value)}
                         placeholder="••••"
-                        className="w-32 mx-auto text-center font-mono tracking-widest text-base py-1.5 bg-[#1e293b] border border-zinc-700 rounded-lg text-white focus:outline-none focus:border-[#10b981]"
+                        className="w-32 mx-auto text-center font-mono tracking-widest text-base py-1.5 bg-[var(--color-surface-elevated)] border border-[var(--color-border-strong)] rounded-lg text-white focus:outline-none focus:border-[var(--accent)]"
                       />
-                      {pinError && <div className="text-[10px] text-red-400">{pinError}</div>}
+                      {pinError && <div className="text-[10px] text-[var(--status-critical-fg)]">{pinError}</div>}
                       <button
                         type="submit"
-                        className="block mx-auto text-[11px] text-zinc-400 hover:text-white underline cursor-pointer"
+                        className="block mx-auto text-[11px] text-[var(--color-text-muted)] hover:text-white underline cursor-pointer"
                       >
                         Verify PIN
                       </button>
@@ -404,42 +404,42 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                       {/* Top App Header */}
                       <div className="flex items-center justify-between">
                         <div>
-                          <div className="text-[10px] uppercase font-mono tracking-wider text-[#10b981] font-bold">
+                          <div className="text-[10px] uppercase font-mono tracking-wider text-[var(--accent)] font-bold">
                             GCC Tax Mobile • {selectedTx.country}
                           </div>
                           <h1 className="text-sm font-bold text-white">Executive Dashboard</h1>
                         </div>
                         <button
                           onClick={() => setActiveTab('ALERTS')}
-                          className="relative p-2 rounded-xl bg-[#1e293b] text-zinc-300 hover:text-white"
+                          className="relative p-2 rounded-xl bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] hover:text-white"
                         >
                           <Bell className="w-4 h-4" />
-                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[#0E9F91]"></span>
+                          <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-[var(--primary)]"></span>
                         </button>
                       </div>
 
                       {/* KPI Cards */}
                       <div className="grid grid-cols-2 gap-2">
-                        <div className="p-3 rounded-2xl bg-[#161f2e] border border-zinc-800">
-                          <div className="text-[10px] text-zinc-400">Total Tax Exposure</div>
-                          <div className="text-sm font-bold text-[#f59e0b] font-mono mt-0.5">57,500 USD</div>
-                          <div className="text-[9px] text-[#10b981] mt-1 flex items-center gap-1">
+                        <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)]">
+                          <div className="text-[10px] text-[var(--color-text-muted)]">Total Tax Exposure</div>
+                          <div className="text-sm font-bold text-[var(--status-warning-fg)] font-mono mt-0.5">57,500 USD</div>
+                          <div className="text-[9px] text-[var(--accent)] mt-1 flex items-center gap-1">
                             <Check className="w-2.5 h-2.5" /> 3 Jurisdictions
                           </div>
                         </div>
-                        <div className="p-3 rounded-2xl bg-[#161f2e] border border-zinc-800">
-                          <div className="text-[10px] text-zinc-400">Compliance Rate</div>
-                          <div className="text-sm font-bold text-[#10b981] font-mono mt-0.5">100%</div>
-                          <div className="text-[9px] text-zinc-400 mt-1">0 Overdue Returns</div>
+                        <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)]">
+                          <div className="text-[10px] text-[var(--color-text-muted)]">Compliance Rate</div>
+                          <div className="text-sm font-bold text-[var(--accent)] font-mono mt-0.5">100%</div>
+                          <div className="text-[9px] text-[var(--color-text-muted)] mt-1">0 Overdue Returns</div>
                         </div>
                       </div>
 
                       {/* Open Risks & Critical Reviews Banner */}
-                      <div className="p-3 rounded-lg bg-[#272017] border border-[#C18A3D]/50 flex items-start gap-2.5">
-                        <AlertTriangle className="w-4 h-4 text-[#E2B370] shrink-0 mt-0.5" />
+                      <div className="p-3 rounded-lg bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] flex items-start gap-2.5">
+                        <AlertTriangle className="w-4 h-4 text-[var(--status-warning-fg)] shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
-                          <div className="text-xs font-bold text-amber-300">2 Critical Reviews Pending</div>
-                          <div className="text-[10px] text-zinc-300 mt-0.5">
+                          <div className="text-xs font-bold text-[var(--status-warning-fg)]">2 Critical Reviews Pending</div>
+                          <div className="text-[10px] text-[var(--color-text-secondary)] mt-0.5">
                             Cross-border management fees to London LLP missing Tax Residency Certificate.
                           </div>
                           <button
@@ -447,7 +447,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                               setActiveTab('TRANSACTIONS');
                               setSelectedTxId('tx-sa-202');
                             }}
-                            className="mt-2 text-[10px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                            className="mt-2 text-[10px] font-bold text-[var(--status-warning-fg)] hover:opacity-80 flex items-center gap-1 cursor-pointer"
                           >
                             <span>Inspect Transaction</span>
                             <ChevronRight className="w-3 h-3" />
@@ -457,51 +457,51 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
 
                       {/* Quick Action Grid */}
                       <div className="space-y-1.5">
-                        <div className="text-[11px] font-bold text-zinc-400 uppercase tracking-wider">Quick Actions</div>
+                        <div className="text-[11px] font-bold text-[var(--color-text-muted)] uppercase tracking-wider">Quick Actions</div>
                         <div className="grid grid-cols-4 gap-2">
                           <button
                             onClick={() => setActiveTab('AI')}
-                            className="p-2.5 rounded-2xl bg-[#1e293b] hover:bg-zinc-800 flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
+                            className="p-2.5 rounded-2xl bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
                           >
-                            <Cpu className="w-4 h-4 text-[#10b981]" />
-                            <span className="text-[9px] font-medium text-zinc-300">Ask AI</span>
+                            <Cpu className="w-4 h-4 text-[var(--accent)]" />
+                            <span className="text-[9px] font-medium text-[var(--color-text-secondary)]">Ask AI</span>
                           </button>
                           <button
                             onClick={() => setActiveTab('TRANSACTIONS')}
-                            className="p-2.5 rounded-2xl bg-[#1e293b] hover:bg-zinc-800 flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
+                            className="p-2.5 rounded-2xl bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
                           >
-                            <Receipt className="w-4 h-4 text-amber-400" />
-                            <span className="text-[9px] font-medium text-zinc-300">Pre-Check</span>
+                            <Receipt className="w-4 h-4 text-[var(--status-warning-fg)]" />
+                            <span className="text-[9px] font-medium text-[var(--color-text-secondary)]">Pre-Check</span>
                           </button>
                           <button
                             onClick={() => {
                               if (onNavigateWeb) onNavigateWeb('documents');
                             }}
-                            className="p-2.5 rounded-2xl bg-[#1e293b] hover:bg-zinc-800 flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
+                            className="p-2.5 rounded-2xl bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
                           >
-                            <FileText className="w-4 h-4 text-sky-400" />
-                            <span className="text-[9px] font-medium text-zinc-300">Scan Doc</span>
+                            <FileText className="w-4 h-4 text-[var(--status-info-fg)]" />
+                            <span className="text-[9px] font-medium text-[var(--color-text-secondary)]">Scan Doc</span>
                           </button>
                           <button
                             onClick={() => setActiveTab('ALERTS')}
-                            className="p-2.5 rounded-2xl bg-[#1e293b] hover:bg-zinc-800 flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
+                            className="p-2.5 rounded-2xl bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] flex flex-col items-center justify-center gap-1.5 text-center transition-colors cursor-pointer"
                           >
-                            <Clock className="w-4 h-4 text-purple-400" />
-                            <span className="text-[9px] font-medium text-zinc-300">Deadlines</span>
+                            <Clock className="w-4 h-4 text-[var(--chart-purple)]" />
+                            <span className="text-[9px] font-medium text-[var(--color-text-secondary)]">Deadlines</span>
                           </button>
                         </div>
                       </div>
 
                       {/* Upcoming Deadlines Widget */}
-                      <div className="p-3.5 rounded-2xl bg-[#161f2e] border border-zinc-800 space-y-2">
+                      <div className="p-3.5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-bold text-white flex items-center gap-1.5">
-                            <Calendar className="w-3.5 h-3.5 text-[#10b981]" /> Upcoming Filing
+                            <Calendar className="w-3.5 h-3.5 text-[var(--accent)]" /> Upcoming Filing
                           </span>
-                          <span className="text-[10px] font-mono text-amber-400 font-bold">In 3 Days</span>
+                          <span className="text-[10px] font-mono text-[var(--status-warning-fg)] font-bold">In 3 Days</span>
                         </div>
-                        <div className="text-[11px] text-zinc-300">Qatar GTA Form WHT-01 Monthly Filing</div>
-                        <div className="text-[10px] text-zinc-400 font-mono">Dhareeba Portal • Est: 45,000 QAR</div>
+                        <div className="text-[11px] text-[var(--color-text-secondary)]">Qatar GTA Form WHT-01 Monthly Filing</div>
+                        <div className="text-[10px] text-[var(--color-text-muted)] font-mono">Dhareeba Portal • Est: 45,000 QAR</div>
                       </div>
                     </div>
                   )}
@@ -511,9 +511,9 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                     <div className="space-y-3.5">
                       <div className="flex items-center justify-between">
                         <h2 className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <Receipt className="w-4 h-4 text-[#10b981]" /> Cross-Border Ledger
+                          <Receipt className="w-4 h-4 text-[var(--accent)]" /> Cross-Border Ledger
                         </h2>
-                        <span className="text-[10px] font-mono text-zinc-400">{transactions.length} Active</span>
+                        <span className="text-[10px] font-mono text-[var(--color-text-muted)]">{transactions.length} Active</span>
                       </div>
 
                       {/* Transaction Selector Chips */}
@@ -524,8 +524,8 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             onClick={() => setSelectedTxId(t.id)}
                             className={`px-2.5 py-1 rounded-xl text-[10px] font-mono font-bold whitespace-nowrap transition-colors cursor-pointer ${
                               t.id === selectedTxId
-                                ? 'bg-[#10b981] text-black'
-                                : 'bg-[#1e293b] text-zinc-400 hover:text-white'
+                                ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
+                                : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)] hover:text-white'
                             }`}
                           >
                             {t.id} ({t.country})
@@ -534,12 +534,12 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                       </div>
 
                       {/* Transaction Detail Card */}
-                      <div className="p-3.5 rounded-2xl bg-[#161f2e] border border-zinc-800 space-y-3">
+                      <div className="p-3.5 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] space-y-3">
                         <div className="flex items-start justify-between">
                           <div>
-                            <div className="text-[10px] font-mono text-[#10b981] font-bold">{selectedTx.country} • {selectedTx.type}</div>
+                            <div className="text-[10px] font-mono text-[var(--accent)] font-bold">{selectedTx.country} • {selectedTx.type}</div>
                             <div className="text-xs font-bold text-white mt-0.5">{selectedTx.vendor}</div>
-                            <div className="text-[10px] text-zinc-400">Customer: {selectedTx.customer}</div>
+                            <div className="text-[10px] text-[var(--color-text-muted)]">Customer: {selectedTx.customer}</div>
                           </div>
                           <div className="text-end">
                             <div className="text-xs font-bold font-mono text-white">
@@ -548,8 +548,8 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             <span
                               className={`inline-block px-1.5 py-0.5 rounded text-[8px] font-mono font-bold mt-1 ${
                                 selectedTx.risk === 'HIGH'
-                                  ? 'bg-red-500/20 text-red-400 border border-red-500/30'
-                                  : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
+                                  ? 'bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)] border border-[var(--status-critical-border)]'
+                                  : 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)]'
                               }`}
                             >
                               RISK: {selectedTx.risk}
@@ -558,32 +558,32 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                         </div>
 
                         {/* Tax Flags */}
-                        <div className="grid grid-cols-2 gap-2 text-[10px] p-2 rounded-xl bg-[#0c1017] border border-zinc-800">
+                        <div className="grid grid-cols-2 gap-2 text-[10px] p-2 rounded-xl bg-[var(--color-background)] border border-[var(--color-border)]">
                           <div>
-                            <span className="text-zinc-500">WHT Regime:</span>
-                            <div className="font-mono text-zinc-300 font-semibold">{selectedTx.whtStatus}</div>
+                            <span className="text-[var(--color-text-muted)]">WHT Regime:</span>
+                            <div className="font-mono text-[var(--color-text-secondary)] font-semibold">{selectedTx.whtStatus}</div>
                           </div>
                           <div>
-                            <span className="text-zinc-500">VAT Status:</span>
-                            <div className="font-mono text-zinc-300 font-semibold">{selectedTx.vatStatus}</div>
+                            <span className="text-[var(--color-text-muted)]">VAT Status:</span>
+                            <div className="font-mono text-[var(--color-text-secondary)] font-semibold">{selectedTx.vatStatus}</div>
                           </div>
                         </div>
 
                         {/* Pre-Check Action & Results */}
                         {selectedTx.precheckDone && selectedTx.precheckResult ? (
-                          <div className="p-2.5 rounded-xl bg-emerald-950/30 border border-emerald-500/30 space-y-1.5 text-[10px]">
-                            <div className="font-bold text-emerald-400 flex items-center gap-1">
+                          <div className="p-2.5 rounded-xl bg-[var(--status-success-bg)] border border-[var(--status-success-border)] space-y-1.5 text-[10px]">
+                            <div className="font-bold text-[var(--status-success-fg)] flex items-center gap-1">
                               <CheckCircle2 className="w-3 h-3" /> Deterministic Pre-Check Complete
                             </div>
-                            <div className="text-zinc-300">{selectedTx.precheckResult.notes}</div>
-                            <div className="font-mono font-bold text-amber-300">
+                            <div className="text-[var(--color-text-secondary)]">{selectedTx.precheckResult.notes}</div>
+                            <div className="font-mono font-bold text-[var(--status-warning-fg)]">
                               Calculated WHT: {selectedTx.precheckResult.wht.toLocaleString()} {selectedTx.currency}
                             </div>
                           </div>
                         ) : (
                           <button
                             onClick={() => handleRunMobilePreCheck(selectedTx.id)}
-                            className="w-full py-2 px-3 rounded-xl bg-[#10b981] hover:bg-[#059669] text-black font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
+                            className="w-full py-2 px-3 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] font-bold text-[11px] flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Scale className="w-3.5 h-3.5" />
                             <span>Run 12-Stage Tax Pre-Check</span>
@@ -597,8 +597,8 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             onClick={() => handleApproveTx(selectedTx.id)}
                             className={`flex-1 py-2 rounded-xl font-bold text-[10px] flex items-center justify-center gap-1 cursor-pointer transition-colors ${
                               selectedTx.approvalState === 'APPROVED'
-                                ? 'bg-zinc-800 text-zinc-500'
-                                : 'bg-[#1e293b] hover:bg-emerald-900/50 text-[#10b981] border border-emerald-500/30'
+                                ? 'bg-[var(--surface-muted)] text-[var(--color-text-muted)]'
+                                : 'bg-[var(--color-surface-elevated)] hover:bg-[var(--status-success-bg)] text-[var(--accent)] border border-[var(--accent)]/30'
                             }`}
                           >
                             <UserCheck className="w-3.5 h-3.5" />
@@ -609,9 +609,9 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                               setActiveTab('AI');
                               setAiChatInput(`Explain the tax rules for ${selectedTx.id} in ${selectedTx.country}`);
                             }}
-                            className="px-3 py-2 rounded-xl bg-[#1e293b] hover:bg-zinc-800 text-zinc-300 text-[10px] font-bold flex items-center gap-1 cursor-pointer"
+                            className="px-3 py-2 rounded-xl bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] text-[var(--color-text-secondary)] text-[10px] font-bold flex items-center gap-1 cursor-pointer"
                           >
-                            <Cpu className="w-3.5 h-3.5 text-[#10b981]" />
+                            <Cpu className="w-3.5 h-3.5 text-[var(--accent)]" />
                             <span>Ask AI</span>
                           </button>
                         </div>
@@ -624,9 +624,9 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                     <div className="flex-1 flex flex-col min-h-0 space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <Cpu className="w-4 h-4 text-[#10b981]" /> GCC Tax Intelligence AI
+                          <Cpu className="w-4 h-4 text-[var(--accent)]" /> GCC Tax Intelligence AI
                         </div>
-                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-[#10b981] font-bold">
+                        <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-[var(--status-success-bg)] text-[var(--accent)] font-bold">
                           Zero Slop • RAG Active
                         </span>
                       </div>
@@ -638,14 +638,14 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             key={idx}
                             className={`p-3 rounded-2xl text-xs ${
                               msg.role === 'user'
-                                ? 'bg-[#1e293b] text-white ml-auto max-w-[85%]'
-                                : 'bg-[#161f2e] text-zinc-200 border border-zinc-800 max-w-[95%]'
+                                ? 'bg-[var(--color-surface-elevated)] text-white ml-auto max-w-[85%]'
+                                : 'bg-[var(--color-surface)] text-[var(--color-text-secondary)] border border-[var(--color-border)] max-w-[95%]'
                             }`}
                           >
                             {msg.role === 'assistant' && (
                               <div className="flex flex-wrap gap-1 mb-1.5">
                                 {msg.tags?.map((t) => (
-                                  <span key={t} className="px-1 py-0.2 rounded text-[8px] font-mono font-bold bg-[#10b981]/20 text-[#10b981]">
+                                  <span key={t} className="px-1 py-0.2 rounded text-[8px] font-mono font-bold bg-[var(--status-success-bg)] text-[var(--accent)]">
                                     [{t}]
                                   </span>
                                 ))}
@@ -653,7 +653,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             )}
                             <div className="leading-relaxed text-[11px] whitespace-pre-line">{msg.text}</div>
                             {msg.citations && (
-                              <div className="mt-2 pt-1.5 border-t border-zinc-800/80 text-[9px] font-mono text-[#10b981]">
+                              <div className="mt-2 pt-1.5 border-t border-[var(--color-border)] text-[9px] font-mono text-[var(--accent)]">
                                 📜 Citation: {msg.citations.join(' • ')}
                               </div>
                             )}
@@ -668,11 +668,11 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                           value={aiChatInput}
                           onChange={(e) => setAiChatInput(e.target.value)}
                           placeholder="Ask withholding, VAT, or ZATCA rules..."
-                          className="flex-1 py-2 px-3 text-[11px] rounded-xl bg-[#1e293b] border border-zinc-700 text-white placeholder-zinc-500 focus:outline-none focus:border-[#10b981]"
+                          className="flex-1 py-2 px-3 text-[11px] rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border-strong)] text-white placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--accent)]"
                         />
                         <button
                           type="submit"
-                          className="p-2 rounded-xl bg-[#10b981] hover:bg-[#059669] text-black cursor-pointer"
+                          className="p-2 rounded-xl bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                         </button>
@@ -685,9 +685,9 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <h2 className="text-xs font-bold text-white flex items-center gap-1.5">
-                          <Bell className="w-4 h-4 text-amber-400" /> Push Notifications
+                          <Bell className="w-4 h-4 text-[var(--status-warning-fg)]" /> Push Notifications
                         </h2>
-                        <span className="text-[10px] font-mono text-zinc-400">BullMQ Queue</span>
+                        <span className="text-[10px] font-mono text-[var(--color-text-muted)]">BullMQ Queue</span>
                       </div>
 
                       <div className="space-y-2">
@@ -696,18 +696,18 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                             key={alt.id}
                             className={`p-3 rounded-2xl border text-xs transition-colors ${
                               alt.urgent
-                                ? 'bg-amber-950/20 border-amber-500/40'
-                                : 'bg-[#161f2e] border-zinc-800'
+                                ? 'bg-[var(--status-warning-bg)] border-[var(--status-warning-border)]'
+                                : 'bg-[var(--color-surface)] border-[var(--color-border)]'
                             }`}
                           >
                             <div className="flex items-start justify-between gap-2">
                               <div className="font-bold text-white text-[11px]">{alt.title}</div>
-                              <span className="text-[9px] font-mono text-zinc-400 shrink-0">{alt.time}</span>
+                              <span className="text-[9px] font-mono text-[var(--color-text-muted)] shrink-0">{alt.time}</span>
                             </div>
-                            <div className="text-[9px] font-mono text-[#10b981] mt-1">{alt.category}</div>
+                            <div className="text-[9px] font-mono text-[var(--accent)] mt-1">{alt.category}</div>
                             <button
                               onClick={() => handleExecuteDeepLink(alt.deepLink)}
-                              className="mt-2 text-[10px] font-bold text-amber-400 hover:text-amber-300 flex items-center gap-1 cursor-pointer"
+                              className="mt-2 text-[10px] font-bold text-[var(--status-warning-fg)] hover:opacity-80 flex items-center gap-1 cursor-pointer"
                             >
                               <span>Open Deep Link</span>
                               <ArrowRight className="w-3 h-3" />
@@ -723,26 +723,26 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
                     <div className="space-y-3">
                       <h2 className="text-xs font-bold text-white">Mobile System Settings</h2>
                       <div className="space-y-2 text-xs">
-                        <div className="p-3 rounded-2xl bg-[#161f2e] border border-zinc-800 flex items-center justify-between">
+                        <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between">
                           <div>
                             <div className="font-bold text-white text-[11px]">Biometric Auth (Face ID)</div>
-                            <div className="text-[9px] text-zinc-400">Enrolled and active</div>
+                            <div className="text-[9px] text-[var(--color-text-muted)]">Enrolled and active</div>
                           </div>
-                          <span className="text-[10px] font-bold text-[#10b981]">ACTIVE</span>
+                          <span className="text-[10px] font-bold text-[var(--accent)]">ACTIVE</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-[#161f2e] border border-zinc-800 flex items-center justify-between">
+                        <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between">
                           <div>
                             <div className="font-bold text-white text-[11px]">Offline Sync</div>
-                            <div className="text-[9px] text-zinc-400">Encrypted local cache</div>
+                            <div className="text-[9px] text-[var(--color-text-muted)]">Encrypted local cache</div>
                           </div>
-                          <span className="text-[10px] font-bold text-[#10b981]">SYNCED</span>
+                          <span className="text-[10px] font-bold text-[var(--accent)]">SYNCED</span>
                         </div>
-                        <div className="p-3 rounded-2xl bg-[#161f2e] border border-zinc-800 flex items-center justify-between">
+                        <div className="p-3 rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] flex items-center justify-between">
                           <div>
                             <div className="font-bold text-white text-[11px]">Cloud Connection</div>
-                            <div className="text-[9px] text-zinc-400">Real-time updates active</div>
+                            <div className="text-[9px] text-[var(--color-text-muted)]">Real-time updates active</div>
                           </div>
-                          <span className="text-[10px] font-bold text-[#10b981]">CONNECTED</span>
+                          <span className="text-[10px] font-bold text-[var(--accent)]">CONNECTED</span>
                         </div>
                       </div>
                     </div>
@@ -752,11 +752,11 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
             </div>
 
             {/* BOTTOM TAB NAVIGATION BAR (Segments 15 & 16) */}
-            <div className="h-16 bg-[#090d14] border-t border-zinc-800/80 px-4 flex items-center justify-around z-30 select-none">
+            <div className="h-16 bg-[var(--sidebar-bg)] border-t border-[var(--color-border)] px-4 flex items-center justify-around z-30 select-none">
               <button
                 onClick={() => setActiveTab('HOME')}
                 className={`flex flex-col items-center gap-1 cursor-pointer ${
-                  activeTab === 'HOME' ? 'text-[#10b981]' : 'text-zinc-500 hover:text-zinc-300'
+                  activeTab === 'HOME' ? 'text-[var(--accent)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
                 }`}
               >
                 <Layers className="w-4 h-4" />
@@ -766,7 +766,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
               <button
                 onClick={() => setActiveTab('TRANSACTIONS')}
                 className={`flex flex-col items-center gap-1 cursor-pointer ${
-                  activeTab === 'TRANSACTIONS' ? 'text-[#10b981]' : 'text-zinc-500 hover:text-zinc-300'
+                  activeTab === 'TRANSACTIONS' ? 'text-[var(--accent)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
                 }`}
               >
                 <Receipt className="w-4 h-4" />
@@ -776,7 +776,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
               <button
                 onClick={() => setActiveTab('AI')}
                 className={`flex flex-col items-center gap-1 cursor-pointer ${
-                  activeTab === 'AI' ? 'text-[#10b981]' : 'text-zinc-500 hover:text-zinc-300'
+                  activeTab === 'AI' ? 'text-[var(--accent)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
                 }`}
               >
                 <Cpu className="w-4 h-4" />
@@ -786,7 +786,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
               <button
                 onClick={() => setActiveTab('ALERTS')}
                 className={`flex flex-col items-center gap-1 cursor-pointer ${
-                  activeTab === 'ALERTS' ? 'text-[#10b981]' : 'text-zinc-500 hover:text-zinc-300'
+                  activeTab === 'ALERTS' ? 'text-[var(--accent)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
                 }`}
               >
                 <Bell className="w-4 h-4" />
@@ -796,7 +796,7 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
               <button
                 onClick={() => setActiveTab('MORE')}
                 className={`flex flex-col items-center gap-1 cursor-pointer ${
-                  activeTab === 'MORE' ? 'text-[#10b981]' : 'text-zinc-500 hover:text-zinc-300'
+                  activeTab === 'MORE' ? 'text-[var(--accent)]' : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-secondary)]'
                 }`}
               >
                 <Sliders className="w-4 h-4" />
@@ -805,8 +805,8 @@ export const MobileSimulatorView: React.FC<MobileSimulatorViewProps> = ({
             </div>
 
             {/* Bottom Home Indicator Bar */}
-            <div className="h-4 bg-[#090d14] flex items-center justify-center">
-              <div className="w-28 h-1 rounded-full bg-zinc-600"></div>
+            <div className="h-4 bg-[var(--sidebar-bg)] flex items-center justify-center">
+              <div className="w-28 h-1 rounded-full bg-[var(--color-border-strong)]"></div>
             </div>
           </div>
         </div>

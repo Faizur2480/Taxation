@@ -314,7 +314,7 @@ export const ClientsCompaniesView: React.FC<ClientsCompaniesViewProps> = ({
       )}
 
       {clientsError && (
-        <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+        <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-fg)] text-xs flex items-center gap-2">
           <AlertCircle className="w-4 h-4 shrink-0" />
           <span>{clientsError}</span>
         </div>

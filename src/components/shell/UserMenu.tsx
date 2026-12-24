@@ -27,6 +27,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   const { isDark, toggleTheme } = useTheme();
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -37,6 +38,18 @@ export const UserMenu: React.FC<UserMenuProps> = ({
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   const countryConfig =
     currentPersona.assignedCountry !== 'ALL'
@@ -56,13 +69,16 @@ export const UserMenu: React.FC<UserMenuProps> = ({
   return (
     <div className="relative" ref={dropdownRef}>
       <button
+        ref={triggerRef}
         type="button"
         onClick={() => setIsOpen(!isOpen)}
         aria-label={isArabic ? 'قائمة الملف الشخصي' : 'User profile menu'}
         aria-expanded={isOpen}
-        className="flex items-center gap-2.5 h-9 ps-1.5 pe-2.5 rounded-full hover:bg-[var(--surface-muted)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
+        aria-haspopup="menu"
+        aria-controls="user-menu-panel"
+        className="flex items-center gap-2.5 min-h-[44px] md:min-h-0 h-9 ps-1.5 pe-2.5 rounded-full hover:bg-[var(--surface-muted)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer"
       >
-        <div className="w-8 h-8 rounded-full bg-[#10233F] text-white flex items-center justify-center font-semibold text-xs shrink-0 select-none">
+        <div className="w-8 h-8 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-semibold text-xs shrink-0 select-none">
           {getInitials(currentPersona.nameEn)}
         </div>
         <span className="hidden sm:inline text-[13px] font-medium text-[var(--color-text-primary)] truncate max-w-[140px]">
@@ -77,10 +93,13 @@ export const UserMenu: React.FC<UserMenuProps> = ({
       </button>
 
       {isOpen && (
-        <div className="absolute end-0 mt-2 w-72 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] shadow-[var(--shadow-elevated)] z-50 overflow-hidden">
+        <div
+          id="user-menu-panel"
+          className="absolute end-0 mt-2 w-72 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-surface)] shadow-[var(--shadow-elevated)] z-50 overflow-hidden"
+        >
           <div className="p-3.5 border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)]">
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-[#10233F] text-white flex items-center justify-center font-semibold text-xs shrink-0 select-none">
+              <div className="w-9 h-9 rounded-full bg-[var(--primary)] text-[var(--primary-foreground)] flex items-center justify-center font-semibold text-xs shrink-0 select-none">
                 {getInitials(currentPersona.nameEn)}
               </div>
               <div className="min-w-0 flex-1">
@@ -109,7 +128,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                     : `${countryConfig?.countryCode} – ${countryConfig?.countryNameEn}`}
                 </span>
                 {!isAuthenticated && (
-                  <Lock className="w-3 h-3 text-[#8E6B23]" aria-hidden="true" />
+                  <Lock className="w-3 h-3 text-[var(--brand-gold)]" aria-hidden="true" />
                 )}
               </span>
 
@@ -150,7 +169,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                   <Globe className="w-3.5 h-3.5 text-[var(--color-text-muted)]" aria-hidden="true" />
                   <span>{isArabic ? 'اللغة: العربية' : 'Language: English'}</span>
                 </div>
-                <span className="text-[10px] font-mono font-semibold text-[#B8862B]">
+                <span className="text-[10px] font-mono font-semibold text-[var(--brand-gold-text)]">
                   {isArabic ? 'EN' : 'العربية'}
                 </span>
               </button>
@@ -165,7 +184,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
             >
               <div className="flex items-center gap-2">
                 {isDark ? (
-                  <Sun className="w-3.5 h-3.5 text-[#B8862B]" aria-hidden="true" />
+                  <Sun className="w-3.5 h-3.5 text-[var(--brand-gold)]" aria-hidden="true" />
                 ) : (
                   <Moon className="w-3.5 h-3.5 text-[var(--color-text-muted)]" aria-hidden="true" />
                 )}
@@ -195,7 +214,7 @@ export const UserMenu: React.FC<UserMenuProps> = ({
                 setIsOpen(false);
                 await signOut();
               }}
-              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[#9C2F35] hover:bg-[#FCECEB] rounded-lg transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-[var(--status-critical-fg)] hover:bg-[var(--status-critical-bg)] rounded-lg transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>

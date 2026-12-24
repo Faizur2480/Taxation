@@ -142,7 +142,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
         {/* Body */}
         {submittedTitle ? (
           <div className="p-6 text-center space-y-4">
-            <div className="w-12 h-12 rounded-full bg-[#DCFCE7] text-[#15803D] flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
             </div>
             <div className="space-y-1">
@@ -159,7 +159,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="h-9 px-5 rounded-[8px] bg-[#B68A35] hover:bg-[#9A7228] text-white text-[13px] font-semibold cursor-pointer"
+                className="h-9 px-5 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-[13px] font-semibold cursor-pointer"
               >
                 {isArabic ? 'العودة للوحة القيادة' : 'Done'}
               </button>
@@ -183,7 +183,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
             {error && (
               <div
                 role="alert"
-                className="flex items-center gap-2 p-3 rounded-[8px] bg-[#FEE2E2] border border-[#FECACA] text-[12px] text-[#B91C1C]"
+                className="flex items-center gap-2 p-3 rounded-[8px] bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[12px] text-[var(--status-critical-fg)]"
               >
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
@@ -200,7 +200,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder={isArabic ? 'مثال: مراجعة إقرار ضريبة الاستقطاع Q4' : 'e.g., Q4 WHT Return Reconciliation'}
-                className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35] focus:ring-2 focus:ring-[#B68A35]/20"
+                className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)] focus:ring-2 focus:ring-[var(--focus-ring)]"
               />
             </div>
 
@@ -217,7 +217,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                     const found = ENTITY_OPTIONS.find((opt) => opt.en === e.target.value);
                     if (found) setJurisdiction(found.jur);
                   }}
-                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35]"
+                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)]"
                 >
                   {ENTITY_OPTIONS.map((opt) => (
                     <option key={opt.en} value={opt.en}>
@@ -235,7 +235,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                   id="task-jur"
                   value={jurisdiction}
                   onChange={(e) => setJurisdiction(e.target.value as GCCCountry | 'ALL')}
-                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35]"
+                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)]"
                 >
                   <option value="AE">UAE (AE)</option>
                   <option value="SA">KSA (SA)</option>
@@ -258,7 +258,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                   type="date"
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] tabular-nums text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35]"
+                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] tabular-nums text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)]"
                 />
               </div>
 
@@ -270,7 +270,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                   id="task-priority"
                   value={priority}
                   onChange={(e) => setPriority(e.target.value as 'PENDING' | 'HIGH_PRIORITY')}
-                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35]"
+                  className="w-full h-9.5 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)]"
                 >
                   <option value="PENDING">{isArabic ? 'معلق (عادي)' : 'Pending'}</option>
                   <option value="HIGH_PRIORITY">{isArabic ? 'أولوية قصوى' : 'High Priority'}</option>
@@ -292,7 +292,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                     ? 'تفاصيل إضافية حول المستندات المطلوبة أو خطوات المراجعة...'
                     : 'Optional notes on supporting evidence, filing requirements, or review steps...'
                 }
-                className="w-full px-3 py-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[#B68A35] focus:ring-2 focus:ring-[#B68A35]/20 resize-none"
+                className="w-full px-3 py-2 rounded-[8px] border border-[var(--border)] bg-[var(--surface-elevated)] text-[13px] text-[var(--color-text-primary)] focus:outline-none focus:border-[var(--focus-outline)] focus:ring-2 focus:ring-[var(--focus-ring)] resize-none"
               />
             </div>
 
@@ -304,7 +304,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                     onClose();
                     onNavigate('live-workflow');
                   }}
-                  className="text-[12px] font-medium text-[#B68A35] hover:underline cursor-pointer"
+                  className="text-[12px] font-medium text-[var(--brand-gold-text)] hover:underline cursor-pointer"
                 >
                   {isArabic ? 'أو بدء تدفق E2E موثق' : 'Or start E2E verified filing'}
                 </button>
@@ -322,7 +322,7 @@ export const CreateTaxTaskModal: React.FC<CreateTaxTaskModalProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="h-9 px-4 rounded-[8px] bg-[#B68A35] hover:bg-[#9A7228] text-white text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                  className="h-9 px-4 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <Plus className="w-4 h-4" aria-hidden="true" />
                   <span>{isArabic ? 'حفظ المهمة' : 'Create Task'}</span>

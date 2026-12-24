@@ -533,7 +533,7 @@ export const TransactionsView: React.FC<TransactionsViewProps> = ({
                     onClick={() => copyToClipboard(inspectedTx.auditTrail.verifiedHash)}
                     className="p-1 hover:text-[var(--color-accent-primary)] shrink-0"
                   >
-                    {copiedHash ? <Check className="w-3.5 h-3.5 text-green-500" /> : <Copy className="w-3.5 h-3.5" />}
+                    {copiedHash ? <Check className="w-3.5 h-3.5 text-[var(--status-success-fg)]" /> : <Copy className="w-3.5 h-3.5" />}
                   </button>
                 </div>
               </div>

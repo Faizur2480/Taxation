@@ -59,17 +59,18 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="flex items-center gap-2 h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors text-start focus:outline-none focus:ring-2 focus:ring-[#10233F]/20 cursor-pointer"
+        className="flex items-center gap-2 min-h-[44px] md:min-h-0 h-9 px-2.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)] transition-colors text-start focus:outline-none focus:ring-2 focus:ring-[var(--focus-ring)] cursor-pointer"
         aria-expanded={isOpen}
         aria-haspopup="listbox"
+        aria-controls="entity-selector-listbox"
         title={error || labelText}
       >
         {loading ? (
-          <Loader2 className="w-3.5 h-3.5 text-[#4A5A70] animate-spin shrink-0" aria-hidden="true" />
+          <Loader2 className="w-3.5 h-3.5 text-[var(--text-secondary)] animate-spin shrink-0" aria-hidden="true" />
         ) : error ? (
-          <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" aria-hidden="true" />
+          <AlertCircle className="w-3.5 h-3.5 text-[var(--status-critical-fg)] shrink-0" aria-hidden="true" />
         ) : (
-          <Building2 className="w-3.5 h-3.5 text-[#4A5A70] shrink-0" aria-hidden="true" />
+          <Building2 className="w-3.5 h-3.5 text-[var(--text-secondary)] shrink-0" aria-hidden="true" />
         )}
         <span className="text-[12.5px] font-medium text-[var(--text-primary)] truncate max-w-[120px] sm:max-w-[155px]">
           {labelText}
@@ -82,6 +83,7 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
 
       {isOpen && (
         <div
+          id="entity-selector-listbox"
           role="listbox"
           className="absolute start-0 mt-1.5 w-72 rounded-xl border border-[var(--border)] bg-[var(--surface)] shadow-lg py-1 z-50"
         >
@@ -92,7 +94,7 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
           </div>
 
           {error ? (
-            <div className="px-3 py-3 text-xs text-rose-700 bg-rose-50/70">
+            <div className="px-3 py-3 text-xs text-[var(--status-critical-fg)] bg-[var(--status-critical-bg)]">
               {error}
             </div>
           ) : loading ? (
@@ -133,7 +135,7 @@ export const EntitySelector: React.FC<EntitySelectorProps> = ({
                         {entity.commercialRegistrationNumber ? ` · CR: ${entity.commercialRegistrationNumber}` : ''}
                       </div>
                     </div>
-                    {isSelected && <Check className="w-4 h-4 text-[#10233F] shrink-0 ms-2" aria-hidden="true" />}
+                    {isSelected && <Check className="w-4 h-4 text-[var(--brand-primary)] shrink-0 ms-2" aria-hidden="true" />}
                   </button>
                 );
               })}

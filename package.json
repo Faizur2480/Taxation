@@ -9,6 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "tsx scripts/run-all-tests.ts",
+    "test:design-system": "tsx scripts/verify-design-system.ts",
     "test:g3-g7": "tsx scripts/verify-g3-g7.ts",
     "test:e2e": "tsx scripts/verify-all-e2e.ts",
     "test:modules": "tsx scripts/verify-modules-integration.ts",

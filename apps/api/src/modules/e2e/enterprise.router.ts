@@ -364,10 +364,23 @@ export function registerEnterpriseRoutes(
   // =========================================================================
   router.get('/journals', requirePerm('transaction.read'), (req: any, res: Response) => {
     const u = req.e2eUser as EnterpriseAuthUser;
-    const rows = store.db
-      .prepare(`SELECT * FROM e2e_journal_entries WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 200`)
-      .all(u.tenantId) as any[];
+    const entityFilter = req.query?.entityId ? String(req.query.entityId).trim() : null;
+    if (entityFilter) {
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, entityFilter);
+      } catch (err) {
+        return handleError(res, err);
+      }
+    }
+    const rows = (entityFilter
+      ? store.db
+          .prepare(`SELECT * FROM e2e_journal_entries WHERE tenant_id = ? AND legal_entity_id = ? ORDER BY created_at DESC LIMIT 200`)
+          .all(u.tenantId, entityFilter)
+      : store.db
+          .prepare(`SELECT * FROM e2e_journal_entries WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 200`)
+          .all(u.tenantId)) as any[];
     const visible = rows.filter((j) => {
+      if (entityFilter && j.legal_entity_id !== entityFilter) return false;
       try {
         store.assertEntityAccess(u.tenantId, u.id, j.legal_entity_id);
         return true;

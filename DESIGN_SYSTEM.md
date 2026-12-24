@@ -1,48 +1,121 @@
 # GCC Finance OS — Enterprise Design System Specification
 
-> Reconciled under **Option A** (Tailwind v4 `@theme` + CSS custom properties in `src/index.css` and shared tokens in `packages/design-system/src/tokens/`). This repository uses **Tailwind v4** (`@import "tailwindcss";`) — there is no `tailwind.config.js` and no standalone `components/*.html` sticker-sheet directory.
+> **Canonical Architecture:** Tailwind CSS v4 (`@import "tailwindcss";` + `@theme` in `src/index.css`) paired with TypeScript token exports in `packages/design-system/src/tokens/colors.ts` (re-exported from `packages/design-system/src/tokens/index.ts`). There is **no** Tailwind v3 `tailwind.config.js`.
 
-## 1. Brand Color Tokens (Light Mode — Option A)
-| Token | CSS Variable | Hex | Role |
-| --- | --- | --- | --- |
-| Navy Anchor | `--brand-primary` / `--sidebar-bg` | `#10233F` | Persistent sidebar rail, structural headers, skyline `mix-blend-lighten` backdrop (preserved so golden skyline PNGs blend seamlessly) |
-| Navy Dark | `--brand-primary-dark` | `#0A182C` | Hover/pressed dark navy state |
-| Navy Tint | `--brand-primary-tint` | `#EBF1FF` | Info container background |
-| Bronze Gold | `--brand-gold` / `--accent` | `#8E6B23` | Active navigation highlight, primary gold actions, secondary chart accent |
-| Bronze Gold Hover | `--accent-hover` | `#785A1C` | Gold button hover state |
-| Bronze Gold Light | `--brand-gold-light` | `#B68D3E` | Subtle highlight accent |
-| Bronze Gold Text (AA) | `--brand-gold-dark` / `--status-warning-fg` | `#6E5118` | WCAG AA accessible bronze-gold text on light surfaces |
-| Bronze Gold Soft | `--brand-gold-tint` / `--accent-soft` | `#F7F1E3` | Warm highlight background |
-| Warm Ivory Canvas | `--color-background` | `#FAF8F3` | Primary application workspace background |
-| Surface | `--color-surface` | `#FFFFFF` | Cards, tables, inputs, and modals |
-| Ink | `--color-text-primary` | `#26364B` | Primary headings and financial figures |
-| Secondary Ink | `--color-text-secondary` | `#505F76` | Body text and table cell labels |
-| Muted | `--color-text-muted` | `#64748B` | Captions and secondary metadata |
-| Hairline Border | `--color-border` | `#E5E2DA` | 1px card borders and table dividers |
-| Strong Border | `--color-border-strong` | `#C9C5B9` | Focused/hover dividers and input outlines |
-| Success | `--color-success` | `#226845` | Verified controls and positive states (`#EBF7EE` soft) |
-| Warning | `--color-warning` | `#D99A2B` | Statutory deadline alerts and warnings (`#FFEEDB` soft) |
-| Critical | `--color-error` | `#C94B50` | Overdue obligations and high-risk flags (`#FFEDEB` soft) |
-| Chart Purple | `--color-gcc-purple` | `#7C4DFF` | Quaternary chart series |
-| Chart Blue | `--color-info` | `#3B82F6` | Info/supplemental chart accent |
+---
 
-*Note:* Dark mode tokens under `.dark` in `src/index.css` remain intact (`#0B1626` canvas, `#102136` surface, `#2BC4B5` luminous teal accent).
+## 1. Canonical Token Source & CSS/TS Synchronization
+- **TypeScript Canonical Source:** `packages/design-system/src/tokens/colors.ts` (`COLOR_TOKENS`, `DEPRECATED_TOKEN_ALIASES`)
+- **CSS Canonical Source:** `src/index.css` (`@theme`, `:root` light mode, `.dark` dark mode)
+- **Synchronization Rule:** Every hex/rgba value in `COLOR_TOKENS` must match its corresponding CSS custom property in `src/index.css` (`@theme`, `:root`, `.dark`). Automated governance checks in `npm test` (`scripts/run-all-tests.ts`) verify CSS/TS parity and reject unauthorized literal presentation colors.
 
-## 2. Typography
-Loaded in `index.html` via Google Fonts and exposed through `--font-display`, `--font-body`, `--font-arabic`, and `--font-mono`:
-- **English Display & UI**: `Inter` (400, 500, 600, 700) with `tabular-nums`
-- **Arabic RTL**: `IBM Plex Sans Arabic` (400, 500, 600, 700)
-- **Financial Codes / TRNs / GL IDs**: `JetBrains Mono` (400, 500, 600) with `.financial-isolate` (`direction: ltr; unicode-bidi: isolate;`)
+---
 
-## 3. Layout & Shell Dimensions
-- **Sidebar**: `248px` expanded / `72px` collapsed (`src/components/shell/Sidebar.tsx`, `SPACING_TOKENS.layout`)
-- **Topbar**: `68px` desktop height (`src/components/shell/TopNav.tsx`, `SPACING_TOKENS.layout`)
-- **Max Content Width**: `1600px` dashboard / `1440px` standard
-- **Radii**: `6px` small, `8px` standard/controls, `12px` cards, `14px` modals, `9999px` pills
-- **Elevation**: Hairline `1px solid var(--color-border)` surface separation with restrained ambient shadows (`0 1px 2px rgba(20,44,73,0.04)` / `0 1px 3px rgba(20,44,73,0.06)` / `0 8px 24px rgba(20,44,73,0.10)` for overlays).
+## 2. Authoritative Light-Theme Brand Palette
+| Token | CSS Variable (`:root` / `@theme`) | TS Path (`COLOR_TOKENS.*`) | Exact Hex | Role |
+| --- | --- | --- | --- | --- |
+| Primary Navy | `--primary` / `--brand-primary` / `--color-gcc-navy` | `brand.primary` / `palette.light.primaryAccent` | `#122338` | Primary brand anchor, sidebar rail, structural headers, primary CTA |
+| Navy Dark | `--brand-primary-dark` / `--primary-active` / `--color-gcc-navy-dark` | `brand.primaryDark` / `palette.light.primaryActive` | `#0A182C` | Active/pressed dark navy state |
+| Bronze Gold | `--accent` / `--brand-gold` / `--color-gcc-gold` | `brand.gold` / `palette.light.secondaryAccent` | `#8E6B23` | Active navigation highlight, primary gold actions, focus border |
+| Gold Light | `--brand-gold-light` / `--color-gcc-gold-light` | `brand.goldLight` | `#B68D3E` | Subtle highlight accent on dark/navy surfaces |
+| Gold Hover | `--accent-hover` / `--brand-gold-hover` / `--color-gcc-gold-hover` | `brand.goldHover` / `palette.light.secondaryHover` | `#785A1C` | Gold button hover state |
+| Accessible Gold Text | `--brand-gold-text` / `--status-warning-fg` / `--color-gcc-gold-text` | `brand.goldText` / `palette.light.secondaryTextAccessible` | `#6E5118` | WCAG AA accessible bronze-gold text on light surfaces |
+| Gold Soft | `--accent-soft` / `--brand-gold-soft` / `--color-gcc-gold-soft` | `brand.goldSoft` / `palette.light.softAccent` | `#F7F1E3` | Warm highlight container background |
+| Warm Canvas | `--color-background` / `--background` / `--color-gcc-canvas` | `palette.light.background` | `#FAF8F3` | Primary application workspace background |
+| White Surface | `--color-surface` / `--surface` / `--color-gcc-surface` | `palette.light.surface` | `#FFFFFF` | Cards, tables, inputs, and modals |
+| Primary Ink | `--color-text-primary` / `--text-primary` / `--color-gcc-ink` | `palette.light.primaryText` | `#26364B` | Primary headings and financial figures |
+| Secondary Text | `--color-text-secondary` / `--text-secondary` / `--color-gcc-secondary` | `palette.light.secondaryText` | `#505F76` | Body text and table cell labels |
+| Muted Text | `--color-text-muted` / `--text-muted` / `--color-gcc-muted` | `palette.light.mutedText` | `#64748B` | Captions and secondary metadata on `#FFFFFF` |
+| Border | `--color-border` / `--border` / `--color-gcc-border` | `palette.light.border` | `#E5E2DA` | 1px card borders and table dividers |
+| Strong Border | `--color-border-strong` / `--border-strong` / `--color-gcc-border-strong` | `palette.light.borderStrong` | `#C9C5B9` | Focused/hover dividers and input outlines |
 
-## 4. Accessibility & Print
-- WCAG 2.1 AA skip link (`.skip-link`) and visible `:focus-visible` outlines.
-- `prefers-reduced-motion: reduce` support.
-- Dedicated `@media print` rules stripping navigation chrome and printing tables cleanly on white paper.
-- Arabic/English directional mirroring via `[dir="rtl"]` with isolated LTR numeric cells.
+---
+
+## 3. Dark Theme Semantic Mappings (`.dark`)
+Dark mode uses deep navy surfaces with luminous teal/amber/rose accents rather than copying light hexes:
+- **Canvas & Surfaces:** `--color-background: #0B1626`, `--color-surface: #102136`, `--color-surface-elevated: #172B44`, `--surface-muted: #162E47`, `--surface-nested: #0E1C2E`
+- **Text Hierarchy:** `--color-text-primary: #F2F5F9`, `--color-text-secondary: #B4C2D1`, `--color-text-muted: #8A9BB0`
+- **Borders:** `--color-border: #213854`, `--color-border-strong: #314E70`
+- **Primary / Accent:** `--primary: #0E9F91`, `--primary-hover: #2BC4B5`, `--primary-active: #0A7A6F`, `--primary-foreground: #0B1626`, `--color-accent-primary: #2BC4B5`, `--color-accent-hover: #4CD4C6`, `--accent: #2BC4B5`, `--accent-foreground: #0B1626`
+- **Sidebar:** `--sidebar-bg: #08121E`, `--sidebar-surface: #142C49`, `--sidebar-border: #1C3554`, `--sidebar-text: #DDE6F0`, `--sidebar-text-muted: #8499B2`, `--sidebar-active-bg: #1B395C`, `--sidebar-accent: #2BC4B5`
+
+---
+
+## 4. Interactive State Tokens
+All interactive controls must use semantic state tokens (`COLOR_TOKENS.interactive.{light|dark}` and CSS custom properties):
+| State | Light Mode | Dark Mode |
+| --- | --- | --- |
+| Primary Default | `--primary: #122338` (`#FFFFFF` fg) | `--primary: #0E9F91` (`#0B1626` fg) |
+| Primary Hover | `--primary-hover: #193357` | `--primary-hover: #2BC4B5` |
+| Primary Active / Pressed | `--primary-active` / `--primary-pressed: #0A182C` | `--primary-active` / `--primary-pressed: #0A7A6F` |
+| Accent Default | `--accent: #8E6B23` (`#FFFFFF` fg) | `--accent: #2BC4B5` (`#0B1626` fg) |
+| Accent Hover | `--accent-hover: #785A1C` | `--accent-hover: #4CD4C6` |
+| Accent Active / Pressed | `--accent-active` / `--accent-pressed: #6E5118` | `--accent-active` / `--accent-pressed: #0E9F91` |
+| Disabled | `--disabled-bg: #F2EFE8`, `--disabled-text: #64748B`, `--disabled-border: #E5E2DA` | `--disabled-bg: #162E47`, `--disabled-text: #8A9BB0`, `--disabled-border: #213854` |
+| Focus Visible | `--focus-outline: #8E6B23`, `--focus-ring: rgba(142, 107, 35, 0.28)` | `--focus-outline: #2BC4B5`, `--focus-ring: rgba(43, 196, 181, 0.42)` |
+
+---
+
+## 5. Semantic Status Tokens
+| Status | Light (`fg` / `bg` / `border` / base) | Dark (`fg` / `bg` / `border` / base) |
+| --- | --- | --- |
+| Success | `#226845` / `#EBF7EE` / `#BDE0C9` / `--color-success: #226845` | `#5BD6CA` / `rgba(14,159,145,0.18)` / `rgba(43,196,181,0.36)` / `--color-success: #2BC4B5` |
+| Warning | `#6E5118` / `#FFEEDB` / `#F2D2A9` / `--color-warning: #D99A2B` | `#F0C26C` / `rgba(217,154,43,0.16)` / `rgba(228,174,75,0.36)` / `--color-warning: #E4AE4B` |
+| Critical | `#9C2F35` / `#FFEDEB` / `#F0C2BF` / `--color-error: #C94B50` | `#ED8F93` / `rgba(201,75,80,0.18)` / `rgba(223,107,112,0.38)` / `--color-error: #DF6B70` |
+| Info | `#011C38` / `#EBF1FF` / `#C3D4F5` / `--color-info: #3B82F6` | `#99C0E6` / `rgba(111,163,212,0.18)` / `rgba(111,163,212,0.34)` / `--color-info: #6FA3D4` |
+| Neutral | `#505F76` / `#F3F1EC` / `#E5E2DA` | `#B4C2D1` / `rgba(180,194,209,0.10)` / `#213854` |
+
+---
+
+## 6. Chart-Only Categorical & Directional Tokens
+Chart visualizations use dedicated `--chart-*` CSS variables and `COLOR_TOKENS.charts.{light|dark}` (separate from semantic status tokens):
+- **Light Mode:** `--chart-primary: #122338`, `--chart-secondary: #8E6B23`, `--chart-tertiary: #226845`, `--chart-quaternary: #7C4DFF` (`--chart-purple`), `--chart-quinary: #3B82F6` (`--chart-blue`), `--chart-green: #226845`, `--chart-positive: #226845`, `--chart-negative: #C94B50`, `--chart-neutral: #64748B`.
+- **Dark Mode:** `--chart-primary: #6FA3D4`, `--chart-secondary: #2BC4B5`, `--chart-tertiary: #E4AE4B`, `--chart-quaternary: #A78BFA` (`--chart-purple`), `--chart-quinary: #60A5FA` (`--chart-blue`), `--chart-green: #2BC4B5`, `--chart-positive: #2BC4B5`, `--chart-negative: #DF6B70`, `--chart-neutral: #8A9BB0`.
+
+---
+
+## 7. WCAG 2.1 AA Accessible Pairings
+Verified contrast ratios (target >= 4.5:1 normal text, >= 3:1 large text & UI boundaries):
+- **Light Mode:**
+  - `#26364B` on `#FFFFFF` (`12.27:1`) and `#FAF8F3` (`11.56:1`)
+  - `#505F76` on `#FFFFFF` (`6.48:1`) and `#FAF8F3` (`6.11:1`)
+  - `#64748B` on `#FFFFFF` (`4.76:1`) — use on `#FFFFFF` surfaces for captions/metadata; use `#505F76` for body text on `#FAF8F3`
+  - `#FFFFFF` on `#122338` (`15.87:1`), `#0A182C` (`17.80:1`), `#8E6B23` (`4.91:1`), `#785A1C` (`6.41:1`)
+  - `#6E5118` on `#FFFFFF` (`7.36:1`), `#FAF8F3` (`6.93:1`), `#F7F1E3` (`6.54:1`), `#FFEEDB` (`6.49:1`)
+  - `#226845` on `#FFFFFF` (`6.70:1`) and `#EBF7EE` (`6.09:1`)
+  - `#9C2F35` on `#FFEDEB` (`6.47:1`)
+  - `#D7E0EC` / `#8FA3BD` on `#122338` sidebar (`11.91:1` / `6.15:1`)
+- **Dark Mode:**
+  - `#F2F5F9` on `#0B1626` (`16.60:1`) and `#102136` (`14.85:1`)
+  - `#B4C2D1` on `#102136` (`8.96:1`)
+  - `#8A9BB0` on `#102136` (`5.72:1`) and `#172B44` (`5.05:1`)
+  - `#0B1626` on `#2BC4B5` (`8.35:1`) and `#0E9F91` (`5.52:1`)
+
+---
+
+## 8. Deprecated Aliases & Migration
+Legacy CSS variables in `src/index.css` are preserved temporarily as aliases pointing to canonical tokens (`--color-slate-brand` -> `--primary`, `--color-champagne` -> `--accent`, `--color-sage` -> `--color-success`, `--color-navy` -> `--primary`, `--color-gold` -> `--accent`, `--color-ivory` -> `--color-background`, `--color-charcoal` -> `--color-text-primary`, etc.; full map in `DEPRECATED_TOKEN_ALIASES` in `colors.ts`). New code must not reference deprecated aliases.
+
+---
+
+## 9. Approved Literal Color Exceptions
+Literal presentation colors and un-tokenized Tailwind default palette utilities are forbidden in `src/components/**` and `packages/design-system/src/components/**` except for explicitly documented exceptions:
+1. **Alpha-Channel CSS Image Masks:** `WebkitMaskImage` / `maskImage` radial gradients (`#000`, `rgba(0,0,0,...)`, `transparent`) used solely as alpha-channel masks for skyline PNGs (`src/components/shell/Sidebar.tsx`, `src/components/auth/AuthGate.tsx`).
+2. **Third-Party Brand Marks:** Official external integration logos (e.g. ZATCA, FTA, NBR, MRA, ERP vendor icons) where brand guidelines mandate exact colors.
+3. **ECharts / Canvas Runtime Fallbacks:** Where third-party chart libraries require resolved RGB/hex strings outside CSS custom properties, resolve via `COLOR_TOKENS.charts` or `getComputedStyle`.
+
+---
+
+## 10. Typography, Layout & Accessibility
+- **Fonts:** `Inter` (`--font-display`, `--font-body`), `IBM Plex Sans Arabic` (`--font-arabic`), `JetBrains Mono` (`--font-mono` with `.financial-isolate`).
+- **Layout Dimensions (`SPACING_TOKENS.layout`):** Sidebar `248px` expanded / `72px` collapsed, Topbar `68px` desktop, Max Content `1440px` (`1600px` dashboard).
+- **Radii (`RADII_TOKENS`):** `6px` small, `8px` standard, `12px` cards, `14px` modals, `9999px` pills.
+- **Accessibility & Print:** `.skip-link`, `:focus-visible`, `prefers-reduced-motion: reduce`, `[dir="rtl"]`, and `@media print` white-paper table formatting.
+
+---
+
+## 11. Adding New Tokens & Running Governance Checks
+1. Add the token to `COLOR_TOKENS` in `packages/design-system/src/tokens/colors.ts` (both `light` and `dark` if theme-dependent) and verify WCAG 2.1 AA contrast.
+2. Add the matching CSS custom property to `src/index.css` (`@theme`, `:root`, `.dark`).
+3. Document the token and approved usage in `DESIGN_SYSTEM.md`.
+4. Run `npm test` (or `node ./node_modules/tsx/dist/cli.mjs scripts/run-all-tests.ts`), `npm run test:design-system` (`scripts/verify-design-system.ts`), `npm run typecheck`, and `npm run build` to verify token synchronization and palette governance.

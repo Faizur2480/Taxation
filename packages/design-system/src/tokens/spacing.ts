@@ -58,7 +58,7 @@ export const RADII_TOKENS = {
   small: '6px',
   standard: '8px',
   large: '12px', // Canonical Card Radius
-  modal: '16px',
+  modal: '14px',
   pill: '9999px',
 } as const;
 

@@ -4,6 +4,7 @@ import { LegalEntity } from '../../packages/company-entity/src/types';
 import { GCCJurisdiction } from '../../packages/types/src';
 import { CurrencyService, DecimalMath } from '../../packages/transaction-engine/src/services/CurrencyService';
 import { GCC_CURRENCIES_META } from '../../packages/transaction-engine/src/services/FinancialFormatter';
+import { COLOR_TOKENS } from '../../packages/design-system/src/tokens/colors';
 
 export interface GCCExposureByJurisdiction {
   jurisdiction: GCCJurisdiction;
@@ -530,10 +531,10 @@ export class CommandCenterService {
         zakat: [0.8, 0.8, 0.9, 0.9, 0.94, 0.94],
       },
       riskDistribution: [
-        { name: 'Low Risk / Clean', nameAr: 'مخاطر منخفضة / نظيفة', value: 42, color: '#16805E', percentage: 65.6 },
-        { name: 'Review Required', nameAr: 'تتطلب مراجعة', value: 14, color: '#B99655', percentage: 21.8 },
-        { name: 'High Exposure', nameAr: 'تعرض عالي', value: 6, color: '#D49A2A', percentage: 9.4 },
-        { name: 'Critical Breach Alert', nameAr: 'إنذار حرج', value: 2, color: '#B83A45', percentage: 3.2 },
+        { name: 'Low Risk / Clean', nameAr: 'مخاطر منخفضة / نظيفة', value: 42, color: COLOR_TOKENS.charts.light.positive, percentage: 65.6 },
+        { name: 'Review Required', nameAr: 'تتطلب مراجعة', value: 14, color: COLOR_TOKENS.charts.light.secondary, percentage: 21.8 },
+        { name: 'High Exposure', nameAr: 'تعرض عالي', value: 6, color: COLOR_TOKENS.palette.light.warning, percentage: 9.4 },
+        { name: 'Critical Breach Alert', nameAr: 'إنذار حرج', value: 2, color: COLOR_TOKENS.charts.light.negative, percentage: 3.2 },
       ],
       complianceAuthorityStatus: [
         { authority: 'ZATCA (KSA)', jurisdiction: 'KSA', score: 99.1, filingsOnTime: 36, totalFilings: 36 },

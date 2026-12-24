@@ -9,6 +9,7 @@ import { Language } from '../../i18n/translations';
 import { CountryDisplay, CountrySelect } from '../country';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
 
 interface ExecutiveReportsViewProps {
   currentLang: Language;
@@ -16,14 +17,16 @@ interface ExecutiveReportsViewProps {
   clients: ConsultancyClient[];
 }
 
-const JUR_COLORS: Record<string, string> = {
-  AE: '#10233F',
-  SA: '#1E7E5A',
-  QA: '#7D2448',
-  BH: '#B8862B',
-  OM: '#3B6291',
-  KW: '#6D4C7D',
-};
+function getJurisdictionChartColors(chartTokens: typeof COLOR_TOKENS.charts.light | typeof COLOR_TOKENS.charts.dark): Record<string, string> {
+  return {
+    AE: chartTokens.primary,
+    SA: chartTokens.green,
+    QA: chartTokens.purple,
+    BH: chartTokens.secondary,
+    OM: chartTokens.blue,
+    KW: chartTokens.negative,
+  };
+}
 
 export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   currentLang,
@@ -59,17 +62,20 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
     return countryFilter === 'ALL' ? byCountry : byCountry.filter((r) => r.code === countryFilter);
   }, [byCountry, countryFilter]);
 
-  const axisColor = isDark ? '#A6B5C9' : '#5B6B82';
-  const gridColor = isDark ? 'rgba(49,78,112,0.45)' : '#EAE5DA';
+  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+  const surfaceColor = isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface;
+  const jurColors = useMemo(() => getJurisdictionChartColors(chartTokens), [chartTokens]);
+  const axisColor = chartTokens.axis;
+  const gridColor = chartTokens.grid;
 
   const barOption: echarts.EChartsOption = useMemo(() => ({
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
-      backgroundColor: '#10233F',
-      borderColor: '#B8862B',
+      backgroundColor: chartTokens.tooltipBg,
+      borderColor: chartTokens.tooltipBorder,
       borderWidth: 1,
-      textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+      textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
     },
     legend: {
       top: 0,
@@ -97,18 +103,18 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
         name: isAr ? 'العملاء' : 'Clients',
         type: 'bar',
         barMaxWidth: 26,
-        itemStyle: { color: '#10233F', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
         data: filteredCountries.map((r) => r.clientCount),
       },
       {
         name: isAr ? 'التفويضات الضريبية' : 'Tax Mandates',
         type: 'bar',
         barMaxWidth: 26,
-        itemStyle: { color: '#B8862B', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartTokens.secondary, borderRadius: [3, 3, 0, 0] },
         data: filteredCountries.map((r) => r.mandateCount),
       },
     ],
-  }), [filteredCountries, isAr, axisColor, gridColor]);
+  }), [filteredCountries, isAr, chartTokens, axisColor, gridColor]);
 
   const donutOption: echarts.EChartsOption = useMemo(() => {
     const items = filteredCountries
@@ -116,18 +122,18 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
       .map((r) => ({
         value: r.clientCount,
         name: `${r.code} (${r.authority})`,
-        itemStyle: { color: JUR_COLORS[r.code] || '#10233F' },
+        itemStyle: { color: jurColors[r.code] || chartTokens.primary },
       }));
     if (items.length === 0) {
-      items.push({ value: 1, name: isAr ? 'لا توجد بيانات' : 'No Clients', itemStyle: { color: '#CBD5E1' } });
+      items.push({ value: 1, name: isAr ? 'لا توجد بيانات' : 'No Clients', itemStyle: { color: chartTokens.neutral } });
     }
     return {
       tooltip: {
         trigger: 'item',
-        backgroundColor: '#10233F',
-        borderColor: '#B8862B',
+        backgroundColor: chartTokens.tooltipBg,
+        borderColor: chartTokens.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#FFFFFF', fontSize: 11.5 },
+        textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 },
         formatter: '{b}: <b>{c}</b> ({d}%)',
       },
       legend: {
@@ -144,12 +150,12 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
           radius: ['48%', '72%'],
           center: ['50%', '43%'],
           label: { show: false },
-          itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
+          itemStyle: { borderColor: surfaceColor, borderWidth: 2 },
           data: items,
         },
       ],
     };
-  }, [filteredCountries, isAr, isDark, axisColor]);
+  }, [filteredCountries, isAr, jurColors, chartTokens, surfaceColor, axisColor]);
 
   const triggerDownload = (filename: string, content: string, mime: string) => {
     const blob = new Blob([content], { type: mime });

@@ -945,12 +945,17 @@ const PersistedTaxAssessmentBar: React.FC<{
   currency: string;
   isArabic: boolean;
 }> = ({ moduleType, selectedEntity, currency, isArabic }) => {
-  const { isAuthenticated, apiFetch } = useWorkspace();
+  const { isAuthenticated, apiFetch, canPerform } = useWorkspace();
   const [assessments, setAssessments] = useState<any[]>([]);
   const [period, setPeriod] = useState('2026-Q3');
   const [taxableAmount, setTaxableAmount] = useState('500000');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [filingAsmId, setFilingAsmId] = useState<string | null>(null);
+  const [filingRef, setFilingRef] = useState('');
+  const [ackRef, setAckRef] = useState('');
+  const [filingOutcome, setFilingOutcome] = useState('ACCEPTED');
 
   const taxType = moduleType === 'cit' ? 'CIT' : moduleType === 'wht' ? 'WHT' : 'VAT';
 
@@ -1006,6 +1011,31 @@ const PersistedTaxAssessmentBar: React.FC<{
     }
   };
 
+  const postAssessmentAction = async (asmId: string, action: string, body?: Record<string, unknown>) => {
+    setBusy(true);
+    setMsg(null);
+    setErr(null);
+    try {
+      const res = await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body || {}),
+      });
+      const b = await res.json().catch(() => null);
+      if (!res.ok || !b?.success) {
+        setErr(b?.error?.message || 'Assessment action failed.');
+        return false;
+      }
+      setMsg(`Assessment ${b.data?.status || 'updated'} successfully.`);
+      await loadAssessments();
+      return true;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const canReview = canPerform('tax.review');
+
   return (
     <Card
       title={isArabic ? 'التقييم الضريبي المحفوظ (Server Engine)' : `Persisted ${taxType} Tax Assessments`}
@@ -1025,19 +1055,100 @@ const PersistedTaxAssessmentBar: React.FC<{
             {busy ? 'Calculating...' : `Create & Calculate ${taxType} Assessment`}
           </Button>
         </form>
-        {msg && <div className="text-emerald-700 font-medium">{msg}</div>}
+        {msg && <div className="text-[var(--status-success-fg)] font-medium">{msg}</div>}
+        {err && <div className="text-[var(--status-critical-fg)] font-medium">{err}</div>}
         {assessments.length > 0 && (
           <div className="divide-y divide-[var(--color-border)] border border-[var(--color-border)] rounded-md">
             {assessments.slice(0, 5).map((a) => (
-              <div key={a.id} className="px-3 py-2 flex items-center justify-between gap-2">
-                <div>
-                  <span className="font-mono font-semibold">{a.taxPeriod}</span>
-                  <span className="text-[var(--color-text-muted)] ms-2">Rule: {a.ruleVersion || 'Pending'}</span>
+              <div key={a.id} className="px-3 py-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-mono font-semibold">{a.taxPeriod}</span>
+                    <span className="text-[var(--color-text-muted)] ms-2">Rule: {a.ruleVersion || 'Pending'}</span>
+                  </div>
+                  <div className="flex items-center gap-3 font-mono">
+                    <span>{a.calculationResult?.netTaxPayableFormatted ? `${a.calculationResult.netTaxPayableFormatted} ${a.calculationResult.currency}` : '—'}</span>
+                    <span className="px-1.5 py-0.5 rounded bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[10px]">{a.status}</span>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 font-mono">
-                  <span>{a.calculationResult?.netTaxPayableFormatted ? `${a.calculationResult.netTaxPayableFormatted} ${a.calculationResult.currency}` : '—'}</span>
-                  <span className="px-1.5 py-0.5 rounded bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[10px]">{a.status}</span>
-                </div>
+                {canReview && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {(a.status === 'CALCULATED' || a.status === 'IN_REVIEW') && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void postAssessmentAction(a.id, 'review', { decision: 'APPROVED' })}
+                      >
+                        {isArabic ? 'اعتماد' : 'Approve'}
+                      </Button>
+                    )}
+                    {a.status === 'APPROVED' && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => void postAssessmentAction(a.id, 'prepare-filing')}
+                      >
+                        {isArabic ? 'تحضير الإيداع' : 'Prepare Filing'}
+                      </Button>
+                    )}
+                    {a.status === 'FILING_PREPARED' && filingAsmId !== a.id && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={busy}
+                        onClick={() => {
+                          setFilingAsmId(a.id);
+                          setFilingRef('');
+                          setAckRef('');
+                          setFilingOutcome('ACCEPTED');
+                        }}
+                      >
+                        {isArabic ? 'تسجيل نتيجة الإيداع' : 'Record Filing'}
+                      </Button>
+                    )}
+                  </div>
+                )}
+                {filingAsmId === a.id && (
+                  <form
+                    className="flex flex-wrap items-end gap-2 pt-1 border-t border-[var(--color-border)]"
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      const ok = await postAssessmentAction(a.id, 'record-filing', {
+                        filingReference: filingRef.trim(),
+                        authorityAckRef: ackRef.trim(),
+                        outcome: filingOutcome,
+                      });
+                      if (ok) setFilingAsmId(null);
+                    }}
+                  >
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--color-text-secondary)]">Filing Ref</span>
+                      <input value={filingRef} onChange={(e) => setFilingRef(e.target.value)} className="h-8 px-2.5 input-enterprise text-xs w-36" required />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--color-text-secondary)]">Authority Ack Ref</span>
+                      <input value={ackRef} onChange={(e) => setAckRef(e.target.value)} className="h-8 px-2.5 input-enterprise text-xs w-36" required />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-[var(--color-text-secondary)]">Outcome</span>
+                      <select value={filingOutcome} onChange={(e) => setFilingOutcome(e.target.value)} className="h-8 px-2 input-enterprise text-xs">
+                        <option value="ACCEPTED">ACCEPTED</option>
+                        <option value="REJECTED">REJECTED</option>
+                      </select>
+                    </label>
+                    <Button type="submit" variant="primary" size="sm" disabled={busy}>
+                      {isArabic ? 'تأكيد' : 'Confirm'}
+                    </Button>
+                    <Button type="button" variant="ghost" size="sm" onClick={() => setFilingAsmId(null)}>
+                      {isArabic ? 'إلغاء' : 'Cancel'}
+                    </Button>
+                  </form>
+                )}
               </div>
             ))}
           </div>

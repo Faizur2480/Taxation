@@ -25,6 +25,7 @@ import { GCC_COUNTRY_CONFIGS } from '../../data/consultancyData';
 import { Language } from '../../i18n/translations';
 import { EChartsWrapper } from '../charts/EChartsWrapper';
 import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
 
 interface ClientPortalViewProps {
   client: ConsultancyClient;
@@ -81,44 +82,47 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
     setRequestText('');
   };
 
+  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+  const surfaceColor = isDark ? COLOR_TOKENS.palette.dark.surface : COLOR_TOKENS.palette.light.surface;
+
   const clientStatusDonutOption = useMemo<echarts.EChartsOption>(() => {
     const completed = requestsList.filter((r) => r.status.includes('COMPLETED')).length;
     const review = requestsList.filter((r) => r.status.includes('REVIEW')).length;
     const pending = Math.max(0, requestsList.length - completed - review);
     return {
-      tooltip: { trigger: 'item', backgroundColor: '#10233F', borderColor: '#B8862B', borderWidth: 1, textStyle: { color: '#FFFFFF', fontSize: 11.5 } },
-      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 10.5 } },
+      tooltip: { trigger: 'item', backgroundColor: chartTokens.tooltipBg, borderColor: chartTokens.tooltipBorder, borderWidth: 1, textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 } },
+      legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: chartTokens.axis, fontSize: 10.5 } },
       series: [{
         type: 'pie',
         radius: ['48%', '72%'],
         center: ['50%', '42%'],
         label: { show: false },
-        itemStyle: { borderColor: isDark ? '#0F172A' : '#FFFFFF', borderWidth: 2 },
+        itemStyle: { borderColor: surfaceColor, borderWidth: 2 },
         data: [
-          { value: completed, name: isArabic ? 'مكتمل' : 'Completed', itemStyle: { color: '#1E7E5A' } },
-          { value: review, name: isArabic ? 'قيد المراجعة' : 'Under Review', itemStyle: { color: '#B8862B' } },
-          { value: pending, name: isArabic ? 'بانتظار الفرز' : 'Submitted', itemStyle: { color: '#10233F' } },
+          { value: completed, name: isArabic ? 'مكتمل' : 'Completed', itemStyle: { color: chartTokens.positive } },
+          { value: review, name: isArabic ? 'قيد المراجعة' : 'Under Review', itemStyle: { color: chartTokens.secondary } },
+          { value: pending, name: isArabic ? 'بانتظار الفرز' : 'Submitted', itemStyle: { color: chartTokens.primary } },
         ].filter((d) => d.value > 0),
       }],
     };
-  }, [requestsList, isDark, isArabic]);
+  }, [requestsList, chartTokens, surfaceColor, isArabic]);
 
   const clientFilingsBarOption = useMemo<echarts.EChartsOption>(() => {
     const mods = client.taxTypes && client.taxTypes.length > 0 ? client.taxTypes : ['VAT', 'CIT', 'WHT'];
     return {
-      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: '#10233F', borderColor: '#B8862B', borderWidth: 1, textStyle: { color: '#FFFFFF', fontSize: 11.5 } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, backgroundColor: chartTokens.tooltipBg, borderColor: chartTokens.tooltipBorder, borderWidth: 1, textStyle: { color: chartTokens.tooltipText, fontSize: 11.5 } },
       grid: { left: 10, right: 10, top: 18, bottom: 8, containLabel: true },
-      xAxis: { type: 'category', data: mods, axisLabel: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 11, fontWeight: 600 }, axisTick: { show: false } },
-      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: isDark ? '#A6B5C9' : '#5B6B82', fontSize: 10.5 }, splitLine: { lineStyle: { color: isDark ? 'rgba(49,78,112,0.4)' : '#EAE5DA' } } },
+      xAxis: { type: 'category', data: mods, axisLabel: { color: chartTokens.axis, fontSize: 11, fontWeight: 600 }, axisTick: { show: false } },
+      yAxis: { type: 'value', minInterval: 1, axisLabel: { color: chartTokens.axis, fontSize: 10.5 }, splitLine: { lineStyle: { color: chartTokens.grid } } },
       series: [{
         name: isArabic ? 'إقرارات سنوية' : 'Annual Filings',
         type: 'bar',
         barMaxWidth: 28,
-        itemStyle: { color: '#10233F', borderRadius: [3, 3, 0, 0] },
+        itemStyle: { color: chartTokens.primary, borderRadius: [3, 3, 0, 0] },
         data: mods.map((m) => (m === 'WHT' ? 12 : m === 'VAT' ? 4 : 1)),
       }],
     };
-  }, [client.taxTypes, isDark, isArabic]);
+  }, [client.taxTypes, chartTokens, isArabic]);
 
   return (
     <div className="space-y-6">

@@ -256,6 +256,18 @@ function AppContent() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  const mainCanvasRef = React.useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = mainCanvasRef.current;
+    if (!el) return;
+    if (isMobileSidebarOpen) {
+      el.setAttribute('inert', '');
+    } else {
+      el.removeAttribute('inert');
+    }
+  }, [isMobileSidebarOpen]);
+
   // Wait for silent HttpOnly cookie session restoration before rendering AuthGate
   if (isRestoringSession) {
     return (
@@ -685,7 +697,11 @@ function AppContent() {
           />
 
           {/* Main App Canvas */}
-          <div className="flex-1 flex flex-col min-w-0">
+          <div
+            ref={mainCanvasRef}
+            aria-hidden={isMobileSidebarOpen || undefined}
+            className="flex-1 flex flex-col min-w-0"
+          >
             {/* Top Navigation */}
             <TopNav
               currentOrg={currentOrg}
@@ -703,6 +719,7 @@ function AppContent() {
               onNavigate={(route) => navigate(route)}
               currentLang={currentLang}
               onToggleLang={toggleLang}
+              isMobileSidebarOpen={isMobileSidebarOpen}
               onOpenMobileSidebar={() => setIsMobileSidebarOpen(true)}
               onOpenCommandPalette={() => setIsCommandPaletteOpen(true)}
             />

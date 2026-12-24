@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { AppRoute } from '../../types/navigation';
 import { GCCCountry } from '../../types/architecture';
@@ -80,8 +80,36 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
   onNavigate,
 }) => {
   const isAr = currentLang === 'ar';
-  const { workspace } = useWorkspace();
+  const { workspace, isAuthenticated, apiFetch, canPerform } = useWorkspace();
   const reportingCurrency = workspace.reportingCurrency.isoCode || 'USD';
+  const liveMode = isAuthenticated && canPerform('tax.read');
+  const [liveObligations, setLiveObligations] = useState<any[] | null>(null);
+
+  useEffect(() => {
+    if (!liveMode) return;
+    let active = true;
+    void apiFetch('/api/v1/e2e/compliance/obligations')
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (active && res.ok && body?.success && Array.isArray(body.data)) {
+          setLiveObligations(body.data);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [liveMode, apiFetch]);
+
+  const filteredLive = useMemo(
+    () =>
+      (liveObligations || []).filter(
+        (o) => selectedCountry === 'ALL' || String(o.jurisdiction || '').toUpperCase() === selectedCountry
+      ),
+    [liveObligations, selectedCountry]
+  );
+
+  const liveIsClosed = (s: string) => s === 'FILED' || s === 'PAID_RECONCILED';
 
   const data = useMemo(
     () =>
@@ -116,28 +144,53 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
       />
 
       <MetricStrip
-        items={[
-          {
-            label: isAr ? 'إجمالي التعرض الضريبي' : 'Consolidated Tax Exposure',
-            value: <CurrencyAmount amount={data.summary.totalTaxExposure} currency={reportingCurrency} decimals={0} />,
-            tone: 'brand',
-          },
-          {
-            label: isAr ? 'نسبة الامتثال' : 'Compliance Score',
-            value: `${data.summary.complianceScorePct}%`,
-            tone: 'positive',
-          },
-          {
-            label: isAr ? 'المواعيد القادمة' : 'Open Obligations',
-            value: data.summary.upcomingDeadlinesCount,
-            tone: data.summary.upcomingDeadlinesCount > 0 ? 'warning' : 'positive',
-          },
-          {
-            label: isAr ? 'مراجعات حرجة' : 'Critical Reviews',
-            value: data.summary.criticalReviewCount,
-            tone: data.summary.criticalReviewCount > 0 ? 'critical' : 'positive',
-          },
-        ]}
+        items={
+          liveMode && liveObligations !== null
+            ? [
+                {
+                  label: isAr ? 'الالتزامات المفتوحة' : 'Open Obligations',
+                  value: filteredLive.filter((o) => !liveIsClosed(o.status)).length,
+                  tone: 'brand',
+                },
+                {
+                  label: isAr ? 'مستحقة خلال 7 أيام' : 'Due Within 7 Days',
+                  value: filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue >= 0 && o.daysUntilDue <= 7).length,
+                  tone: 'warning',
+                },
+                {
+                  label: isAr ? 'متأخرة' : 'Overdue',
+                  value: filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0).length,
+                  tone: filteredLive.some((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0) ? 'critical' : 'positive',
+                },
+                {
+                  label: isAr ? 'تم الإيداع' : 'Filed / Reconciled',
+                  value: filteredLive.filter((o) => liveIsClosed(o.status)).length,
+                  tone: 'positive',
+                },
+              ]
+            : [
+                {
+                  label: isAr ? 'إجمالي التعرض الضريبي' : 'Consolidated Tax Exposure',
+                  value: <CurrencyAmount amount={data.summary.totalTaxExposure} currency={reportingCurrency} decimals={0} />,
+                  tone: 'brand',
+                },
+                {
+                  label: isAr ? 'نسبة الامتثال' : 'Compliance Score',
+                  value: `${data.summary.complianceScorePct}%`,
+                  tone: 'positive',
+                },
+                {
+                  label: isAr ? 'المواعيد القادمة' : 'Open Obligations',
+                  value: data.summary.upcomingDeadlinesCount,
+                  tone: data.summary.upcomingDeadlinesCount > 0 ? 'warning' : 'positive',
+                },
+                {
+                  label: isAr ? 'مراجعات حرجة' : 'Critical Reviews',
+                  value: data.summary.criticalReviewCount,
+                  tone: data.summary.criticalReviewCount > 0 ? 'critical' : 'positive',
+                },
+              ]
+        }
       />
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -168,47 +221,99 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
 
       <Card
         title={isAr ? 'الالتزامات والإقرارات القادمة' : 'Upcoming Statutory Obligations'}
-        subtitle={isAr ? 'مرتبة حسب تاريخ الاستحقاق' : 'Ordered by statutory deadline'}
+        subtitle={
+          liveMode && liveObligations !== null
+            ? isAr
+              ? 'بيانات مباشرة من سجل الامتثال المحفوظ'
+              : 'Live data from the persisted compliance register'
+            : isAr
+              ? 'مرتبة حسب تاريخ الاستحقاق'
+              : 'Ordered by statutory deadline'
+        }
         padding="none"
       >
         <div className="overflow-x-auto">
-          <table className="w-full text-xs text-start border-collapse">
-            <thead>
-              <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
-                <th className="py-2.5 px-4 text-start">{isAr ? 'الالتزام / الجهة' : 'Obligation / Authority'}</th>
-                <th className="py-2.5 px-4 text-start">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</th>
-                <th className="py-2.5 px-4 text-end">{isAr ? 'المبلغ المقدر' : 'Estimated Amount'}</th>
-                <th className="py-2.5 px-4 text-end">{isAr ? 'المخاطرة' : 'Risk'}</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--color-border)]">
-              {data.upcomingObligations.map((obl) => (
-                <tr key={obl.id} className="hover:bg-[var(--color-surface-elevated)]/60">
-                  <td className="py-2.5 px-4">
-                    <div className="font-medium text-[var(--color-text-primary)]">
-                      {isAr ? obl.titleAr : obl.titleEn}
-                    </div>
-                    <div className="text-[11px] text-[var(--color-text-muted)]">
-                      {obl.authority} · {obl.entityName}
-                    </div>
-                  </td>
-                  <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap">
-                    {obl.dueDate} · {obl.daysRemaining}d
-                  </td>
-                  <td className="py-2.5 px-4 text-end">
-                    <CurrencyAmount amount={obl.estimatedAmount} currency={obl.currency} decimals={0} />
-                  </td>
-                  <td className="py-2.5 px-4 text-end whitespace-nowrap">
-                    <StatusBadge
-                      size="compact"
-                      status={obl.riskLevel === 'HIGH' ? 'overdue' : obl.riskLevel === 'MEDIUM' ? 'pending' : 'approved'}
-                      label={obl.riskLevel}
-                    />
-                  </td>
+          {liveMode && liveObligations !== null ? (
+            <table className="w-full text-xs text-start border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  <th className="py-2.5 px-4 text-start">{isAr ? 'الالتزام / الجهة' : 'Obligation / Authority'}</th>
+                  <th className="py-2.5 px-4 text-start">{isAr ? 'الاختصاص' : 'Jurisdiction'}</th>
+                  <th className="py-2.5 px-4 text-start">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</th>
+                  <th className="py-2.5 px-4 text-end">{isAr ? 'الحالة' : 'Status'}</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {filteredLive.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-6 px-4 text-center text-[var(--color-text-muted)]">
+                      {isAr ? 'لا توجد التزامات مسجلة.' : 'No persisted obligations found.'}
+                    </td>
+                  </tr>
+                )}
+                {filteredLive.slice(0, 12).map((o) => (
+                  <tr key={o.id} className="hover:bg-[var(--color-surface-elevated)]/60">
+                    <td className="py-2.5 px-4">
+                      <div className="font-medium text-[var(--color-text-primary)]">{o.obligation_name}</div>
+                      <div className="text-[11px] text-[var(--color-text-muted)]">
+                        {o.legal_name_en || o.legal_entity_id} · {o.tax_type}
+                        {o.period_code ? ` · ${o.period_code}` : ''}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono">{o.jurisdiction}</td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                      {o.due_date} · {o.daysUntilDue}d
+                    </td>
+                    <td className="py-2.5 px-4 text-end whitespace-nowrap">
+                      <StatusBadge
+                        size="compact"
+                        status={liveIsClosed(o.status) ? 'approved' : o.daysUntilDue < 0 ? 'overdue' : 'pending'}
+                        label={o.status}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <table className="w-full text-xs text-start border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
+                  <th className="py-2.5 px-4 text-start">{isAr ? 'الالتزام / الجهة' : 'Obligation / Authority'}</th>
+                  <th className="py-2.5 px-4 text-start">{isAr ? 'تاريخ الاستحقاق' : 'Due Date'}</th>
+                  <th className="py-2.5 px-4 text-end">{isAr ? 'المبلغ المقدر' : 'Estimated Amount'}</th>
+                  <th className="py-2.5 px-4 text-end">{isAr ? 'المخاطرة' : 'Risk'}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--color-border)]">
+                {data.upcomingObligations.map((obl) => (
+                  <tr key={obl.id} className="hover:bg-[var(--color-surface-elevated)]/60">
+                    <td className="py-2.5 px-4">
+                      <div className="font-medium text-[var(--color-text-primary)]">
+                        {isAr ? obl.titleAr : obl.titleEn}
+                      </div>
+                      <div className="text-[11px] text-[var(--color-text-muted)]">
+                        {obl.authority} · {obl.entityName}
+                      </div>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                      {obl.dueDate} · {obl.daysRemaining}d
+                    </td>
+                    <td className="py-2.5 px-4 text-end">
+                      <CurrencyAmount amount={obl.estimatedAmount} currency={obl.currency} decimals={0} />
+                    </td>
+                    <td className="py-2.5 px-4 text-end whitespace-nowrap">
+                      <StatusBadge
+                        size="compact"
+                        status={obl.riskLevel === 'HIGH' ? 'overdue' : obl.riskLevel === 'MEDIUM' ? 'pending' : 'approved'}
+                        label={obl.riskLevel}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </Card>
     </div>

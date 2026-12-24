@@ -631,7 +631,7 @@ export const EnterpriseControlsPanel: React.FC<EnterpriseControlsPanelProps> = (
                   <td className="py-2 px-4">
                     {check ? (
                       <span className="inline-flex items-center gap-1 font-mono text-[11px]">
-                        {check.intact ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> : <ShieldAlert className="w-3.5 h-3.5 text-red-600" />}
+                        {check.intact ? <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success-fg)]" /> : <ShieldAlert className="w-3.5 h-3.5 text-[var(--status-critical-fg)]" />}
                         {check.intact ? 'SHA-256 MATCH' : 'MISMATCH'}
                       </span>
                     ) : (

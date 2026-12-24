@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Shield,
   ShieldCheck,
@@ -545,8 +545,8 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
   if (loading && !overview) {
     return (
-      <div className="p-8 flex items-center justify-center gap-3 text-slate-600">
-        <RefreshCw className="w-5 h-5 animate-spin text-[#B8862B]" />
+      <div className="p-8 flex items-center justify-center gap-3 text-[var(--color-text-secondary)]">
+        <RefreshCw className="w-5 h-5 animate-spin text-[var(--accent)]" />
         <span className="text-sm font-medium">{isArabic ? 'جاري تحميل مصفوفة الصلاحيات...' : 'Loading Role & Access Management...'}</span>
       </div>
     );
@@ -555,13 +555,13 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
   if (error || !overview) {
     return (
       <div className="p-6 max-w-3xl mx-auto">
-        <div className="rounded-xl border border-amber-200 bg-amber-50 p-5 flex items-start gap-3">
-          <AlertTriangle className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+        <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] p-5 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-[var(--status-warning-fg)] shrink-0 mt-0.5" />
           <div>
-            <h2 className="font-display text-sm font-bold text-[#10233F]">
+            <h2 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
               {isArabic ? 'الوصول مقيد إلى إدارة الصلاحيات' : 'Access Management Restricted'}
             </h2>
-            <p className="text-xs text-slate-700 mt-1">{error}</p>
+            <p className="text-xs text-[var(--color-text-secondary)] mt-1">{error}</p>
           </div>
         </div>
       </div>
@@ -571,16 +571,16 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
   return (
     <div className="p-5 md:p-6 max-w-[1440px] mx-auto space-y-5">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-4">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-[var(--color-border)] pb-4">
         <div>
-          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[#B8862B]">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--brand-gold-text)]">
             <Shield className="w-3.5 h-3.5" />
             <span>{isArabic ? 'حوكمة الوصول والصلاحيات' : 'Enterprise Access Governance'}</span>
           </div>
-          <h1 className="font-display text-xl md:text-2xl font-bold text-[#10233F] mt-0.5">
+          <h1 className="font-display text-xl md:text-2xl font-bold text-[var(--color-text-primary)] mt-0.5">
             {isArabic ? 'إدارة الأدوار والصلاحيات حسب الدولة' : 'Role & Access Management'}
           </h1>
-          <p className="text-xs text-slate-600 mt-1">
+          <p className="text-xs text-[var(--color-text-secondary)] mt-1">
             {isArabic
               ? 'إدارة المشرف الأعلى للمنصة، والأدوار الخاصة بكل دولة خليجية، ونطاقات العملاء والتعاقدات، والاشتراكات.'
               : 'Global platform administration, country-wise GCC role catalogues, module subscriptions, and client/engagement scoping.'}
@@ -592,7 +592,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             <select
               value={selectedTenantId}
               onChange={(e) => setSelectedTenantId(e.target.value)}
-              className="h-9 rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-[#10233F]"
+              className="h-9 rounded-lg border border-[var(--color-border-strong)] bg-white px-3 text-xs font-medium text-[var(--color-text-primary)]"
             >
               {overview.tenants.map((t) => (
                 <option key={t.id} value={t.id}>
@@ -604,7 +604,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
           <button
             type="button"
             onClick={() => void loadOverview()}
-            className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-medium text-[#10233F] inline-flex items-center gap-1.5 cursor-pointer"
+            className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-white hover:bg-[var(--color-surface-elevated)] text-xs font-medium text-[var(--color-text-primary)] inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>{isArabic ? 'تحديث' : 'Refresh'}</span>
@@ -617,12 +617,12 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
         <div
           className={`rounded-lg px-4 py-2.5 text-xs font-medium flex items-center justify-between border ${
             toast.kind === 'success'
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-              : 'bg-rose-50 border-rose-200 text-rose-900'
+              ? 'bg-[var(--status-success-bg)] border-[var(--status-success-border)] text-[var(--status-success-fg)]'
+              : 'bg-[var(--status-critical-bg)] border-[var(--status-critical-border)] text-[var(--status-critical-fg)]'
           }`}
         >
           <span className="flex items-center gap-2">
-            {toast.kind === 'success' ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <AlertTriangle className="w-4 h-4 text-rose-600" />}
+            {toast.kind === 'success' ? <CheckCircle2 className="w-4 h-4 text-[var(--status-success-fg)]" /> : <AlertTriangle className="w-4 h-4 text-[var(--status-critical-fg)]" />}
             {toast.msg}
           </span>
           <button type="button" onClick={() => setToast(null)} className="opacity-70 hover:opacity-100 cursor-pointer">
@@ -632,7 +632,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
       )}
 
       {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200">
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--color-border)]">
         {([
           { id: 'catalogue', labelEn: 'Roles & Country Catalogue', labelAr: 'الأدوار والدول', icon: ShieldCheck },
           { id: 'assignments', labelEn: 'User Assignments', labelAr: 'تعيينات المستخدمين', icon: Users },
@@ -648,8 +648,8 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
               onClick={() => setActiveTab(tab.id)}
               className={`px-3.5 py-2.5 text-xs font-semibold inline-flex items-center gap-2 border-b-2 transition-colors cursor-pointer ${
                 active
-                  ? 'border-[#B8862B] text-[#10233F]'
-                  : 'border-transparent text-slate-500 hover:text-[#10233F]'
+                  ? 'border-[var(--accent)] text-[var(--color-text-primary)]'
+                  : 'border-transparent text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -664,25 +664,25 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
         <div className="space-y-5">
           {/* A. Standalone Platform Super Admin Card */}
           {overview.platformRole && (
-            <div className="rounded-xl bg-gradient-to-br from-[#10233F] via-[#152D52] to-[#0D1C33] text-white p-5 border border-[#1E3B66] shadow-sm">
+            <div className="rounded-xl bg-[var(--sidebar-bg)] text-white p-5 border border-[var(--sidebar-border)] shadow-sm">
               <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
                 <div className="space-y-1.5 max-w-2xl">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[#B8862B]/25 border border-[#B8862B]/50 text-[#F2CF88] text-[10.5px] font-semibold uppercase tracking-wide">
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--sidebar-surface)] border border-[var(--sidebar-border)] text-[var(--sidebar-accent)] text-[10.5px] font-semibold uppercase tracking-wide">
                       <Globe className="w-3 h-3" />
                       {isArabic ? 'نطاق المنصة العالمية' : 'Global Platform Scope'}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-white/10 text-[10.5px] font-mono text-slate-200">
+                    <span className="px-2 py-0.5 rounded bg-white/10 text-[10.5px] font-mono text-[var(--sidebar-text)]">
                       {overview.platformRole.roleCode}
                     </span>
                   </div>
                   <h2 className="font-display text-lg font-bold">
                     {isArabic ? overview.platformRole.nameAr : overview.platformRole.nameEn}
                   </h2>
-                  <p className="text-xs text-[#C6D4E6] leading-relaxed">
+                  <p className="text-xs text-[var(--sidebar-text)] leading-relaxed">
                     {overview.platformRole.description}
                   </p>
-                  <div className="pt-1 flex items-center gap-1.5 text-[11px] text-[#F2CF88]">
+                  <div className="pt-1 flex items-center gap-1.5 text-[11px] text-[var(--sidebar-accent)]">
                     <Lock className="w-3.5 h-3.5 shrink-0" />
                     <span>
                       {isArabic
@@ -696,22 +696,22 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                   <div className="grid grid-cols-3 gap-3 text-center">
                     <div className="rounded-lg bg-white/10 px-3 py-2">
                       <div className="font-mono text-base font-bold text-white">{overview.platformRole.tenantCount}</div>
-                      <div className="text-[10px] text-[#B8C7D9]">{isArabic ? 'المؤسسات' : 'Tenants'}</div>
+                      <div className="text-[10px] text-[var(--sidebar-text-muted)]">{isArabic ? 'المؤسسات' : 'Tenants'}</div>
                     </div>
                     <div className="rounded-lg bg-white/10 px-3 py-2">
                       <div className="font-mono text-base font-bold text-white">{overview.platformRole.activeCountryCount}</div>
-                      <div className="text-[10px] text-[#B8C7D9]">{isArabic ? 'الدول' : 'Countries'}</div>
+                      <div className="text-[10px] text-[var(--sidebar-text-muted)]">{isArabic ? 'الدول' : 'Countries'}</div>
                     </div>
                     <div className="rounded-lg bg-white/10 px-3 py-2">
-                      <div className="font-mono text-base font-bold text-[#F2CF88]">{overview.platformRole.permissionCount}</div>
-                      <div className="text-[10px] text-[#B8C7D9]">{isArabic ? 'الصلاحيات' : 'Perms'}</div>
+                      <div className="font-mono text-base font-bold text-[var(--sidebar-accent)]">{overview.platformRole.permissionCount}</div>
+                      <div className="text-[10px] text-[var(--sidebar-text-muted)]">{isArabic ? 'الصلاحيات' : 'Perms'}</div>
                     </div>
                   </div>
                   <div className="flex flex-col gap-1.5">
                     <button
                       type="button"
                       onClick={() => void openPermissionEditor(overview.platformRole!.id)}
-                      className="px-3.5 py-2 rounded-lg bg-[#B8862B] hover:bg-[#A17422] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="px-3.5 py-2 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-xs font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Sliders className="w-3.5 h-3.5" />
                       <span>{overview.platformRole.canManage ? (isArabic ? 'تعديل الصلاحيات' : 'Edit Permissions') : (isArabic ? 'عرض الصلاحيات' : 'View Permissions')}</span>
@@ -735,7 +735,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
           {/* Category filter bar */}
           <div className="flex items-center justify-between flex-wrap gap-2">
             <div className="flex items-center gap-1.5 text-xs">
-              <span className="text-slate-500 font-medium me-1">{isArabic ? 'فئة الدور:' : 'Filter Role Category:'}</span>
+              <span className="text-[var(--color-text-muted)] font-medium me-1">{isArabic ? 'فئة الدور:' : 'Filter Role Category:'}</span>
               {(['ALL', 'FIRM', 'CLIENT'] as const).map((cat) => (
                 <button
                   key={cat}
@@ -743,8 +743,8 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                   onClick={() => setCategoryFilter(cat)}
                   className={`px-2.5 py-1 rounded-md border text-[11px] font-semibold cursor-pointer ${
                     categoryFilter === cat
-                      ? 'bg-[#10233F] border-[#10233F] text-white'
-                      : 'bg-white border-slate-300 text-slate-600 hover:bg-slate-50'
+                      ? 'bg-[var(--primary)] border-[var(--primary)] text-[var(--primary-foreground)]'
+                      : 'bg-white border-[var(--color-border-strong)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-elevated)]'
                   }`}
                 >
                   {cat === 'ALL' ? (isArabic ? 'الكل' : 'All') : cat === 'FIRM' ? (isArabic ? 'أدوار المكتب' : 'Firm Roles') : (isArabic ? 'أدوار العميل' : 'Client Roles')}
@@ -755,15 +755,15 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
               <button
                 type="button"
                 onClick={() => setExpandedCountries({ AE: true, SA: true, QA: true, BH: true, OM: true, KW: true })}
-                className="text-[#10233F] hover:underline font-medium cursor-pointer"
+                className="text-[var(--color-text-primary)] hover:underline font-medium cursor-pointer"
               >
                 {isArabic ? 'توسيع الكل' : 'Expand All'}
               </button>
-              <span className="text-slate-300">|</span>
+              <span className="text-[var(--color-border)]">|</span>
               <button
                 type="button"
                 onClick={() => setExpandedCountries({ AE: false, SA: false, QA: false, BH: false, OM: false, KW: false })}
-                className="text-slate-600 hover:underline font-medium cursor-pointer"
+                className="text-[var(--color-text-secondary)] hover:underline font-medium cursor-pointer"
               >
                 {isArabic ? 'طي الكل' : 'Collapse All'}
               </button>
@@ -778,7 +778,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 (r) => categoryFilter === 'ALL' || r.category === categoryFilter
               );
               return (
-                <div key={country.code} className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs">
+                <div key={country.code} className="rounded-xl border border-[var(--color-border)] bg-white overflow-hidden shadow-xs">
                   <div
                     role="button"
                     tabIndex={0}
@@ -789,37 +789,37 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                         setExpandedCountries((p) => ({ ...p, [country.code]: !p[country.code] }));
                       }
                     }}
-                    className="w-full px-4 py-3.5 bg-slate-50/80 hover:bg-slate-50 flex flex-wrap items-center justify-between gap-3 cursor-pointer"
+                    className="w-full px-4 py-3.5 bg-[var(--color-surface-elevated)] hover:bg-[var(--color-surface-elevated)] flex flex-wrap items-center justify-between gap-3 cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      {isExpanded ? <ChevronDown className="w-4 h-4 text-[#10233F]" /> : <ChevronRight className="w-4 h-4 text-slate-400 rtl:rotate-180" />}
+                      {isExpanded ? <ChevronDown className="w-4 h-4 text-[var(--color-text-primary)]" /> : <ChevronRight className="w-4 h-4 text-[var(--color-text-muted)] rtl:rotate-180" />}
                       <CountryFlagIcon code={country.code} size="md" decorative />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
-                          <h3 className="font-display text-sm font-bold text-[#10233F]">
+                          <h3 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
                             {isArabic ? country.nameAr : country.nameEn}
                           </h3>
-                          <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-[#10233F]/10 text-[#10233F]">
+                          <span className="font-mono text-[10.5px] font-semibold px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--color-text-primary)]">
                             {country.code}
                           </span>
-                          <span className="text-[11px] text-slate-500">{country.taxAuthority}</span>
+                          <span className="text-[11px] text-[var(--color-text-muted)]">{country.taxAuthority}</span>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2 mt-1 text-[10.5px] text-slate-600">
-                          {country.vatEnabled && <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium">VAT</span>}
-                          {country.citEnabled && <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-800 border border-blue-200 font-medium">CIT</span>}
-                          {country.zakatEnabled && <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-medium">Zakat</span>}
-                          {country.exciseEnabled && <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 font-medium">Excise</span>}
-                          {country.tpEnabled && <span className="px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-medium">TP</span>}
+                        <div className="flex flex-wrap items-center gap-2 mt-1 text-[10.5px] text-[var(--color-text-secondary)]">
+                          {country.vatEnabled && <span className="px-1.5 py-0.5 rounded bg-[var(--status-success-bg)] text-[var(--status-success-fg)] border border-[var(--status-success-border)] font-medium">VAT</span>}
+                          {country.citEnabled && <span className="px-1.5 py-0.5 rounded bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border border-[var(--status-info-border)] font-medium">CIT</span>}
+                          {country.zakatEnabled && <span className="px-1.5 py-0.5 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)] font-medium">Zakat</span>}
+                          {country.exciseEnabled && <span className="px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--color-text-secondary)] border border-[var(--color-border)] font-medium">Excise</span>}
+                          {country.tpEnabled && <span className="px-1.5 py-0.5 rounded bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border border-[var(--status-info-border)] font-medium">TP</span>}
                         </div>
                       </div>
                     </div>
 
                     <div className="flex items-center gap-3 text-[11px]">
-                      <span className="text-slate-600">
-                        <strong className="font-mono text-[#10233F]">{country.roleCount}</strong> {isArabic ? 'دور' : 'roles'}
+                      <span className="text-[var(--color-text-secondary)]">
+                        <strong className="font-mono text-[var(--color-text-primary)]">{country.roleCount}</strong> {isArabic ? 'دور' : 'roles'}
                       </span>
-                      <span className="text-slate-600">
-                        <strong className="font-mono text-[#10233F]">{country.enabledModuleCount}</strong> {isArabic ? 'وحدة مفعّلة' : 'modules'}
+                      <span className="text-[var(--color-text-secondary)]">
+                        <strong className="font-mono text-[var(--color-text-primary)]">{country.enabledModuleCount}</strong> {isArabic ? 'وحدة مفعّلة' : 'modules'}
                       </span>
                       {country.canManage && (
                         <button
@@ -828,7 +828,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                             e.stopPropagation();
                             setCustomRoleCountry(country.code);
                           }}
-                          className="px-2.5 py-1 rounded-md border border-[#B8862B] text-[#8E651B] hover:bg-[#B8862B]/10 font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          className="px-2.5 py-1 rounded-md border border-[var(--accent)] text-[var(--brand-gold-text)] hover:bg-[var(--accent-soft)] font-semibold inline-flex items-center gap-1 cursor-pointer"
                         >
                           <Plus className="w-3 h-3" />
                           <span>{isArabic ? 'دور مخصص' : 'Custom Role'}</span>
@@ -839,53 +839,53 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
                   {/* C. Compact Role Cards */}
                   {isExpanded && (
-                    <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 border-t border-slate-100">
+                    <div className="p-4 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 border-t border-[var(--color-border)]">
                       {roles.map((role) => (
                         <div
                           key={role.id}
-                          className="rounded-lg border border-slate-200 hover:border-[#B8862B]/60 bg-white p-3.5 flex flex-col justify-between gap-3 transition-colors"
+                          className="rounded-lg border border-[var(--color-border)] hover:border-[var(--accent)]/60 bg-white p-3.5 flex flex-col justify-between gap-3 transition-colors"
                         >
                           <div>
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
-                                <h4 className="font-display text-[13px] font-bold text-[#10233F] truncate">
+                                <h4 className="font-display text-[13px] font-bold text-[var(--color-text-primary)] truncate">
                                   {isArabic ? role.nameAr : role.nameEn}
                                 </h4>
-                                <div className="font-mono text-[10px] text-slate-400 truncate">{role.roleCode}</div>
+                                <div className="font-mono text-[10px] text-[var(--color-text-muted)] truncate">{role.roleCode}</div>
                               </div>
                               <div className="flex items-center gap-1 shrink-0">
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold uppercase ${
                                     role.category === 'CLIENT'
-                                      ? 'bg-sky-50 text-sky-800 border border-sky-200'
-                                      : 'bg-[#10233F]/10 text-[#10233F]'
+                                      ? 'bg-[var(--status-info-bg)] text-[var(--status-info-fg)] border border-[var(--status-info-border)]'
+                                      : 'bg-[var(--surface-muted)] text-[var(--color-text-primary)]'
                                   }`}
                                 >
                                   {role.category}
                                 </span>
-                                <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-slate-100 text-slate-600">
+                                <span className="px-1.5 py-0.5 rounded text-[9.5px] font-mono bg-[var(--surface-muted)] text-[var(--color-text-secondary)]">
                                   {role.scopeLevel}
                                 </span>
                               </div>
                             </div>
-                            <p className="text-[11px] text-slate-600 mt-1.5 line-clamp-2 leading-relaxed">
+                            <p className="text-[11px] text-[var(--color-text-secondary)] mt-1.5 line-clamp-2 leading-relaxed">
                               {role.description}
                             </p>
                           </div>
 
-                          <div className="space-y-2.5 pt-2 border-t border-slate-100">
+                          <div className="space-y-2.5 pt-2 border-t border-[var(--color-border)]">
                             <div className="grid grid-cols-3 gap-2 text-center text-[10.5px]">
-                              <div className="bg-slate-50 rounded py-1">
-                                <span className="font-mono font-bold text-[#10233F]">{role.assignedUserCount}</span>{' '}
-                                <span className="text-slate-500">{isArabic ? 'مستخدم' : 'users'}</span>
+                              <div className="bg-[var(--color-surface-elevated)] rounded py-1">
+                                <span className="font-mono font-bold text-[var(--color-text-primary)]">{role.assignedUserCount}</span>{' '}
+                                <span className="text-[var(--color-text-muted)]">{isArabic ? 'مستخدم' : 'users'}</span>
                               </div>
-                              <div className="bg-slate-50 rounded py-1">
-                                <span className="font-mono font-bold text-[#10233F]">{role.enabledModuleCount}</span>{' '}
-                                <span className="text-slate-500">{isArabic ? 'وحدة' : 'mods'}</span>
+                              <div className="bg-[var(--color-surface-elevated)] rounded py-1">
+                                <span className="font-mono font-bold text-[var(--color-text-primary)]">{role.enabledModuleCount}</span>{' '}
+                                <span className="text-[var(--color-text-muted)]">{isArabic ? 'وحدة' : 'mods'}</span>
                               </div>
-                              <div className="bg-slate-50 rounded py-1">
-                                <span className="font-mono font-bold text-[#B8862B]">{role.permissionCount}</span>{' '}
-                                <span className="text-slate-500">{isArabic ? 'صلاحية' : 'perms'}</span>
+                              <div className="bg-[var(--color-surface-elevated)] rounded py-1">
+                                <span className="font-mono font-bold text-[var(--brand-gold-text)]">{role.permissionCount}</span>{' '}
+                                <span className="text-[var(--color-text-muted)]">{isArabic ? 'صلاحية' : 'perms'}</span>
                               </div>
                             </div>
 
@@ -893,7 +893,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                               <button
                                 type="button"
                                 onClick={() => void openPermissionEditor(role.id)}
-                                className="flex-1 h-8 rounded-md bg-[#10233F] hover:bg-[#19335A] text-white text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                                className="flex-1 h-8 rounded-md bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-[11px] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
                               >
                                 {role.canManage ? <Sliders className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
                                 <span>{role.canManage ? (isArabic ? 'تعديل الصلاحيات' : 'Edit Permissions') : (isArabic ? 'عرض الصلاحيات' : 'View Matrix')}</span>
@@ -901,7 +901,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                               <button
                                 type="button"
                                 onClick={() => void openAssignedUsers(role.id, isArabic ? role.nameAr : role.nameEn, role.countryCode)}
-                                className="h-8 px-2.5 rounded-md border border-slate-300 hover:bg-slate-50 text-[#10233F] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                                className="h-8 px-2.5 rounded-md border border-[var(--color-border-strong)] hover:bg-[var(--color-surface-elevated)] text-[var(--color-text-primary)] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                                 title={isArabic ? 'عرض المستخدمين' : 'View Assigned Users'}
                               >
                                 <Users className="w-3 h-3" />
@@ -923,18 +923,18 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
       {activeTab === 'assignments' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
           {/* Assignment Form */}
-          <form onSubmit={handleAssignUser} className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 space-y-3.5 h-fit">
-            <h3 className="font-display text-sm font-bold text-[#10233F] flex items-center gap-2">
-              <Building2 className="w-4 h-4 text-[#B8862B]" />
+          <form onSubmit={handleAssignUser} className="lg:col-span-4 rounded-xl border border-[var(--color-border)] bg-white p-5 space-y-3.5 h-fit">
+            <h3 className="font-display text-sm font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-[var(--accent)]" />
               <span>{isArabic ? 'تعيين دور ومجال وصول لمستخدم' : 'Assign User Role & Scope'}</span>
             </h3>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">{isArabic ? 'المستخدم' : 'User'}</label>
+              <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">{isArabic ? 'المستخدم' : 'User'}</label>
               <select
                 value={assignForm.userId}
                 onChange={(e) => setAssignForm((p) => ({ ...p, userId: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs bg-white"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs bg-white"
                 required
               >
                 <option value="">{isArabic ? 'اختر مستخدماً...' : 'Select user...'}</option>
@@ -948,7 +948,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">{isArabic ? 'الدولة' : 'Country'}</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">{isArabic ? 'الدولة' : 'Country'}</label>
                 <CountrySelect
                   value={assignForm.countryCode}
                   onChange={(code) => setAssignForm((p) => ({ ...p, countryCode: code, roleId: '', clientIds: [] }))}
@@ -962,12 +962,12 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">{isArabic ? 'النطاق' : 'Scope Level'}</label>
+                <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">{isArabic ? 'النطاق' : 'Scope Level'}</label>
                 <select
                   value={assignForm.scopeType}
                   onChange={(e) => setAssignForm((p) => ({ ...p, scopeType: e.target.value }))}
                   disabled={assignForm.countryCode === 'ALL'}
-                  className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs bg-white disabled:bg-slate-100"
+                  className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs bg-white disabled:bg-[var(--surface-muted)]"
                 >
                   {assignForm.countryCode === 'ALL' ? (
                     <option value="GLOBAL">GLOBAL</option>
@@ -983,11 +983,11 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             </div>
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">{isArabic ? 'الدور' : 'Role'}</label>
+              <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">{isArabic ? 'الدور' : 'Role'}</label>
               <select
                 value={assignForm.roleId}
                 onChange={(e) => setAssignForm((p) => ({ ...p, roleId: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs bg-white"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs bg-white"
                 required
               >
                 <option value="">{isArabic ? 'اختر دوراً...' : 'Select role...'}</option>
@@ -1001,17 +1001,17 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
             {assignForm.countryCode !== 'ALL' && (
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">
                   {isArabic ? 'العملاء المصرح بهم (اختياري للنطاق المحدد)' : 'Authorized Clients (scoped to country)'}
                 </label>
-                <div className="max-h-32 overflow-y-auto rounded-lg border border-slate-200 p-2 space-y-1 bg-slate-50/50">
+                <div className="max-h-32 overflow-y-auto rounded-lg border border-[var(--color-border)] p-2 space-y-1 bg-[var(--color-surface-elevated)]/50">
                   {assignClients.length === 0 ? (
-                    <div className="text-[11px] text-slate-400 py-2 text-center">
+                    <div className="text-[11px] text-[var(--color-text-muted)] py-2 text-center">
                       {isArabic ? 'لا يوجد عملاء مسجلون في هذه الدولة.' : `No clients registered in ${assignForm.countryCode}.`}
                     </div>
                   ) : (
                     assignClients.map((c) => (
-                      <label key={c.id} className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer">
+                      <label key={c.id} className="flex items-center gap-2 text-[11px] text-[var(--color-text-secondary)] cursor-pointer">
                         <input
                           type="checkbox"
                           checked={assignForm.clientIds.includes(c.id)}
@@ -1034,7 +1034,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
             {assignForm.countryCode !== 'ALL' && (
               <div>
-                <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">
                   {isArabic ? 'معرّف التعاقد / الملف (اختياري)' : 'Engagement / Case ID (optional)'}
                 </label>
                 <input
@@ -1042,7 +1042,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                   value={assignForm.engagementId}
                   onChange={(e) => setAssignForm((p) => ({ ...p, engagementId: e.target.value }))}
                   placeholder="ENG-2026-001"
-                  className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs font-mono"
+                  className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs font-mono"
                 />
                 <datalist id="rbac-eng-list">
                   {assignEngagements.map((eng) => (
@@ -1053,35 +1053,35 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             )}
 
             <div>
-              <label className="block text-[11px] font-semibold text-slate-600 mb-1">{isArabic ? 'تاريخ الانتهاء (اختياري)' : 'Expiration Date (optional)'}</label>
+              <label className="block text-[11px] font-semibold text-[var(--color-text-secondary)] mb-1">{isArabic ? 'تاريخ الانتهاء (اختياري)' : 'Expiration Date (optional)'}</label>
               <input
                 type="date"
                 value={assignForm.expiresAt}
                 onChange={(e) => setAssignForm((p) => ({ ...p, expiresAt: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs"
               />
             </div>
 
             <button
               type="submit"
               disabled={assignSaving}
-              className="w-full h-9 rounded-lg bg-[#B8862B] hover:bg-[#A17422] text-white text-xs font-semibold disabled:opacity-60 cursor-pointer"
+              className="w-full h-9 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-xs font-semibold disabled:opacity-60 cursor-pointer"
             >
               {assignSaving ? (isArabic ? 'جاري الحفظ...' : 'Saving...') : (isArabic ? 'حفظ التعيين' : 'Assign Role')}
             </button>
           </form>
 
           {/* Active Assignments Table */}
-          <div className="lg:col-span-8 rounded-xl border border-slate-200 bg-white overflow-hidden">
-            <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-              <h3 className="font-display text-sm font-bold text-[#10233F]">
+          <div className="lg:col-span-8 rounded-xl border border-[var(--color-border)] bg-white overflow-hidden">
+            <div className="px-4 py-3 border-b border-[var(--color-border)] flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold text-[var(--color-text-primary)]">
                 {isArabic ? 'التعيينات النشطة' : 'Active Role Assignments'}
               </h3>
-              <span className="font-mono text-[11px] text-slate-500">{assignments.length}</span>
+              <span className="font-mono text-[11px] text-[var(--color-text-muted)]">{assignments.length}</span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
-                <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+                <thead className="bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] border-b border-[var(--color-border)]">
                   <tr>
                     <th className="text-start px-3 py-2 font-semibold">{isArabic ? 'المستخدم' : 'User'}</th>
                     <th className="text-start px-3 py-2 font-semibold">{isArabic ? 'الدولة' : 'Country'}</th>
@@ -1091,19 +1091,19 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                     <th className="text-end px-3 py-2 font-semibold">{isArabic ? 'إجراء' : 'Action'}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--color-border)]">
                   {assignments.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-slate-400">
+                      <td colSpan={6} className="px-4 py-8 text-center text-[var(--color-text-muted)]">
                         {isArabic ? 'لا توجد تعيينات صريحة بعد.' : 'No explicit RBAC assignments recorded yet. Users currently resolve via legacy bridge.'}
                       </td>
                     </tr>
                   ) : (
                     assignments.map((a) => (
-                      <tr key={a.id} className="hover:bg-slate-50/70">
+                      <tr key={a.id} className="hover:bg-[var(--color-surface-elevated)]">
                         <td className="px-3 py-2.5">
-                          <div className="font-semibold text-[#10233F]">{a.full_name}</div>
-                          <div className="text-[10.5px] text-slate-500">{a.email}</div>
+                          <div className="font-semibold text-[var(--color-text-primary)]">{a.full_name}</div>
+                          <div className="text-[10.5px] text-[var(--color-text-muted)]">{a.email}</div>
                         </td>
                         <td className="px-3 py-2.5 font-mono font-semibold">
                           <span className="inline-flex items-center gap-1.5">
@@ -1112,18 +1112,18 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                           </span>
                         </td>
                         <td className="px-3 py-2.5">
-                          <div className="font-medium text-[#10233F]">{a.role_name_en}</div>
-                          <div className="text-[10px] font-mono text-slate-400">{a.role_code}</div>
+                          <div className="font-medium text-[var(--color-text-primary)]">{a.role_name_en}</div>
+                          <div className="text-[10px] font-mono text-[var(--color-text-muted)]">{a.role_code}</div>
                         </td>
                         <td className="px-3 py-2.5 font-mono text-[10.5px]">{a.scope_type}</td>
-                        <td className="px-3 py-2.5 text-[10.5px] text-slate-600">
+                        <td className="px-3 py-2.5 text-[10.5px] text-[var(--color-text-secondary)]">
                           {a.clients?.length > 0 ? a.clients.map((c: any) => c.legal_name_en || c.client_id).join(', ') : '—'}
                         </td>
                         <td className="px-3 py-2.5 text-end">
                           <button
                             type="button"
                             onClick={() => void handleRevokeAssignment(a.id)}
-                            className="p-1.5 rounded text-rose-600 hover:bg-rose-50 cursor-pointer"
+                            className="p-1.5 rounded text-[var(--status-critical-fg)] hover:bg-[var(--status-critical-bg)] cursor-pointer"
                             title={isArabic ? 'إلغاء' : 'Revoke'}
                           >
                             <Trash2 className="w-3.5 h-3.5" />
@@ -1143,7 +1143,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
       {activeTab === 'modules' && modulesData && (
         <div className="space-y-4">
           {!modulesData.canManageEntitlements && (
-            <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900 flex items-center gap-2">
+            <div className="rounded-lg border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 text-xs text-[var(--status-warning-fg)] flex items-center gap-2">
               <Lock className="w-4 h-4 shrink-0" />
               <span>
                 {isArabic
@@ -1154,14 +1154,14 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
           )}
 
           {modulesData.groups.map((g: any) => (
-            <div key={g.groupName} className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="px-4 py-2.5 bg-[#10233F] text-white text-xs font-bold flex items-center justify-between">
+            <div key={g.groupName} className="rounded-xl border border-[var(--color-border)] bg-white overflow-hidden">
+              <div className="px-4 py-2.5 bg-[var(--sidebar-bg)] text-white text-xs font-bold flex items-center justify-between">
                 <span>{isArabic ? g.groupLabelAr : g.groupName}</span>
-                <span className="font-mono text-[10.5px] text-[#F2CF88]">{g.modules.length} modules</span>
+                <span className="font-mono text-[10.5px] text-[var(--sidebar-accent)]">{g.modules.length} modules</span>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600">
+                  <thead className="bg-[var(--color-surface-elevated)] border-b border-[var(--color-border)] text-[var(--color-text-secondary)]">
                     <tr>
                       <th className="text-start px-3 py-2 font-semibold">{isArabic ? 'الوحدة' : 'Module'}</th>
                       <th className="text-center px-2 py-2 font-semibold">{isArabic ? 'اشتراك المؤسسة' : 'Subscribed'}</th>
@@ -1175,12 +1175,12 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                       ))}
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--color-border)]">
                     {g.modules.map((m: any) => (
-                      <tr key={m.id} className="hover:bg-slate-50/70">
+                      <tr key={m.id} className="hover:bg-[var(--color-surface-elevated)]">
                         <td className="px-3 py-2.5">
-                          <div className="font-semibold text-[#10233F]">{isArabic ? m.nameAr : m.nameEn}</div>
-                          <div className="text-[10.5px] text-slate-500">{m.description}</div>
+                          <div className="font-semibold text-[var(--color-text-primary)]">{isArabic ? m.nameAr : m.nameEn}</div>
+                          <div className="text-[10.5px] text-[var(--color-text-muted)]">{m.description}</div>
                         </td>
                         <td className="text-center px-2 py-2.5">
                           <input
@@ -1188,7 +1188,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                             checked={Boolean(m.tenantSubscribed)}
                             disabled={!modulesData.canManageEntitlements}
                             onChange={(e) => void handleToggleSubscription(m.id, e.target.checked)}
-                            className="w-4 h-4 accent-[#B8862B] cursor-pointer disabled:cursor-not-allowed"
+                            className="w-4 h-4 accent-[var(--accent)] cursor-pointer disabled:cursor-not-allowed"
                           />
                         </td>
                         {['AE', 'SA', 'QA', 'BH', 'OM', 'KW'].map((cc) => (
@@ -1198,7 +1198,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                               checked={Boolean(m.countries[cc])}
                               disabled={!modulesData.canManageEntitlements}
                               onChange={(e) => void handleToggleCountryModule(cc, m.id, e.target.checked)}
-                              className="w-4 h-4 accent-[#10233F] cursor-pointer disabled:cursor-not-allowed"
+                              className="w-4 h-4 accent-[var(--primary)] cursor-pointer disabled:cursor-not-allowed"
                             />
                           </td>
                         ))}
@@ -1215,12 +1215,12 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
       {/* TAB 4: OVERRIDES & AUDIT */}
       {activeTab === 'audit' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <form onSubmit={handleCreateOverride} className="lg:col-span-4 rounded-xl border border-slate-200 bg-white p-5 space-y-3 h-fit">
-            <h3 className="font-display text-sm font-bold text-[#10233F] flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[#B8862B]" />
+          <form onSubmit={handleCreateOverride} className="lg:col-span-4 rounded-xl border border-[var(--color-border)] bg-white p-5 space-y-3 h-fit">
+            <h3 className="font-display text-sm font-bold text-[var(--color-text-primary)] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[var(--accent)]" />
               <span>{isArabic ? 'منح استثناء مؤقت وموثّق' : 'Grant Time-Bound Audited Override'}</span>
             </h3>
-            <p className="text-[11px] text-slate-600">
+            <p className="text-[11px] text-[var(--color-text-secondary)]">
               {isArabic
                 ? 'مطلوب لوصول المشرف الأعلى لمستندات العملاء السرية أو لتجاوز فصل المهام في الحالات الاستثنائية.'
                 : 'Required for Platform Super Admin read access to confidential client documents or emergency SoD self-approval.'}
@@ -1228,7 +1228,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             <select
               value={overrideForm.overrideType}
               onChange={(e) => setOverrideForm((p) => ({ ...p, overrideType: e.target.value as any }))}
-              className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs bg-white"
+              className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs bg-white"
             >
               <option value="CLIENT_DATA_ACCESS">CLIENT_DATA_ACCESS</option>
               <option value="SOD_SELF_APPROVAL">SOD_SELF_APPROVAL</option>
@@ -1236,7 +1236,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             <select
               value={overrideForm.userId}
               onChange={(e) => setOverrideForm((p) => ({ ...p, userId: e.target.value }))}
-              className="w-full h-9 rounded-lg border border-slate-300 px-2.5 text-xs bg-white"
+              className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs bg-white"
             >
               <option value="">{isArabic ? 'المستخدم الحالي' : 'Current authenticated user'}</option>
               {assignUsers.map((usr) => (
@@ -1250,13 +1250,13 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 max={72}
                 value={overrideForm.hours}
                 onChange={(e) => setOverrideForm((p) => ({ ...p, hours: e.target.value }))}
-                className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs"
+                className="h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs"
                 placeholder="Hours"
               />
               <input
                 value={overrideForm.targetId}
                 onChange={(e) => setOverrideForm((p) => ({ ...p, targetId: e.target.value }))}
-                className="h-9 rounded-lg border border-slate-300 px-2.5 text-xs font-mono"
+                className="h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 text-xs font-mono"
                 placeholder="Target ID (opt.)"
               />
             </div>
@@ -1267,30 +1267,30 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
               value={overrideForm.reason}
               onChange={(e) => setOverrideForm((p) => ({ ...p, reason: e.target.value }))}
               placeholder={isArabic ? 'مبرر العمل الإلزامي (10 أحرف على الأقل)...' : 'Mandatory documented business reason (min 10 chars)...'}
-              className="w-full rounded-lg border border-slate-300 p-2.5 text-xs"
+              className="w-full rounded-lg border border-[var(--color-border-strong)] p-2.5 text-xs"
             />
-            <button type="submit" className="w-full h-9 rounded-lg bg-[#10233F] hover:bg-[#19335A] text-white text-xs font-semibold cursor-pointer">
+            <button type="submit" className="w-full h-9 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs font-semibold cursor-pointer">
               {isArabic ? 'تسجيل الاستثناء الموثّق' : 'Authorize Audited Override'}
             </button>
           </form>
 
           <div className="lg:col-span-8 space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 font-display text-sm font-bold text-[#10233F]">
+            <div className="rounded-xl border border-[var(--color-border)] bg-white overflow-hidden">
+              <div className="px-4 py-3 border-b border-[var(--color-border)] font-display text-sm font-bold text-[var(--color-text-primary)]">
                 {isArabic ? 'الاستثناءات المسجلة' : 'Sensitive-Access & SoD Overrides'}
               </div>
-              <div className="divide-y divide-slate-100 max-h-56 overflow-y-auto">
+              <div className="divide-y divide-[var(--color-border)] max-h-56 overflow-y-auto">
                 {overridesData.overrides.length === 0 ? (
-                  <div className="p-5 text-xs text-slate-400 text-center">No overrides granted.</div>
+                  <div className="p-5 text-xs text-[var(--color-text-muted)] text-center">No overrides granted.</div>
                 ) : (
                   overridesData.overrides.map((o) => (
                     <div key={o.id} className="px-4 py-2.5 text-xs flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <span className="font-mono font-bold text-[#10233F]">{o.override_type}</span>
-                        <span className="text-slate-500 ms-2">→ {o.user_name}</span>
-                        <div className="text-[11px] text-slate-600 mt-0.5">{o.reason}</div>
+                        <span className="font-mono font-bold text-[var(--color-text-primary)]">{o.override_type}</span>
+                        <span className="text-[var(--color-text-muted)] ms-2">→ {o.user_name}</span>
+                        <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">{o.reason}</div>
                       </div>
-                      <div className="text-end text-[10.5px] font-mono text-slate-500">
+                      <div className="text-end text-[10.5px] font-mono text-[var(--color-text-muted)]">
                         <div>Expires: {new Date(o.expires_at).toLocaleString()}</div>
                         <div>By: {o.authorized_by_name}</div>
                       </div>
@@ -1300,22 +1300,22 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 font-display text-sm font-bold text-[#10233F]">
+            <div className="rounded-xl border border-[var(--color-border)] bg-white overflow-hidden">
+              <div className="px-4 py-3 border-b border-[var(--color-border)] font-display text-sm font-bold text-[var(--color-text-primary)]">
                 {isArabic ? 'سجل تدقيق الصلاحيات (غير قابل للتعديل)' : 'Immutable RBAC Audit Trail'}
               </div>
-              <div className="divide-y divide-slate-100 max-h-80 overflow-y-auto">
+              <div className="divide-y divide-[var(--color-border)] max-h-80 overflow-y-auto">
                 {overridesData.auditEvents.length === 0 ? (
-                  <div className="p-5 text-xs text-slate-400 text-center">No RBAC audit events recorded yet.</div>
+                  <div className="p-5 text-xs text-[var(--color-text-muted)] text-center">No RBAC audit events recorded yet.</div>
                 ) : (
                   overridesData.auditEvents.map((ev) => (
                     <div key={ev.id} className="px-4 py-2.5 text-[11px] flex flex-wrap items-start justify-between gap-2">
                       <div>
-                        <span className="font-mono font-semibold text-[#B8862B]">{ev.action}</span>
-                        <span className="text-slate-500 ms-2">{ev.entity_type}:{ev.entity_id}</span>
-                        <div className="text-[10.5px] text-slate-500 font-mono mt-0.5 break-all">{ev.details_json}</div>
+                        <span className="font-mono font-semibold text-[var(--brand-gold-text)]">{ev.action}</span>
+                        <span className="text-[var(--color-text-muted)] ms-2">{ev.entity_type}:{ev.entity_id}</span>
+                        <div className="text-[10.5px] text-[var(--color-text-muted)] font-mono mt-0.5 break-all">{ev.details_json}</div>
                       </div>
-                      <span className="text-[10px] font-mono text-slate-400 shrink-0">{new Date(ev.created_at).toLocaleString()}</span>
+                      <span className="text-[10px] font-mono text-[var(--color-text-muted)] shrink-0">{new Date(ev.created_at).toLocaleString()}</span>
                     </div>
                   ))
                 )}
@@ -1327,11 +1327,11 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
       {/* PERMISSION EDITOR DRAWER */}
       {(editorLoading || editorData) && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex justify-end">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-[1px] flex justify-end">
           <div className="w-full max-w-4xl bg-white h-full shadow-2xl flex flex-col">
-            <div className="px-5 py-4 bg-[#10233F] text-white flex items-center justify-between gap-4 shrink-0">
+            <div className="px-5 py-4 bg-[var(--sidebar-bg)] text-white flex items-center justify-between gap-4 shrink-0">
               <div className="min-w-0">
-                <div className="flex items-center gap-2 text-[10.5px] text-[#F2CF88] font-mono uppercase">
+                <div className="flex items-center gap-2 text-[10.5px] text-[var(--sidebar-accent)] font-mono uppercase">
                   <span>{editorData?.role.roleType === 'PLATFORM' ? 'GLOBAL PLATFORM' : editorData?.role.countryCode}</span>
                   <span>•</span>
                   <span>{editorData?.role.scopeLevel}</span>
@@ -1359,30 +1359,30 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
             <div className="flex-1 overflow-y-auto p-5 space-y-3">
               {editorLoading && (
-                <div className="py-12 text-center text-sm text-slate-500">Loading permission matrix...</div>
+                <div className="py-12 text-center text-sm text-[var(--color-text-muted)]">Loading permission matrix...</div>
               )}
 
               {editorData &&
                 editorData.groups.map((grp) => {
                   const exp = Boolean(editorExpandedGroups[grp.groupName]);
                   return (
-                    <div key={grp.groupName} className="rounded-xl border border-slate-200 overflow-hidden">
+                    <div key={grp.groupName} className="rounded-xl border border-[var(--color-border)] overflow-hidden">
                       <button
                         type="button"
                         onClick={() => setEditorExpandedGroups((p) => ({ ...p, [grp.groupName]: !p[grp.groupName] }))}
-                        className="w-full px-4 py-2.5 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs font-bold text-[#10233F] cursor-pointer"
+                        className="w-full px-4 py-2.5 bg-[var(--color-surface-elevated)] hover:bg-[var(--surface-muted)] flex items-center justify-between text-xs font-bold text-[var(--color-text-primary)] cursor-pointer"
                       >
                         <span className="flex items-center gap-2">
                           {exp ? <ChevronDown className="w-4 h-4" /> : <ChevronRight className="w-4 h-4 rtl:rotate-180" />}
                           {isArabic ? grp.groupLabelAr : grp.groupName}
                         </span>
-                        <span className="font-mono text-[10.5px] text-slate-500">{grp.modules.length}</span>
+                        <span className="font-mono text-[10.5px] text-[var(--color-text-muted)]">{grp.modules.length}</span>
                       </button>
 
                       {exp && (
-                        <div className="overflow-x-auto border-t border-slate-200">
+                        <div className="overflow-x-auto border-t border-[var(--color-border)]">
                           <table className="w-full text-[11px]">
-                            <thead className="bg-white border-b border-slate-100 text-slate-500">
+                            <thead className="bg-white border-b border-[var(--color-border)] text-[var(--color-text-muted)]">
                               <tr>
                                 <th className="text-start px-3 py-2 font-semibold min-w-[180px]">{isArabic ? 'الوحدة' : 'Module'}</th>
                                 {ACTION_ORDER.map((act) => (
@@ -1392,19 +1392,19 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                                 ))}
                               </tr>
                             </thead>
-                            <tbody className="divide-y divide-slate-100">
+                            <tbody className="divide-y divide-[var(--color-border)]">
                               {grp.modules.map((m) => (
-                                <tr key={m.moduleId} className="hover:bg-slate-50/50">
+                                <tr key={m.moduleId} className="hover:bg-[var(--color-surface-elevated)]">
                                   <td className="px-3 py-2">
-                                    <div className="font-semibold text-[#10233F]">{isArabic ? m.nameAr : m.nameEn}</div>
+                                    <div className="font-semibold text-[var(--color-text-primary)]">{isArabic ? m.nameAr : m.nameEn}</div>
                                     <div className="flex items-center gap-1 mt-0.5">
                                       {!m.countryEnabled && (
-                                        <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[9.5px] font-semibold">
+                                        <span className="px-1.5 py-0.2 rounded bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)] border border-[var(--status-critical-border)] text-[9.5px] font-semibold">
                                           {isArabic ? 'غير مفعل بالدولة' : 'Country OFF'}
                                         </span>
                                       )}
                                       {!m.tenantSubscribed && (
-                                        <span className="px-1.5 py-0.2 rounded bg-amber-50 text-amber-800 border border-amber-200 text-[9.5px] font-semibold">
+                                        <span className="px-1.5 py-0.2 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] border border-[var(--status-warning-border)] text-[9.5px] font-semibold">
                                           {isArabic ? 'غير مشترك' : 'Unsubscribed'}
                                         </span>
                                       )}
@@ -1413,7 +1413,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                                   {ACTION_ORDER.map((act) => {
                                     const p = m.permissions.find((x) => x.action === act);
                                     if (!p) {
-                                      return <td key={act} className="text-center text-slate-200">—</td>;
+                                      return <td key={act} className="text-center text-[var(--sidebar-text)]">—</td>;
                                     }
                                     const checked = Object.prototype.hasOwnProperty.call(editorDraft, p.code)
                                       ? editorDraft[p.code]
@@ -1428,13 +1428,13 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                                             disabled={!editorData.canEdit}
                                             onChange={(e) => togglePermissionCell(p.code, p.granted, e.target.checked)}
                                             className={`w-4 h-4 cursor-pointer disabled:cursor-not-allowed ${
-                                              isDirty ? 'accent-[#B8862B]' : 'accent-[#10233F]'
+                                              isDirty ? 'accent-[var(--accent)]' : 'accent-[var(--primary)]'
                                             }`}
                                           />
                                           {checked && (
                                             <span
                                               className={`text-[8.5px] font-mono uppercase ${
-                                                p.sourceType === 'EXPLICIT' || isDirty ? 'text-[#B8862B] font-bold' : 'text-slate-400'
+                                                p.sourceType === 'EXPLICIT' || isDirty ? 'text-[var(--brand-gold-text)] font-bold' : 'text-[var(--color-text-muted)]'
                                               }`}
                                             >
                                               {isDirty ? 'edit' : p.sourceType === 'EXPLICIT' ? 'exp' : 'inh'}
@@ -1456,12 +1456,12 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             </div>
 
             {editorData && (
-              <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
-                <div className="text-[11px] text-slate-600 flex items-center gap-3">
-                  <span><strong className="font-mono text-slate-500">inh</strong> = Inherited</span>
-                  <span><strong className="font-mono text-[#B8862B]">exp</strong> = Explicit Override</span>
+              <div className="px-5 py-3.5 border-t border-[var(--color-border)] bg-[var(--color-surface-elevated)] flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <div className="text-[11px] text-[var(--color-text-secondary)] flex items-center gap-3">
+                  <span><strong className="font-mono text-[var(--color-text-muted)]">inh</strong> = Inherited</span>
+                  <span><strong className="font-mono text-[var(--brand-gold-text)]">exp</strong> = Explicit Override</span>
                   {pendingChangesCount > 0 && (
-                    <span className="px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] font-semibold">
                       {pendingChangesCount} unsaved
                     </span>
                   )}
@@ -1472,7 +1472,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                       type="button"
                       disabled={editorSaving}
                       onClick={() => void resetRolePermissions()}
-                      className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-white hover:bg-[var(--surface-muted)] text-xs font-medium text-[var(--color-text-secondary)] inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       <span>{isArabic ? 'استعادة الافتراضي' : 'Reset'}</span>
@@ -1484,7 +1484,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                       setEditorData(null);
                       setEditorDraft({});
                     }}
-                    className="h-9 px-3 rounded-lg border border-slate-300 bg-white hover:bg-slate-100 text-xs font-medium text-slate-700 cursor-pointer"
+                    className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] bg-white hover:bg-[var(--surface-muted)] text-xs font-medium text-[var(--color-text-secondary)] cursor-pointer"
                   >
                     {isArabic ? 'إلغاء' : 'Cancel'}
                   </button>
@@ -1493,7 +1493,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                       type="button"
                       disabled={editorSaving || pendingChangesCount === 0}
                       onClick={() => void savePermissions()}
-                      className="h-9 px-4 rounded-lg bg-[#B8862B] hover:bg-[#A17422] disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+                      className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] disabled:opacity-50 text-[var(--accent-foreground)] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <Save className="w-3.5 h-3.5" />
                       <span>{editorSaving ? 'Saving...' : isArabic ? 'حفظ التغييرات' : 'Save Changes'}</span>
@@ -1508,11 +1508,11 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
       {/* ASSIGNED USERS MODAL */}
       {usersModalRole && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <div className="w-full max-w-lg rounded-xl bg-white shadow-xl overflow-hidden">
-            <div className="px-4 py-3 bg-[#10233F] text-white flex items-center justify-between">
+            <div className="px-4 py-3 bg-[var(--sidebar-bg)] text-white flex items-center justify-between">
               <div>
-                <div className="text-[10px] font-mono text-[#F2CF88]">{usersModalRole.country}</div>
+                <div className="text-[10px] font-mono text-[var(--sidebar-accent)]">{usersModalRole.country}</div>
                 <h3 className="font-display text-sm font-bold">{usersModalRole.name}</h3>
               </div>
               <button type="button" onClick={() => setUsersModalRole(null)} className="cursor-pointer">
@@ -1521,18 +1521,18 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
             </div>
             <div className="p-4 max-h-80 overflow-y-auto">
               {roleUsersLoading ? (
-                <div className="py-6 text-center text-xs text-slate-500">Loading assigned users...</div>
+                <div className="py-6 text-center text-xs text-[var(--color-text-muted)]">Loading assigned users...</div>
               ) : roleUsers.length === 0 ? (
-                <div className="py-6 text-center text-xs text-slate-500">No users explicitly assigned to this role yet.</div>
+                <div className="py-6 text-center text-xs text-[var(--color-text-muted)]">No users explicitly assigned to this role yet.</div>
               ) : (
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-[var(--color-border)]">
                   {roleUsers.map((usr) => (
                     <div key={usr.assignment_id} className="py-2.5 flex items-center justify-between text-xs">
                       <div>
-                        <div className="font-semibold text-[#10233F]">{usr.full_name}</div>
-                        <div className="text-[11px] text-slate-500">{usr.email} — {usr.tenant_name}</div>
+                        <div className="font-semibold text-[var(--color-text-primary)]">{usr.full_name}</div>
+                        <div className="text-[11px] text-[var(--color-text-muted)]">{usr.email} — {usr.tenant_name}</div>
                       </div>
-                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600">{usr.scope_type}</span>
+                      <span className="font-mono text-[10px] px-1.5 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--color-text-secondary)]">{usr.scope_type}</span>
                     </div>
                   ))}
                 </div>
@@ -1544,9 +1544,9 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
 
       {/* CREATE CUSTOM ROLE MODAL */}
       {customRoleCountry && (
-        <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
           <form onSubmit={handleCreateCustomRole} className="w-full max-w-md rounded-xl bg-white shadow-xl overflow-hidden">
-            <div className="px-4 py-3 bg-[#10233F] text-white flex items-center justify-between">
+            <div className="px-4 py-3 bg-[var(--sidebar-bg)] text-white flex items-center justify-between">
               <h3 className="font-display text-sm font-bold">
                 {isArabic ? `إنشاء دور مخصص — ${customRoleCountry}` : `Create Custom Role — ${customRoleCountry}`}
               </h3>
@@ -1560,26 +1560,26 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 placeholder="ROLE_CODE (e.g. SENIOR_ZAKAT_REVIEWER)"
                 value={customRoleForm.roleCode}
                 onChange={(e) => setCustomRoleForm((p) => ({ ...p, roleCode: e.target.value.toUpperCase() }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-3 font-mono"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-3 font-mono"
               />
               <input
                 required
                 placeholder="Role Name (English)"
                 value={customRoleForm.nameEn}
                 onChange={(e) => setCustomRoleForm((p) => ({ ...p, nameEn: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-3"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-3"
               />
               <input
                 placeholder="اسم الدور (بالعربية)"
                 value={customRoleForm.nameAr}
                 onChange={(e) => setCustomRoleForm((p) => ({ ...p, nameAr: e.target.value }))}
-                className="w-full h-9 rounded-lg border border-slate-300 px-3"
+                className="w-full h-9 rounded-lg border border-[var(--color-border-strong)] px-3"
               />
               <div className="grid grid-cols-2 gap-2">
                 <select
                   value={customRoleForm.category}
                   onChange={(e) => setCustomRoleForm((p) => ({ ...p, category: e.target.value as any }))}
-                  className="h-9 rounded-lg border border-slate-300 px-2.5 bg-white"
+                  className="h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 bg-white"
                 >
                   <option value="FIRM">FIRM</option>
                   <option value="CLIENT">CLIENT</option>
@@ -1587,7 +1587,7 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 <select
                   value={customRoleForm.scopeLevel}
                   onChange={(e) => setCustomRoleForm((p) => ({ ...p, scopeLevel: e.target.value as any }))}
-                  className="h-9 rounded-lg border border-slate-300 px-2.5 bg-white"
+                  className="h-9 rounded-lg border border-[var(--color-border-strong)] px-2.5 bg-white"
                 >
                   <option value="COUNTRY">COUNTRY</option>
                   <option value="CLIENT">CLIENT</option>
@@ -1599,13 +1599,13 @@ export const RbacManagementView: React.FC<RbacManagementViewProps> = ({ currentL
                 placeholder="Description"
                 value={customRoleForm.description}
                 onChange={(e) => setCustomRoleForm((p) => ({ ...p, description: e.target.value }))}
-                className="w-full rounded-lg border border-slate-300 p-2.5"
+                className="w-full rounded-lg border border-[var(--color-border-strong)] p-2.5"
               />
               <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setCustomRoleCountry(null)} className="h-9 px-3 rounded-lg border border-slate-300 cursor-pointer">
+                <button type="button" onClick={() => setCustomRoleCountry(null)} className="h-9 px-3 rounded-lg border border-[var(--color-border-strong)] cursor-pointer">
                   Cancel
                 </button>
-                <button type="submit" className="h-9 px-4 rounded-lg bg-[#B8862B] text-white font-semibold cursor-pointer">
+                <button type="submit" className="h-9 px-4 rounded-lg bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] font-semibold cursor-pointer">
                   Create Role
                 </button>
               </div>

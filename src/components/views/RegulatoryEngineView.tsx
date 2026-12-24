@@ -23,11 +23,15 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { authToken, isAuthenticated } = useWorkspace();
+  const { authToken, isAuthenticated, canPerform } = useWorkspace();
   const regService = RegulatoryMonitoringService.getInstance();
+  const canManageReg = !isAuthenticated || canPerform('admin.tax_rules.manage');
+  const canAssessReg = isAuthenticated && canPerform('tax.review');
 
   const [selectedSourceId, setSelectedSourceId] = useState<string>('REG-BH-VAT-UPDATE');
   const [actionError, setActionError] = useState<string | null>(null);
+  const [impact, setImpact] = useState<{ entityCount: number; ruleCount: number; summary: string } | null>(null);
+  const [assessBusy, setAssessBusy] = useState(false);
   const [isLiveApi, setIsLiveApi] = useState<boolean>(false);
   const [sources, setSources] = useState<AuthoritativeRegulatorySource[]>(() => {
     return regService.listSources();
@@ -77,6 +81,38 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   }, [isAuthenticated, authToken, selectedCountry]);
 
   const selectedSource = sources.find((s) => s.sourceId === selectedSourceId) || sources[0];
+
+  useEffect(() => {
+    setImpact(null);
+  }, [selectedSourceId]);
+
+  const handleAssess = async () => {
+    if (!isAuthenticated || !authToken) return;
+    setAssessBusy(true);
+    setActionError(null);
+    try {
+      const res = await fetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/assess`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({}),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        setActionError(json?.error?.message || 'Impact assessment failed.');
+        return;
+      }
+      const d = json.data || {};
+      setImpact({
+        entityCount: Number(d.affectedEntityCount ?? 0),
+        ruleCount: Array.isArray(d.affectedRuleIds) ? d.affectedRuleIds.length : Number(d.affectedRuleCount ?? 0),
+        summary: String(d.impactSummary || ''),
+      });
+    } catch {
+      setActionError('Network error while running impact assessment.');
+    } finally {
+      setAssessBusy(false);
+    }
+  };
 
   const handleTransition = async (newStatus: RegulatoryReviewStatus) => {
     setActionError(null);
@@ -260,11 +296,11 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 border border-[var(--color-border)] rounded-[var(--radius-large)] bg-[var(--color-surface)] divide-y sm:divide-y-0 sm:divide-x rtl:divide-x-reverse divide-[var(--color-border)] text-center">
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Affected rules</div>
-                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">3 Rules</div>
+                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">{impact ? `${impact.ruleCount} Rules` : '3 Rules'}</div>
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Affected entities</div>
-                  <div className="text-sm font-semibold font-mono text-[var(--status-warning-fg)] mt-0.5">4 Entities</div>
+                  <div className="text-sm font-semibold font-mono text-[var(--status-warning-fg)] mt-0.5">{impact ? `${impact.entityCount} Entities` : '4 Entities'}</div>
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Open contracts</div>
@@ -288,12 +324,20 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
                   <span>View Official Gazette PDF</span>
                 </a>
 
-                <div className="flex gap-2">
+                {impact?.summary && (
+                  <div className="text-[11px] text-[var(--color-text-secondary)] italic">{impact.summary}</div>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {canAssessReg && isLiveApi && (
+                    <Button variant="outline" size="sm" onClick={() => void handleAssess()} disabled={assessBusy}>
+                      {assessBusy ? 'Assessing…' : 'Run Impact Assessment'}
+                    </Button>
+                  )}
                   <Button
                     variant="outline"
                     size="sm"
                     onClick={() => handleTransition('REVIEWED')}
-                    disabled={selectedSource.reviewStatus === 'REVIEWED' || selectedSource.reviewStatus === 'APPROVED' || selectedSource.reviewStatus === 'PUBLISHED'}
+                    disabled={!canManageReg || selectedSource.reviewStatus === 'REVIEWED' || selectedSource.reviewStatus === 'APPROVED' || selectedSource.reviewStatus === 'PUBLISHED'}
                   >
                     Mark as Reviewed
                   </Button>
@@ -301,11 +345,24 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
                     variant="primary"
                     size="sm"
                     onClick={() => handleTransition('APPROVED')}
-                    disabled={selectedSource.reviewStatus === 'APPROVED' || selectedSource.reviewStatus === 'PUBLISHED'}
+                    disabled={!canManageReg || selectedSource.reviewStatus === 'APPROVED' || selectedSource.reviewStatus === 'PUBLISHED'}
                   >
                     Approve Rule Update
                   </Button>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    onClick={() => handleTransition('PUBLISHED')}
+                    disabled={!canManageReg || selectedSource.reviewStatus !== 'APPROVED'}
+                  >
+                    Publish
+                  </Button>
                 </div>
+                {isAuthenticated && !canManageReg && (
+                  <div className="text-[10px] text-[var(--color-text-muted)]">
+                    {isArabic ? 'تتطلب هذه الإجراءات صلاحية إدارة القواعد الضريبية.' : 'These actions require the tax rules management permission.'}
+                  </div>
+                )}
               </div>
             </div>
           </Card>

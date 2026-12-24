@@ -303,8 +303,8 @@ export class AccountingEngine {
     if (!period || period.tenantId !== tenantId) {
       throw { statusCode: 404, code: 'NOT_FOUND', message: `Accounting period '${periodId}' not found.` };
     }
-    if (period.status === 'CLOSED') {
-      throw { statusCode: 409, code: 'CONFLICT', message: `Accounting period '${period.code}' is already closed.` };
+    if (period.status !== 'OPEN') {
+      throw { statusCode: 409, code: 'CONFLICT', message: `Accounting period '${period.code}' is ${period.status.toLowerCase()}.` };
     }
     const updated: AccountingPeriod = {
       ...period,
@@ -342,7 +342,7 @@ export class AccountingEngine {
     if (!period || period.tenantId !== input.tenantId) {
       throw { statusCode: 404, code: 'NOT_FOUND', message: `Accounting period '${input.periodId}' not found.` };
     }
-    if (period.status === 'CLOSED') {
+    if (period.status !== 'OPEN') {
       throw {
         statusCode: 400,
         code: 'PERIOD_CLOSED',
@@ -617,7 +617,7 @@ export class AccountingEngine {
       throw { statusCode: 400, code: 'INVALID_STATE', message: `Journal must be APPROVED before posting (current: ${entry.status}).` };
     }
     const period = this.periods.get(entry.periodId);
-    if (!period || period.tenantId !== tenantId || period.status === 'CLOSED') {
+    if (!period || period.tenantId !== tenantId || period.status !== 'OPEN') {
       throw { statusCode: 400, code: 'PERIOD_CLOSED', message: `Cannot post journal to closed or missing accounting period.` };
     }
     if (entry.createdBy === actor.id) {

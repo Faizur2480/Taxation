@@ -17,6 +17,15 @@ import { runIntegrationTenantIsolationTests } from '../tests/integration/tenant-
 import { runSecurityAuthTests } from '../tests/security/security-auth.spec';
 import { runE2ECfoJourneyTests } from '../tests/e2e/e2e-cfo-journey.spec';
 import { runAccountingCoreTests } from '../packages/accounting-core/src/__tests__/accounting-core.spec';
+import { runDesignSystemGovernanceTests } from '../tests/unit/design-system-governance.spec';
+import { runShellAccessibilityTests } from '../tests/unit/shell-accessibility.spec';
+import { runExecutiveDashboardTests } from '../tests/unit/executive-dashboard.spec';
+import { runAuthenticationSessionTests } from '../tests/integration/auth-session.test';
+import { runSecurityGovernanceTests } from '../tests/integration/security-governance.test';
+import { runAccountingPersistenceTests } from '../tests/integration/accounting-persistence.test';
+import { runPracticeOperationsPersistenceTests } from '../tests/integration/practice-operations-persistence.test';
+import { runFinanceOperationsPersistenceTests } from '../tests/integration/finance-operations-persistence.test';
+import { runTaxComplianceAiPersistenceTests } from '../tests/integration/tax-compliance-ai-persistence.test';
 
 console.log('================================================================');
 console.log('🚀 GCC BUSINESS TAX & COMPLIANCE PLATFORM — TEST SUITE RUNNER');
@@ -107,6 +116,33 @@ async function main() {
 
   // 19. Double-Entry Accounting Engine Tests
   await executeSuite('Accounting Core: Chart of Accounts, Double-Entry, SoD, Periods & Trial Balance', runAccountingCoreTests);
+
+  // 20. Design System & Palette Governance Tests
+  await executeSuite('Design System: Authoritative Tokens, CSS/TS Sync & Literal Color Governance', runDesignSystemGovernanceTests);
+
+  // 21. Application Shell & Accessibility Tests (Execution 02)
+  await executeSuite('Application Shell: Responsive Drawer, Focus Trap, ARIA & Practice Analytics', runShellAccessibilityTests);
+
+  // 22. Executive Dashboard Tests (Execution 03)
+  await executeSuite('Executive Dashboard: Live Metrics, Priority Actions, Charts & Accessibility', runExecutiveDashboardTests);
+
+  // 23. Authentication & Session Lifecycle Tests (Execution 04)
+  await executeSuite('Authentication: Bootstrap, Login, MFA, Refresh Rotation, Logout & Demo Sessions', runAuthenticationSessionTests);
+
+  // 24. Security & Governance Tests (Execution 08)
+  await executeSuite('Security & Governance: Risk Register, Entity Walls, SoD Resolution & Audit Trail', runSecurityGovernanceTests);
+
+  // 25. Accounting Persistence Tests (Execution 05)
+  await executeSuite('Accounting Persistence: Entity Journals, Reversal, Period Lock, Reconciliation & Audit', runAccountingPersistenceTests);
+
+  // 26. Practice Operations Persistence Tests (Execution 06)
+  await executeSuite('Practice Operations: Clients, Engagements, Tasks, Timesheets, Billing & Audit', runPracticeOperationsPersistenceTests);
+
+  // 27. Finance Operations Persistence Tests (Execution 07)
+  await executeSuite('Finance Operations: AP Vendors/Bills, AR Receivables, Banking & Reconciliation', runFinanceOperationsPersistenceTests);
+
+  // 28. Tax, Compliance & AI Persistence Tests (Execution 09)
+  await executeSuite('Tax, Compliance & AI: Assessments Lifecycle, Obligations, Regulatory Governance & AI Logs', runTaxComplianceAiPersistenceTests);
 
   console.log('================================================================');
   console.log(`🏁 TEST RUN FINISHED: ${totalPassed} PASSED, ${totalFailed} FAILED`);

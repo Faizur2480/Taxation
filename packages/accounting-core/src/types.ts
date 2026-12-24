@@ -2,9 +2,9 @@ import { GCCJurisdiction } from '../../types/src';
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE';
 
-export type PeriodStatus = 'OPEN' | 'CLOSED';
+export type PeriodStatus = 'OPEN' | 'CLOSED' | 'LOCKED';
 
-export type JournalStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'POSTED' | 'REJECTED';
+export type JournalStatus = 'DRAFT' | 'PENDING_APPROVAL' | 'APPROVED' | 'POSTED' | 'REJECTED' | 'REVERSED';
 
 export interface Account {
   id: string;
@@ -146,15 +146,7 @@ export interface AccountingAuditEvent {
   id: string;
   tenantId: string;
   journalId?: string;
-  action:
-    | 'ACCOUNT_CREATED'
-    | 'PERIOD_CREATED'
-    | 'PERIOD_CLOSED'
-    | 'JOURNAL_CREATED'
-    | 'JOURNAL_SUBMITTED'
-    | 'JOURNAL_APPROVED'
-    | 'JOURNAL_REJECTED'
-    | 'JOURNAL_POSTED';
+  action: string;
   actorId: string;
   actorName?: string;
   details: string;

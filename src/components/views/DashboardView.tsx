@@ -27,6 +27,8 @@ import { Sparkline } from '../dashboard/Sparkline';
 import { CreateTaxTaskModal, NewTaxTaskInput } from '../dashboard/CreateTaxTaskModal';
 import { CountryFlagIcon, CountryDisplay } from '../country';
 import { LiveAnalyticsBand, LiveRangeFilter } from '../dashboard/LiveAnalyticsBand';
+import { DrawerPanel } from '../ui';
+import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
 import {
   CommandCenterService,
   DrillDownRecord,
@@ -153,14 +155,18 @@ interface LiveDashboardSummary {
   unavailableMetrics: string[];
 }
 
-const JURISDICTION_COLORS: Record<string, string> = {
-  AE: '#1B2A4A',
-  SA: '#C59B27',
-  QA: '#1E7E5A',
-  BH: '#6D4C7D',
-  OM: '#2B8A9E',
-  KW: '#94A3B8',
-};
+function getJurisdictionColors(
+  chartTokens: typeof COLOR_TOKENS.charts.light | typeof COLOR_TOKENS.charts.dark
+): Record<string, string> {
+  return {
+    AE: chartTokens.primary,
+    SA: chartTokens.secondary,
+    QA: chartTokens.green,
+    BH: chartTokens.purple,
+    OM: chartTokens.blue,
+    KW: chartTokens.neutral,
+  };
+}
 
 const JURISDICTION_NAME: Record<string, { en: string; ar: string }> = {
   AE: { en: 'UAE', ar: 'الإمارات' },
@@ -189,14 +195,13 @@ const REFERENCE_JURISDICTIONS: Array<{
   labelEn: string;
   labelAr: string;
   valueM: number;
-  color: string;
 }> = [
-  { code: 'AE', labelEn: 'UAE', labelAr: 'الإمارات', valueM: 5.12, color: '#1B2A4A' },
-  { code: 'SA', labelEn: 'KSA', labelAr: 'السعودية', valueM: 3.47, color: '#C59B27' },
-  { code: 'QA', labelEn: 'Qatar', labelAr: 'قطر', valueM: 1.68, color: '#1E7E5A' },
-  { code: 'BH', labelEn: 'Bahrain', labelAr: 'البحرين', valueM: 0.92, color: '#6D4C7D' },
-  { code: 'OM', labelEn: 'Oman', labelAr: 'عُمان', valueM: 0.71, color: '#2B8A9E' },
-  { code: 'KW', labelEn: 'Kuwait', labelAr: 'الكويت', valueM: 0.54, color: '#94A3B8' },
+  { code: 'AE', labelEn: 'UAE', labelAr: 'الإمارات', valueM: 5.12 },
+  { code: 'SA', labelEn: 'KSA', labelAr: 'السعودية', valueM: 3.47 },
+  { code: 'QA', labelEn: 'Qatar', labelAr: 'قطر', valueM: 1.68 },
+  { code: 'BH', labelEn: 'Bahrain', labelAr: 'البحرين', valueM: 0.92 },
+  { code: 'OM', labelEn: 'Oman', labelAr: 'عُمان', valueM: 0.71 },
+  { code: 'KW', labelEn: 'Kuwait', labelAr: 'الكويت', valueM: 0.54 },
 ];
 
 const REFERENCE_PRIORITY_ACTIONS: PriorityActionRecord[] = [
@@ -212,8 +217,8 @@ const REFERENCE_PRIORITY_ACTIONS: PriorityActionRecord[] = [
     dueDateDisplayAr: '٢٢ ديسمبر ٢٠٢٦',
     ownerName: 'Faizur Chaudhry',
     ownerInitials: 'FC',
-    avatarBg: '#10233F',
-    accentColor: '#D99A2B',
+    avatarBg: 'var(--sidebar-bg)',
+    accentColor: 'var(--color-warning)',
     status: 'PENDING',
     targetRoute: 'tax-vat',
     summaryEn: 'Quarterly FTA EmaraTax VAT return reconciliation and reverse-charge input check prior to sign-off.',
@@ -231,8 +236,8 @@ const REFERENCE_PRIORITY_ACTIONS: PriorityActionRecord[] = [
     dueDateDisplayAr: '٢٤ ديسمبر ٢٠٢٦',
     ownerName: 'Amina Malik',
     ownerInitials: 'AM',
-    avatarBg: '#1B3A63',
-    accentColor: '#D64545',
+    avatarBg: 'var(--sidebar-surface)',
+    accentColor: 'var(--color-error)',
     status: 'HIGH_PRIORITY',
     targetRoute: 'tax-cit',
     summaryEn: 'Hybrid CIT (20%) and Zakat (2.5%) provision calculation requiring Tax Director review and journal posting.',
@@ -250,8 +255,8 @@ const REFERENCE_PRIORITY_ACTIONS: PriorityActionRecord[] = [
     dueDateDisplayAr: '٢٥ ديسمبر ٢٠٢٦',
     ownerName: 'Sara Khan',
     ownerInitials: 'SK',
-    avatarBg: '#16335A',
-    accentColor: '#3B82F6',
+    avatarBg: 'var(--sidebar-surface)',
+    accentColor: 'var(--color-info)',
     status: 'PENDING',
     targetRoute: 'tax-wht',
     summaryEn: 'Validate cross-border management fee treaty relief certificates across UAE, KSA, and Qatar entities.',
@@ -417,8 +422,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       dueDateDisplayAr: dates.ar,
       ownerName,
       ownerInitials: getInitials(ownerName),
-      avatarBg: '#1B2A4A',
-      accentColor: input.priority === 'HIGH_PRIORITY' ? '#D64545' : '#C59B27',
+      avatarBg: 'var(--sidebar-bg)',
+      accentColor: input.priority === 'HIGH_PRIORITY' ? 'var(--color-error)' : 'var(--color-warning)',
       status: input.priority,
       targetRoute,
       summaryEn: input.description || `Created in read-only preview session for ${input.entity} (${input.jurisdiction}).`,
@@ -449,8 +454,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         dueDateDisplayAr: formatted.ar,
         ownerName: item.kind === 'APPROVAL' ? 'Workflow Queue' : 'Compliance',
         ownerInitials: item.kind === 'APPROVAL' ? 'WF' : 'CM',
-        avatarBg: item.kind === 'APPROVAL' ? '#10233F' : '#1E7E5A',
-        accentColor: isHigh ? '#D64545' : '#D99A2B',
+        avatarBg: item.kind === 'APPROVAL' ? 'var(--sidebar-bg)' : 'var(--brand-sage-dark)',
+        accentColor: isHigh ? 'var(--color-error)' : 'var(--color-warning)',
         status: isHigh ? 'HIGH_PRIORITY' : 'PENDING',
         targetRoute: (item.routeTarget as AppRoute) || 'live-workflow',
         summaryEn: `Persisted ${item.kind.toLowerCase()} record (${item.status}) for ${item.entityName}.`,
@@ -669,18 +674,22 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [trendRange]);
 
+  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+  const paletteTokens = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
+  const jurisdictionColors = useMemo(() => getJurisdictionColors(chartTokens), [chartTokens]);
+
   const taxExposureTrendOption: echarts.EChartsOption = useMemo(() => {
-    const axisColor = isDark ? '#A6B5C9' : '#5B6B82';
-    const gridColor = isDark ? 'rgba(49,78,112,0.55)' : '#EAE5DA';
-    const axisLineColor = isDark ? '#314E70' : '#DED8CC';
+    const axisColor = chartTokens.axis;
+    const gridColor = chartTokens.grid;
+    const axisLineColor = chartTokens.axisLine;
 
     return {
       tooltip: {
         trigger: 'axis',
-        backgroundColor: '#10233F',
-        borderColor: '#B8862B',
+        backgroundColor: chartTokens.tooltipBg,
+        borderColor: chartTokens.tooltipBorder,
         borderWidth: 1,
-        textStyle: { color: '#FFFFFF', fontSize: 12 },
+        textStyle: { color: chartTokens.tooltipText, fontSize: 12 },
       },
       legend: {
         top: 0,
@@ -689,7 +698,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         itemWidth: 8,
         itemHeight: 8,
         itemGap: 20,
-        textStyle: { color: isDark ? '#D7E0EC' : '#334155', fontSize: 12, fontWeight: 500 },
+        textStyle: { color: axisColor, fontSize: 12, fontWeight: 500 },
       },
       grid: { left: 16, right: 16, top: 38, bottom: 12, containLabel: true },
       xAxis: {
@@ -715,13 +724,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         splitLine: { lineStyle: { color: gridColor, type: 'solid' } },
       },
       series: [
-        { name: 'CIT', type: 'line', data: chartSlice.cit, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: '#1B2A4A' }, lineStyle: { width: 2.25, color: '#1B2A4A' } },
-        { name: 'VAT', type: 'line', data: chartSlice.vat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: '#C59B27' }, lineStyle: { width: 2.25, color: '#C59B27' } },
-        { name: 'WHT', type: 'line', data: chartSlice.wht, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: '#1E7E5A' }, lineStyle: { width: 2.25, color: '#1E7E5A' } },
-        { name: 'Zakat', type: 'line', data: chartSlice.zakat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: '#6D4C7D' }, lineStyle: { width: 2.25, color: '#6D4C7D' } },
+        { name: 'CIT', type: 'line', data: chartSlice.cit, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.primary }, lineStyle: { width: 2.25, color: chartTokens.primary } },
+        { name: 'VAT', type: 'line', data: chartSlice.vat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.secondary }, lineStyle: { width: 2.25, color: chartTokens.secondary } },
+        { name: 'WHT', type: 'line', data: chartSlice.wht, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.green }, lineStyle: { width: 2.25, color: chartTokens.green } },
+        { name: 'Zakat', type: 'line', data: chartSlice.zakat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.purple }, lineStyle: { width: 2.25, color: chartTokens.purple } },
       ],
     };
-  }, [chartSlice, isDark, isArabic]);
+  }, [chartSlice, chartTokens, isArabic]);
 
   // Filter & sort Priority Actions table
   const visibleActions = useMemo(() => {
@@ -874,7 +883,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {isAuthenticated && isDemoSession && (
         <div
           data-testid="dashboard-demo-banner"
-          className="rounded-xl border border-[#EED49B] bg-[#FBF2DD]/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7C5610]"
+          className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]"
         >
           <div className="flex items-center gap-2">
             <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -889,7 +898,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       )}
 
       {isRestrictedPreview && (
-        <div className="rounded-xl border border-[#EED49B] bg-[#FBF2DD]/80 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#7C5610]">
+        <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]">
           <div className="flex items-center gap-2">
             <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
@@ -905,7 +914,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {isAuthenticated && summaryError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-800"
+          className="rounded-xl border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--status-critical-fg)]"
         >
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -914,7 +923,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => setReloadSeq((n) => n + 1)}
-            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md border border-rose-300 bg-white text-rose-800 font-medium hover:bg-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md border border-[var(--status-critical-border)] bg-[var(--surface)] text-[var(--status-critical-fg)] font-medium hover:opacity-90 cursor-pointer"
           >
             <RefreshCw className="w-3 h-3" aria-hidden="true" />
             <span>{isArabic ? 'إعادة المحاولة' : 'Retry'}</span>
@@ -924,7 +933,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Entity Loading / Error / Zero-Entity States in Authenticated Mode */}
       {isAuthenticated && entitiesError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
+        <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]">
           <span>{entitiesError}</span>
           <button
             type="button"
@@ -939,7 +948,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {isAuthenticated && !entitiesLoading && !entitiesError && entities.length === 0 && (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <Building2 className="w-5 h-5 text-[#B8862B] shrink-0" aria-hidden="true" />
+            <Building2 className="w-5 h-5 text-[var(--accent)] shrink-0" aria-hidden="true" />
             <div>
               <div className="text-sm font-semibold text-[var(--color-text-primary)]">
                 {isArabic ? 'لا توجد كيانات قانونية مخصصة لهذا الحساب' : 'No legal entities provisioned for this account'}
@@ -954,7 +963,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('companies')}
-            className="h-9 px-3.5 rounded-lg bg-[#10233F] text-white text-xs font-semibold hover:bg-[#193357] cursor-pointer"
+            className="h-9 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:bg-[var(--primary-hover)] cursor-pointer"
           >
             {isArabic ? 'إدارة المؤسسة' : 'Manage Organizations'}
           </button>
@@ -1013,7 +1022,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 setIsCreateTaskModalOpen(true);
               }
             }}
-            className="inline-flex items-center gap-2 h-10 px-4 rounded-[8px] bg-[#B68A35] hover:bg-[#9A7228] text-white text-[13px] font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-[13px] font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -1037,7 +1046,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => openDrillDown('DD-EXP-001', 'Consolidated Tax Exposure')}
           className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3.5"
         >
-          <div className="w-12 h-12 rounded-full bg-[#FBF2DD] text-[#B8862B] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[var(--accent-soft)] text-[var(--brand-gold-text)] flex items-center justify-center shrink-0">
             <Scale className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1059,7 +1068,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'workflows')}
           className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
         >
-          <div className="w-12 h-12 rounded-full bg-[#E6F4EC] text-[#1E7E5A] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center shrink-0">
             <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1085,7 +1094,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'Preview reference'}
                 </div>
               </div>
-              {isRestrictedPreview && <Sparkline color="#1E7E5A" variant="green" />}
+              {isRestrictedPreview && <Sparkline color={chartTokens.green} variant="green" />}
             </div>
           </div>
         </button>
@@ -1096,7 +1105,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'compliance')}
           className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
         >
-          <div className="w-12 h-12 rounded-full bg-[#FBF2DD] text-[#C59B27] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] flex items-center justify-center shrink-0">
             <Calendar className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1120,7 +1129,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       : 'Preview reference'}
                 </div>
               </div>
-              {isRestrictedPreview && <Sparkline color="#C59B27" variant="amber" />}
+              {isRestrictedPreview && <Sparkline color={paletteTokens.warning} variant="amber" />}
             </div>
           </div>
         </button>
@@ -1131,7 +1140,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'accounting')}
           className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
         >
-          <div className="w-12 h-12 rounded-full bg-[#E6F4EC] text-[#1E7E5A] flex items-center justify-center shrink-0">
+          <div className="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center shrink-0">
             <TrendingUp className="w-6 h-6" aria-hidden="true" />
           </div>
           <div className="min-w-0 flex-1">
@@ -1144,11 +1153,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   {kpiReconValue}
                 </div>
                 <div className="flex items-center gap-1 text-[11.5px] mt-0.5 text-[var(--color-text-muted)] truncate">
-                  {isRestrictedPreview && <ArrowUp className="w-3 h-3 text-[#1E7E5A]" aria-hidden="true" />}
+                  {isRestrictedPreview && <ArrowUp className="w-3 h-3 text-[var(--status-success-fg)]" aria-hidden="true" />}
                   <span>{kpiReconSub}</span>
                 </div>
               </div>
-              {isRestrictedPreview && <Sparkline color="#1E7E5A" variant="teal" />}
+              {isRestrictedPreview && <Sparkline color={chartTokens.green} variant="teal" />}
             </div>
           </div>
         </button>
@@ -1160,7 +1169,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
             <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-[#10233F] dark:text-[#6FA3D4]" aria-hidden="true" />
+              <BarChart3 className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
               <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
                 {isAuthenticated
                   ? isArabic
@@ -1190,7 +1199,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         onClick={() => setTrendRange(rng)}
                         className={`px-3 py-1 rounded-md text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                           active
-                            ? 'bg-[#B8862B] text-white shadow-xs'
+                            ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs'
                             : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                         }`}
                       >
@@ -1228,7 +1237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
           <div className="flex items-center justify-between gap-2 mb-5">
             <div className="flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-[#10233F] dark:text-[#6FA3D4]" aria-hidden="true" />
+              <MapPin className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
               <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
                 {isArabic ? 'التعرض حسب الدولة' : 'Jurisdiction Exposure'}
               </h2>
@@ -1237,7 +1246,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onSelectCountry('ALL')}
-                className="text-[11px] font-medium text-[#B8862B] hover:underline cursor-pointer"
+                className="text-[11px] font-medium text-[var(--brand-gold-text)] hover:underline cursor-pointer"
               >
                 {isArabic ? 'عرض الكل' : 'Show all'}
               </button>
@@ -1262,7 +1271,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   const pct = val > 0 ? Math.max(4, Math.min(100, Math.round((val / maxLiveExposure) * 100))) : 0;
                   const code = jur.countryCode as GCCCountry;
                   const meta = JURISDICTION_NAME[jur.countryCode] || { en: jur.countryCode, ar: jur.countryCode };
-                  const color = JURISDICTION_COLORS[jur.countryCode] || '#1B2A4A';
+                  const color = jurisdictionColors[jur.countryCode] || chartTokens.primary;
                   const isSelected = selectedCountry === code;
 
                   return (
@@ -1284,7 +1293,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {jur.currency} {jur.taxExposure}
                         </span>
                       </div>
-                      <div className="w-full h-[10px] rounded-[4px] bg-[#F2F3F5] dark:bg-white/10 overflow-hidden">
+                      <div className="w-full h-[10px] rounded-[4px] bg-[var(--surface-muted)] overflow-hidden">
                         <div
                           className="h-full rounded-[4px] transition-all duration-300"
                           style={{ width: `${pct}%`, backgroundColor: color }}
@@ -1314,14 +1323,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       isDimmed ? 'opacity-40 hover:opacity-80' : 'opacity-100'
                     }`}
                   >
-                    <span className="w-[82px] inline-flex items-center gap-2 text-[13px] font-medium text-[var(--color-text-primary)] shrink-0 truncate group-hover:text-[#8E6B23] transition-colors">
+                    <span className="w-[82px] inline-flex items-center gap-2 text-[13px] font-medium text-[var(--color-text-primary)] shrink-0 truncate group-hover:text-[var(--brand-gold-text)] transition-colors">
                       <CountryFlagIcon code={jur.code} size="xs" decorative />
                       <span className="truncate">{isArabic ? jur.labelAr : jur.labelEn}</span>
                     </span>
-                    <div className="flex-1 h-[15px] rounded-[4px] bg-[#F2F3F5] dark:bg-white/10 overflow-hidden">
+                    <div className="flex-1 h-[15px] rounded-[4px] bg-[var(--surface-muted)] overflow-hidden">
                       <div
                         className="h-full rounded-[4px] transition-all duration-300"
-                        style={{ width: `${pct}%`, backgroundColor: jur.color }}
+                        style={{ width: `${pct}%`, backgroundColor: jurisdictionColors[jur.code] || chartTokens.primary }}
                       />
                     </div>
                     <span className="w-[74px] text-end font-mono text-[12px] font-semibold text-[var(--color-text-primary)] tabular-nums shrink-0">
@@ -1341,7 +1350,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-[var(--shadow-small)] overflow-hidden flex flex-col">
           <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2">
-              <Zap className="w-4 h-4 text-[#B68A35] fill-[#B68A35]" aria-hidden="true" />
+              <Zap className="w-4 h-4 text-[var(--accent)] fill-[var(--accent)]" aria-hidden="true" />
               <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
                 {isArabic ? 'الإجراءات ذات الأولوية' : 'Priority Actions'}
               </h2>
@@ -1359,7 +1368,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   onChange={(e) => setActionSearch(e.target.value)}
                   placeholder={isArabic ? 'بحث بالإجراء أو الكيان...' : 'Search action, entity...'}
                   aria-label={isArabic ? 'بحث في الإجراءات ذات الأولوية' : 'Search priority actions'}
-                  className="h-7 w-44 sm:w-48 ps-7 pe-6 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[11.5px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[#B68A35]"
+                  className="h-7 w-44 sm:w-48 ps-7 pe-6 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[11.5px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--focus-outline)]"
                 />
                 {actionSearch && (
                   <button
@@ -1384,6 +1393,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <button
                     key={f.id}
                     type="button"
+                    aria-pressed={actionFilter === f.id}
                     onClick={() => setActionFilter(f.id)}
                     className={`px-2 py-0.5 rounded-[4px] font-medium cursor-pointer transition-colors ${
                       actionFilter === f.id
@@ -1399,7 +1409,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'workflows')}
-                className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[#1B2A4A] dark:text-[#6FA3D4] hover:text-[#B68A35] transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand-primary)] hover:text-[var(--brand-gold-text)] transition-colors cursor-pointer whitespace-nowrap"
               >
                 <span>{isArabic ? 'عرض الكل' : 'View all'}</span>
                 <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" aria-hidden="true" />
@@ -1412,20 +1422,20 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <thead>
                 <tr className="border-y border-[var(--border)] bg-[var(--surface-elevated)]/70 text-[12px] font-semibold text-[var(--color-text-secondary)]">
                   <th className="ps-5 pe-3 py-2.5 text-start font-semibold">{isArabic ? 'الإجراء' : 'Action'}</th>
-                  <th className="px-3 py-2.5 text-start font-semibold">
+                  <th className="px-3 py-2.5 text-start font-semibold" aria-sort={sortKey === 'entity' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
                     <button type="button" onClick={() => toggleSort('entity')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
                       <span>{isArabic ? 'الكيان' : 'Entity'}</span>
                       <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
                     </button>
                   </th>
-                  <th className="px-3 py-2.5 text-start font-semibold whitespace-nowrap">
+                  <th className="px-3 py-2.5 text-start font-semibold whitespace-nowrap" aria-sort={sortKey === 'dueDate' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
                     <button type="button" onClick={() => toggleSort('dueDate')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
                       <span>{isArabic ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
                       <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
                     </button>
                   </th>
                   <th className="px-3 py-2.5 text-start font-semibold">{isArabic ? 'المسؤول' : 'Queue'}</th>
-                  <th className="ps-3 pe-5 py-2.5 text-start font-semibold whitespace-nowrap">
+                  <th className="ps-3 pe-5 py-2.5 text-start font-semibold whitespace-nowrap" aria-sort={sortKey === 'status' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
                     <button type="button" onClick={() => toggleSort('status')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
                       <span>{isArabic ? 'الحالة' : 'Status'}</span>
                       <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
@@ -1450,8 +1460,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   visibleActions.map((row) => (
                     <tr
                       key={row.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${isArabic ? row.actionAr : row.actionEn} — ${isArabic ? row.entityAr : row.entityEn}`}
                       onClick={() => setSelectedAction(row)}
-                      className="hover:bg-[var(--surface-elevated)]/80 transition-colors cursor-pointer"
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAction(row);
+                        }
+                      }}
+                      className="hover:bg-[var(--surface-elevated)]/80 transition-colors cursor-pointer focus:outline-none focus-visible:bg-[var(--surface-elevated)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
                     >
                       <td className="ps-5 pe-3 py-3 font-semibold text-[var(--color-text-primary)]">
                         <div className="flex items-center gap-3">
@@ -1475,11 +1494,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       </td>
                       <td className="ps-3 pe-5 py-3 whitespace-nowrap">
                         {row.status === 'HIGH_PRIORITY' ? (
-                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[11.5px] font-semibold bg-[#FBE5E3] text-[#B83232]">
+                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[11.5px] font-semibold bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)]">
                             {isArabic ? 'أولوية قصوى' : 'High Priority'}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center justify-center px-3 py-1 rounded-md text-[11.5px] font-semibold bg-[#FBF0D3] text-[#9A6B16]">
+                          <span className="inline-flex items-center justify-center px-3 py-1 rounded-md text-[11.5px] font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]">
                             {isArabic ? 'معلق' : 'Pending'}
                           </span>
                         )}
@@ -1495,7 +1514,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         {/* Control Health Panel */}
         <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
           <div className="flex items-center gap-2 mb-4">
-            <ShieldCheck className="w-4 h-4 text-[#10233F] dark:text-[#6FA3D4]" aria-hidden="true" />
+            <ShieldCheck className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
             <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
               {isArabic ? 'سلامة الضوابط والرقابة' : 'Control Health'}
             </h2>
@@ -1513,15 +1532,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     {isHealthy ? (
-                      <span className="w-5 h-5 rounded-full bg-[#2D8A56] text-white flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-success)] text-white flex items-center justify-center shrink-0">
                         <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </span>
                     ) : isWarn ? (
-                      <span className="w-5 h-5 rounded-full bg-[#D99A2B] text-white flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-warning)] text-white flex items-center justify-center shrink-0">
                         <AlertTriangle className="w-3 h-3" aria-hidden="true" />
                       </span>
                     ) : (
-                      <span className="w-5 h-5 rounded-full bg-[#64748B] text-white flex items-center justify-center shrink-0">
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-text-muted)] text-white flex items-center justify-center shrink-0">
                         <Lock className="w-3 h-3" aria-hidden="true" />
                       </span>
                     )}
@@ -1533,10 +1552,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <span
                     className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0 whitespace-nowrap ${
                       isHealthy
-                        ? 'bg-[#E2F3E9] text-[#1F6B43]'
+                        ? 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
                         : isWarn
-                          ? 'bg-[#FBF0D3] text-[#9A6B16]'
-                          : 'bg-[#EEF1F5] text-[#475569]'
+                          ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                          : 'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-fg)]'
                     }`}
                   >
                     {isArabic ? ctrl.badgeAr : ctrl.badgeEn}
@@ -1574,76 +1593,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
       {/* Priority Action Detail Drawer */}
       {selectedAction && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/40"
-          role="dialog"
-          aria-modal="true"
-          onClick={() => setSelectedAction(null)}
-        >
-          <div
-            className="w-full max-w-md bg-[var(--surface)] h-full shadow-2xl border-s border-[var(--border)] p-6 flex flex-col justify-between"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="space-y-5">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <span
-                    className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold mb-2 ${
-                      selectedAction.status === 'HIGH_PRIORITY'
-                        ? 'bg-[#FBE5E3] text-[#B83232]'
-                        : 'bg-[#FBF0D3] text-[#9A6B16]'
-                    }`}
-                  >
-                    {selectedAction.status === 'HIGH_PRIORITY'
-                      ? isArabic ? 'أولوية قصوى' : 'High Priority'
-                      : isArabic ? 'معلق' : 'Pending'}
-                  </span>
-                  <h3 className="font-display text-lg font-bold text-[var(--color-text-primary)]">
-                    {isArabic ? selectedAction.actionAr : selectedAction.actionEn}
-                  </h3>
-                  <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-                    {isArabic ? selectedAction.entityAr : selectedAction.entityEn}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setSelectedAction(null)}
-                  aria-label="Close action details"
-                  className="p-1.5 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--surface-muted)] cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 space-y-2.5 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-[var(--color-text-muted)]">{isArabic ? 'المصدر' : 'Queue'}</span>
-                  <span className="font-semibold text-[var(--color-text-primary)]">{selectedAction.ownerName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--color-text-muted)]">{isArabic ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
-                  <span className="font-mono text-[var(--color-text-primary)]">
-                    {isArabic ? selectedAction.dueDateDisplayAr : selectedAction.dueDateDisplayEn}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-[var(--color-text-muted)]">{isArabic ? 'الولاية القضائية' : 'Jurisdiction'}</span>
-                  <CountryDisplay
-                    code={selectedAction.jurisdiction}
-                    variant="code-name"
-                    size="xs"
-                    currentLang={currentLang}
-                    className="text-[var(--color-text-primary)]"
-                  />
-                </div>
-              </div>
-
-              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
-                {isArabic ? selectedAction.summaryAr : selectedAction.summaryEn}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2.5 pt-4 border-t border-[var(--border)]">
+        <DrawerPanel
+          isOpen
+          onClose={() => setSelectedAction(null)}
+          title={isArabic ? selectedAction.actionAr : selectedAction.actionEn}
+          subtitle={`${isArabic ? selectedAction.entityAr : selectedAction.entityEn} · ${isArabic ? selectedAction.dueDateDisplayAr : selectedAction.dueDateDisplayEn}`}
+          closeLabel={isArabic ? 'إغلاق تفاصيل الإجراء' : 'Close action details'}
+          widthClass="max-w-md"
+          footer={
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => {
@@ -1651,10 +1609,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   setSelectedAction(null);
                   onNavigate(dest);
                 }}
-                className="flex-1 h-10 rounded-lg bg-[#10233F] hover:bg-[#193357] text-white text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+                className="flex-1 h-10 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 <span>{isArabic ? 'فتح سير العمل' : 'Open Workflow'}</span>
-                <ExternalLink className="w-3.5 h-3.5" />
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -1664,8 +1622,49 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 {isArabic ? 'إغلاق' : 'Close'}
               </button>
             </div>
+          }
+        >
+          <div className="space-y-5">
+            <span
+              className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${
+                selectedAction.status === 'HIGH_PRIORITY'
+                  ? 'bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)]'
+                  : 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+              }`}
+            >
+              {selectedAction.status === 'HIGH_PRIORITY'
+                ? isArabic ? 'أولوية قصوى' : 'High Priority'
+                : isArabic ? 'معلق' : 'Pending'}
+            </span>
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 space-y-2.5 text-xs">
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'المصدر' : 'Queue'}</span>
+                <span className="font-semibold text-[var(--color-text-primary)] text-end">{selectedAction.ownerName}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
+                <span className="font-mono text-[var(--color-text-primary)] text-end">
+                  {isArabic ? selectedAction.dueDateDisplayAr : selectedAction.dueDateDisplayEn}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'الولاية القضائية' : 'Jurisdiction'}</span>
+                <CountryDisplay
+                  code={selectedAction.jurisdiction}
+                  variant="code-name"
+                  size="xs"
+                  currentLang={currentLang}
+                  className="text-[var(--color-text-primary)]"
+                />
+              </div>
+            </div>
+
+            <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
+              {isArabic ? selectedAction.summaryAr : selectedAction.summaryEn}
+            </p>
           </div>
-        </div>
+        </DrawerPanel>
       )}
 
       {/* Preview-only Create Tax Task Modal */}

@@ -59,7 +59,7 @@ export const CountryDisplay: React.FC<CountryDisplayProps> = ({
           {meta && <span className="text-[var(--color-text-secondary)]"> – {fullName}</span>}
         </span>
         {showStatus && meta?.enabled && (
-          <span className="ms-1 text-[10px] font-semibold text-[#226845] bg-[#EBF7EE] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap">
+          <span className="ms-1 text-[10px] font-semibold text-[var(--status-success-fg)] bg-[var(--status-success-bg)] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap">
             {isArabic ? 'مفعّل' : 'Enabled'}
           </span>
         )}
@@ -88,7 +88,7 @@ export const CountryDisplay: React.FC<CountryDisplayProps> = ({
         </span>
       )}
       {showStatus && meta?.enabled && (
-        <span className="text-[10px] font-semibold text-[#226845] bg-[#EBF7EE] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap shrink-0">
+        <span className="text-[10px] font-semibold text-[var(--status-success-fg)] bg-[var(--status-success-bg)] px-1.5 py-0.5 rounded-[4px] whitespace-nowrap shrink-0">
           {isArabic ? 'مفعّل' : 'Enabled'}
         </span>
       )}

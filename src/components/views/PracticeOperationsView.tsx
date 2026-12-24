@@ -91,37 +91,44 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
       if (engRes.ok && engBody?.success) {
         const engs = engBody.data?.engagements || [];
         setLiveEngagements(engs);
-        if (engs.length > 0 && !logEngId) setLogEngId(engs[0].id);
-        if (engs.length > 0 && !newTaskEngId) setNewTaskEngId(engs[0].id);
+        setLogEngId((prev) => prev || engs[0]?.id || '');
+        setNewTaskEngId((prev) => prev || engs[0]?.id || '');
+      } else {
+        setLiveEngagements([]);
       }
       const cliBody = await cliRes.json().catch(() => null);
       if (cliRes.ok && cliBody?.success) {
         const list = cliBody.data?.clients || [];
         setLiveClients(list);
-        if (list.length > 0 && !engClientId) setEngClientId(list[0].id);
-        if (list.length > 0 && !logClientId) setLogClientId(list[0].id);
-        if (list.length > 0 && !invClientId) setInvClientId(list[0].id);
+        setEngClientId((prev) => prev || list[0]?.id || '');
+        setLogClientId((prev) => prev || list[0]?.id || '');
+        setInvClientId((prev) => prev || list[0]?.id || '');
+      } else {
+        setLiveClients([]);
       }
       const invBody = await invRes.json().catch(() => null);
-      if (invRes.ok && invBody?.success) setLiveInvoices(invBody.data?.invoices || []);
+      setLiveInvoices(invRes.ok && invBody?.success ? invBody.data?.invoices || [] : []);
       const memBody = await memRes.json().catch(() => null);
       if (memRes.ok && memBody?.success) {
+        const memberRows = Array.isArray(memBody.data) ? memBody.data : memBody.data?.members || [];
         setOrgMembers(
-          (memBody.data?.members || []).map((m: any) => ({
+          memberRows.map((m: any) => ({
             id: m.userId || m.id,
             fullName: m.fullName || m.email,
             roleCode: m.roleCode || 'USER',
           }))
         );
+      } else {
+        setOrgMembers([]);
       }
       const tskBody = await tskRes.json().catch(() => null);
-      if (tskRes.ok && tskBody?.success) setLiveTasks(tskBody.data?.tasks || []);
+      setLiveTasks(tskRes.ok && tskBody?.success ? tskBody.data?.tasks || [] : []);
       const tsBody = await tsRes.json().catch(() => null);
-      if (tsRes.ok && tsBody?.success) setLiveTimesheets(tsBody.data?.timesheets || []);
+      setLiveTimesheets(tsRes.ok && tsBody?.success ? tsBody.data?.timesheets || [] : []);
     } catch {
-      // Keep UI responsive
+      setEngError(isAr ? 'تعذر تحميل بيانات الممارسة.' : 'Failed to load practice data.');
     }
-  }, [isAuthenticated, apiFetch, engClientId, logClientId, logEngId, newTaskEngId]);
+  }, [isAuthenticated, apiFetch, isAr]);
 
   useEffect(() => {
     void fetchPracticeData();
@@ -163,9 +170,12 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ managerId }),
     });
-    if (res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success !== false) {
       setEngNotice('Updated engagement team assignment.');
       await fetchPracticeData();
+    } else {
+      setEngError(body?.error?.message || 'Failed to update engagement team.');
     }
   };
 
@@ -313,10 +323,14 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   };
 
   const handleSubmitTimesheet = async (id: string) => {
+    setEngError(null);
     const res = await apiFetch(`/api/v1/e2e/timesheets/${id}/submit`, { method: 'POST' });
-    if (res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success !== false) {
       setEngNotice('Timesheet submitted for manager approval.');
       await fetchPracticeData();
+    } else {
+      setEngError(body?.error?.message || 'Timesheet submission failed.');
     }
   };
 
@@ -336,10 +350,27 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
     await fetchPracticeData();
   };
 
+  // Portfolio view model: persisted clients in live mode, persona-scoped preview clients otherwise
+  const portfolioClients = useMemo(() => {
+    if (!isAuthenticated) return clients;
+    return liveClients.map((c: any) => ({
+      id: c.id,
+      code: c.clientCode,
+      nameEn: c.legalNameEn,
+      nameAr: c.legalNameAr || c.legalNameEn,
+      country: (c.countryCode || 'AE') as GCCCountry,
+      industry: c.industrySector || 'Professional Services',
+      taxTypes: Array.isArray(c.serviceScope) ? c.serviceScope : [],
+      status: c.lifecycleStage || 'ACTIVE',
+      primaryCurrency: 'AED',
+      annualRevenueLocal: 0,
+    })) as unknown as ConsultancyClient[];
+  }, [isAuthenticated, liveClients, clients]);
+
   const clientCountByCountryOption: echarts.EChartsOption = useMemo(() => {
     const counts = (['AE', 'SA', 'QA', 'KW', 'BH', 'OM'] as GCCCountry[]).map((code) => ({
       code,
-      count: clients.filter((c) => c.country === code).length,
+      count: portfolioClients.filter((c) => c.country === code).length,
     }));
     return {
       tooltip: {
@@ -372,7 +403,7 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
         },
       ],
     };
-  }, [clients, chartTokens, isAr]);
+  }, [portfolioClients, chartTokens, isAr]);
 
   const taxModuleCoverageOption: echarts.EChartsOption = useMemo(() => {
     const modules = ['CIT', 'VAT', 'WHT', 'ZAKAT', 'TP', 'ESR'];
@@ -402,12 +433,12 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
           name: isAr ? 'نطاق التعاقد' : 'Mandates',
           type: 'bar',
           barWidth: '48%',
-          data: modules.map((m) => clients.filter((c) => c.taxTypes.includes(m as any)).length),
+          data: modules.map((m) => portfolioClients.filter((c) => c.taxTypes.includes(m as any)).length),
           itemStyle: { color: chartTokens.secondary, borderRadius: [2, 2, 0, 0] },
         },
       ],
     };
-  }, [clients, chartTokens, isAr]);
+  }, [portfolioClients, chartTokens, isAr]);
 
   const exportBillingCsv = () => {
     const header = 'Engagement ID,Client,Jurisdiction,Currency,Tax Modules,Annual Client Revenue,Billing Schedule\n';
@@ -434,7 +465,15 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   };
 
   if (section === 'engagements') {
-    const auditCount = clients.filter((c) => c.status === 'AUDIT_IN_PROGRESS').length;
+    const auditCount = isAuthenticated
+      ? engagements.filter((e) => e.statusRaw === 'IN_REVIEW').length
+      : clients.filter((c) => c.status === 'AUDIT_IN_PROGRESS').length;
+    const vatMandateCount = isAuthenticated
+      ? engagements.filter((e) => e.scope.toUpperCase().includes('VAT')).length
+      : clients.filter((c) => c.taxTypes.includes('VAT')).length;
+    const tpMandateCount = isAuthenticated
+      ? engagements.filter((e) => /TRANSFER_PRICING|\bTP\b/.test(e.scope.toUpperCase())).length
+      : clients.filter((c) => c.taxTypes.includes('TP')).length;
     return (
       <div className="space-y-5">
         <PageHeader
@@ -470,7 +509,7 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
           </div>
         )}
         {engError && (
-          <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-rose-50 border border-rose-200 text-rose-800 text-xs flex items-center gap-2">
+          <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-fg)] text-xs flex items-center gap-2">
             <AlertCircle className="w-4 h-4 shrink-0" /><span>{engError}</span>
           </div>
         )}
@@ -511,12 +550,12 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
             { label: isAr ? 'إجمالي التعاقدات' : 'Active Mandates', value: engagements.length },
             {
               label: isAr ? 'تغطية القيمة المضافة' : 'VAT Mandates',
-              value: clients.filter((c) => c.taxTypes.includes('VAT')).length,
+              value: vatMandateCount,
               tone: 'brand',
             },
             {
               label: isAr ? 'التسعير التحويلي' : 'Transfer Pricing',
-              value: clients.filter((c) => c.taxTypes.includes('TP')).length,
+              value: tpMandateCount,
             },
             {
               label: isAr ? 'عمليات قيد التدقيق' : 'Under Audit',
@@ -635,7 +674,7 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
           }
           meta={[
             `${complianceSummary.totalObligations} ${isAr ? 'مهمة نظامية' : 'statutory tasks'}`,
-            `${totalHours.toFixed(1)}h ${isAr ? 'مسجلة بالجلسة' : 'logged this session'}`,
+            `${totalHours.toFixed(1)}h ${isAr ? (isAuthenticated ? 'مسجلة' : 'مسجلة بالجلسة') : (isAuthenticated ? 'recorded' : 'logged this session')}`,
           ]}
         />
 
@@ -647,7 +686,12 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
               value: complianceSummary.dueWithin7DaysCount,
               tone: complianceSummary.dueWithin7DaysCount > 0 ? 'warning' : 'positive',
             },
-            { label: isAr ? 'ساعات مسجلة' : 'Session Hours Logged', value: `${totalHours.toFixed(1)}h` },
+            {
+              label: isAr
+                ? (isAuthenticated ? 'ساعات مسجلة' : 'ساعات بالجلسة')
+                : (isAuthenticated ? 'Recorded Hours' : 'Session Hours Logged'),
+              value: `${totalHours.toFixed(1)}h`,
+            },
             {
               label: isAr ? 'ساعات قابلة للفوترة' : 'Billable Hours',
               value: `${billableHours.toFixed(1)}h`,
@@ -876,22 +920,30 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
   };
 
   const handleIssuePracticeInvoice = async (id: string) => {
+    setEngError(null);
     const res = await apiFetch(`/api/v1/e2e/practice/invoices/${id}/issue`, { method: 'POST' });
-    if (res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success !== false) {
       setEngNotice('Issued consultancy invoice & posted GL journal entry.');
       await fetchPracticeData();
+    } else {
+      setEngError(body?.error?.message || 'Failed to issue invoice.');
     }
   };
 
   const handleRecordPracticeReceipt = async (id: string, amount: number) => {
+    setEngError(null);
     const res = await apiFetch(`/api/v1/e2e/practice/invoices/${id}/receipts`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ amount, paymentReference: `WIRE-${Date.now().toString().slice(-6)}` }),
     });
-    if (res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.ok && body?.success !== false) {
       setEngNotice('Recorded receipt & posted Cash/AR journal entry.');
       await fetchPracticeData();
+    } else {
+      setEngError(body?.error?.message || 'Failed to record receipt.');
     }
   };
 
@@ -906,6 +958,11 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
           {engNotice && (
             <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-[var(--status-success-fg)] text-xs">
               {engNotice}
+            </div>
+          )}
+          {engError && (
+            <div className="px-4 py-2.5 rounded-[var(--radius-standard)] bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-[var(--status-critical-fg)] text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" /><span>{engError}</span>
             </div>
           )}
           <Card title={isAr ? 'إنشاء فاتورة استشارية' : 'Generate Consultancy Invoice'}>
@@ -1067,10 +1124,10 @@ export const PracticeOperationsView: React.FC<PracticeOperationsViewProps> = ({
 
       <MetricStrip
         items={[
-          { label: isAr ? 'العملاء ضمن النطاق' : 'Authorized Clients', value: clients.length },
+          { label: isAr ? 'العملاء ضمن النطاق' : 'Authorized Clients', value: portfolioClients.length },
           {
             label: isAr ? 'الدول المغطاة' : 'Active Jurisdictions',
-            value: new Set(clients.map((c) => c.country)).size,
+            value: new Set(portfolioClients.map((c) => c.country)).size,
             tone: 'brand',
           },
           {

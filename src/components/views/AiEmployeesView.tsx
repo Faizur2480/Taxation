@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AppRoute } from '../../types/navigation';
 import { Language } from '../../i18n/translations';
+import { useWorkspace } from '../../context/WorkspaceContext';
 import { Button } from '../../../packages/design-system/src/components/Button';
+import { Card } from '../../../packages/design-system/src/components/Card';
 import { PageHeader, MetricStrip, AiExecutionCard, FilterBar } from '../ui';
 
 interface AiEmployeesViewProps {
@@ -90,7 +92,26 @@ const AI_EMPLOYEE_TRACES: EmployeeTrace[] = [
 
 export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, onNavigate }) => {
   const isAr = currentLang === 'ar';
+  const { isAuthenticated, apiFetch, canPerform } = useWorkspace();
+  const canReadAudit = canPerform('audit.read');
+  const [aiLogs, setAiLogs] = useState<any[] | null>(null);
   const [filter, setFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'REVIEW_REQUIRED' | 'PROPOSED'>('ALL');
+
+  useEffect(() => {
+    if (!isAuthenticated || !canReadAudit) return;
+    let active = true;
+    void apiFetch('/api/v1/e2e/ai/logs?limit=25')
+      .then(async (res) => {
+        const body = await res.json().catch(() => null);
+        if (active && res.ok && body?.success && Array.isArray(body.data?.logs)) {
+          setAiLogs(body.data.logs);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, canReadAudit, apiFetch]);
 
   const visible = AI_EMPLOYEE_TRACES.filter((t) => filter === 'ALL' || t.executionStatus === filter);
 
@@ -137,6 +158,57 @@ export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, o
         ]}
       />
 
+      {isAuthenticated && canReadAudit && (
+        <Card
+          title={isAr ? 'سجل عمليات الذكاء الاصطناعي المحفوظ' : 'Persisted AI Operation Log'}
+          subtitle={
+            isAr
+              ? 'عمليات OCR والتصنيف الفعلية المسجلة في سجل التدقيق — أحدث 25 عملية'
+              : 'Actual logged OCR extraction and classification operations from the tenant audit trail (latest 25)'
+          }
+          padding="none"
+        >
+          {aiLogs === null ? (
+            <div className="px-4 py-3 text-xs text-[var(--color-text-muted)]">{isAr ? 'جارٍ التحميل…' : 'Loading…'}</div>
+          ) : aiLogs.length === 0 ? (
+            <div className="px-4 py-3 text-xs text-[var(--color-text-muted)]">
+              {isAr ? 'لا توجد عمليات ذكاء اصطناعي مسجلة بعد.' : 'No AI operations logged yet for this tenant.'}
+            </div>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
+                    <th className="py-2 px-4 text-start">{isAr ? 'الوقت' : 'Timestamp'}</th>
+                    <th className="py-2 px-4 text-start">{isAr ? 'العملية' : 'Operation'}</th>
+                    <th className="py-2 px-4 text-start">{isAr ? 'النموذج' : 'Model'}</th>
+                    <th className="py-2 px-4 text-start">{isAr ? 'قرار الجدار الناري' : 'Firewall'}</th>
+                    <th className="py-2 px-4 text-end">{isAr ? 'أدنى ثقة' : 'Min Confidence'}</th>
+                    <th className="py-2 px-4 text-end">{isAr ? 'زمن الاستجابة' : 'Latency'}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--color-border)]">
+                  {aiLogs.map((log: any) => (
+                    <tr key={log.id} className="hover:bg-[var(--color-surface-elevated)]/60">
+                      <td className="py-2 px-4 font-mono whitespace-nowrap">{String(log.created_at || '').replace('T', ' ').slice(0, 19)}</td>
+                      <td className="py-2 px-4 font-mono font-semibold">{log.operation_type}</td>
+                      <td className="py-2 px-4">{log.model_id || '—'}</td>
+                      <td className="py-2 px-4">
+                        <span className="px-1.5 py-0.5 rounded bg-[var(--color-surface-elevated)] border border-[var(--color-border)] text-[10px] font-mono">
+                          {log.firewall_decision || '—'}
+                        </span>
+                      </td>
+                      <td className="py-2 px-4 text-end font-mono">{log.min_confidence != null ? `${Math.round(Number(log.min_confidence) * 100)}%` : '—'}</td>
+                      <td className="py-2 px-4 text-end font-mono">{log.latency_ms != null ? `${log.latency_ms}ms` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Card>
+      )}
+
       <FilterBar
         tabs={[
           { id: 'ALL', label: isAr ? 'الكل' : 'All', count: AI_EMPLOYEE_TRACES.length },
@@ -148,6 +220,13 @@ export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, o
         onTabChange={setFilter}
       />
 
+      {isAuthenticated && (
+        <div className="text-[11px] text-[var(--color-text-muted)]">
+          {isAr
+            ? 'سيناريوهات إشرافية توضيحية — راجع السجل المحفوظ أعلاه للعمليات الفعلية.'
+            : 'Illustrative supervision scenarios — see the persisted operation log above for actual logged AI activity.'}
+        </div>
+      )}
       <div className="space-y-4">
         {visible.map((item) => (
           <div key={item.id} className="space-y-1.5">

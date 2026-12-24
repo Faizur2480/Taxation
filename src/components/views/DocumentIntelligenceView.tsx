@@ -271,8 +271,8 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
                       <span>{isArabic ? 'رفع ملف فعلي إلى الخزينة المشفرة' : 'Upload File to Encrypted Vault'}</span>
                       <input type="file" className="hidden" onChange={(e) => void handleRealFileUpload(e)} />
                     </label>
-                    {uploadNotice && <div className="text-[11px] text-emerald-700">{uploadNotice}</div>}
-                    {uploadError && <div className="text-[11px] text-rose-700">{uploadError}</div>}
+                    {uploadNotice && <div className="text-[11px] text-[var(--status-success-fg)]">{uploadNotice}</div>}
+                    {uploadError && <div className="text-[11px] text-[var(--status-critical-fg)]">{uploadError}</div>}
                   </div>
                 )}
               </div>

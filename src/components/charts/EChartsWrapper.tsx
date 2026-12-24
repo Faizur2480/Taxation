@@ -48,9 +48,7 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
         fontFamily: isRTL ? "'Noto Sans Arabic', 'JetBrains Mono', monospace" : "'Public Sans', 'JetBrains Mono', sans-serif",
       },
       padding: [10, 12],
-      extraCssText: isDark
-        ? 'box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55); border-radius: 6px;'
-        : 'box-shadow: 0 10px 28px rgba(20, 29, 38, 0.14); border-radius: 6px;',
+      extraCssText: 'box-shadow: var(--shadow-elevated); border-radius: var(--radius-small);',
     };
 
     const optionTooltip =

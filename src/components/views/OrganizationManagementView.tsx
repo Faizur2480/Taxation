@@ -253,7 +253,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
         />
         <Card>
           <div className="flex items-start gap-3 text-sm text-[var(--color-text-secondary)]">
-            <Lock className="w-5 h-5 text-[#B8862B] shrink-0 mt-0.5" aria-hidden="true" />
+            <Lock className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" aria-hidden="true" />
             <div className="space-y-1">
               <p className="font-semibold text-[var(--color-text-primary)]">
                 {isAr ? 'وضع المعاينة المقيدة (قراءة فقط)' : 'Restricted Preview Mode'}
@@ -313,14 +313,14 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
       />
 
       {error && (
-        <div role="alert" className="px-4 py-2.5 rounded-lg bg-[#FDF1F1] border border-[#EFC7C7] text-xs text-[#9C2F35] flex items-center justify-between gap-2">
+        <div role="alert" className="px-4 py-2.5 rounded-lg bg-[var(--status-critical-bg)] border border-[var(--status-critical-border)] text-xs text-[var(--status-critical-fg)] flex items-center justify-between gap-2">
           <span className="flex items-center gap-2"><AlertTriangle className="w-4 h-4 shrink-0" />{error}</span>
           <button type="button" onClick={() => setError(null)} className="underline cursor-pointer">{isAr ? 'إغلاق' : 'Dismiss'}</button>
         </div>
       )}
 
       {notice && (
-        <div role="status" className="px-4 py-2.5 rounded-lg bg-[#ECF7F1] border border-[#BCE2CB] text-xs text-[#1F6B43] flex items-center justify-between gap-2">
+        <div role="status" className="px-4 py-2.5 rounded-lg bg-[var(--status-success-bg)] border border-[var(--status-success-border)] text-xs text-[var(--status-success-fg)] flex items-center justify-between gap-2">
           <span className="flex items-center gap-2"><CheckCircle2 className="w-4 h-4 shrink-0" />{notice}</span>
           <button type="button" onClick={() => setNotice(null)} className="underline cursor-pointer">{isAr ? 'إغلاق' : 'Dismiss'}</button>
         </div>
@@ -337,7 +337,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
               onClick={() => setActiveTab(t.id)}
               className={`inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                 active
-                  ? 'bg-[#10233F] text-white'
+                  ? 'bg-[var(--primary)] text-[var(--primary-foreground)]'
                   : 'text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-elevated)] hover:text-[var(--color-text-primary)]'
               }`}
             >
@@ -483,7 +483,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                       <tr><td colSpan={5} className="py-6 text-center text-[var(--color-text-muted)]">{isAr ? 'لا توجد مجموعات مسجلة.' : 'No corporate groups yet.'}</td></tr>
                     ) : companies.map((c) => (
                       <tr key={c.id}>
-                        <td className="py-2.5 font-mono font-semibold text-[#10233F]">{c.company_code}</td>
+                        <td className="py-2.5 font-mono font-semibold text-[var(--color-text-primary)]">{c.company_code}</td>
                         <td className="py-2.5">{c.name_en}</td>
                         <td className="py-2.5 text-[var(--color-text-muted)]">{c.parent_company_name || '—'}</td>
                         <td className="py-2.5 text-end font-mono tabular-nums">{c.entity_count ?? 0}</td>
@@ -650,7 +650,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     <tr><td colSpan={5} className="py-6 text-center text-[var(--color-text-muted)]">{isAr ? 'لا توجد فروع بعد.' : 'No branches configured yet.'}</td></tr>
                   ) : branches.map((b) => (
                     <tr key={b.id}>
-                      <td className="py-2.5 font-mono font-semibold text-[#10233F]">{b.branch_code}</td>
+                      <td className="py-2.5 font-mono font-semibold text-[var(--color-text-primary)]">{b.branch_code}</td>
                       <td className="py-2.5">{b.name_en}</td>
                       <td className="py-2.5 text-[var(--color-text-muted)]">{b.legal_entity_name}</td>
                       <td className="py-2.5">{b.city || b.country_code}</td>
@@ -660,7 +660,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                           <button
                             type="button"
                             title="Deactivate branch"
-                            className="text-[#9C2F35] hover:opacity-75 cursor-pointer"
+                            className="text-[var(--status-critical-fg)] hover:opacity-75 cursor-pointer"
                             onClick={() => void runAction(`del-br-${b.id}`, async () => {
                               await apiCall(`/branches/${b.id}`, { method: 'DELETE' });
                               await loadAll();
@@ -726,7 +726,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     <tr><td colSpan={5} className="py-6 text-center text-[var(--color-text-muted)]">{isAr ? 'لا توجد أقسام مسجلة.' : 'No departments configured yet.'}</td></tr>
                   ) : departments.map((d) => (
                     <tr key={d.id}>
-                      <td className="py-2.5 font-mono font-semibold text-[#10233F]">{d.department_code}</td>
+                      <td className="py-2.5 font-mono font-semibold text-[var(--color-text-primary)]">{d.department_code}</td>
                       <td className="py-2.5">{d.name_en}</td>
                       <td className="py-2.5 text-[var(--color-text-muted)]">{d.branch_name || '—'}</td>
                       <td className="py-2.5 font-mono text-[11px]">{d.cost_center || '—'}</td>
@@ -736,7 +736,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                           <button
                             type="button"
                             title="Deactivate department"
-                            className="text-[#9C2F35] hover:opacity-75 cursor-pointer"
+                            className="text-[var(--status-critical-fg)] hover:opacity-75 cursor-pointer"
                             onClick={() => void runAction(`del-dept-${d.id}`, async () => {
                               await apiCall(`/departments/${d.id}`, { method: 'DELETE' });
                               await loadAll();
@@ -808,7 +808,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     key={org.id}
                     className={`p-3 rounded-xl border flex items-center justify-between gap-3 ${
                       org.isCurrent
-                        ? 'border-[#B8862B] bg-[#FBF6EA]'
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                         : 'border-[var(--color-border)] bg-[var(--color-surface)]'
                     }`}
                   >
@@ -821,7 +821,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                     <div className="flex items-center gap-2 shrink-0">
                       <StatusBadge status={org.status === 'ACTIVE' ? 'active' : 'rejected'} label={org.status} />
                       {org.isCurrent ? (
-                        <span className="text-[11px] font-semibold text-[#8C6111]">{isAr ? 'نشطة' : 'Active'}</span>
+                        <span className="text-[11px] font-semibold text-[var(--brand-gold-text)]">{isAr ? 'نشطة' : 'Active'}</span>
                       ) : (
                         <Button
                           size="sm"
@@ -945,9 +945,9 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                 </table>
               </div>
               {suspendTargetId && (
-                <div className="mt-3 p-3 rounded-lg border border-[#EFC7C7] bg-[#FDF1F1] flex flex-wrap items-center gap-2 text-xs">
-                  <ShieldAlert className="w-4 h-4 text-[#9C2F35]" />
-                  <input value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} placeholder="Mandatory suspension reason" className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-[#EFC7C7] bg-white" />
+                <div className="mt-3 p-3 rounded-lg border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] flex flex-wrap items-center gap-2 text-xs">
+                  <ShieldAlert className="w-4 h-4 text-[var(--status-critical-fg)]" />
+                  <input value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} placeholder="Mandatory suspension reason" className="flex-1 min-w-[200px] h-8 px-2.5 rounded border border-[var(--status-critical-border)] bg-[var(--surface)]" />
                   <Button
                     size="sm"
                     variant="primary"
@@ -961,7 +961,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                   >
                     Confirm Suspend
                   </Button>
-                  <button type="button" onClick={() => setSuspendTargetId(null)} className="underline text-[#9C2F35] cursor-pointer">Cancel</button>
+                  <button type="button" onClick={() => setSuspendTargetId(null)} className="underline text-[var(--status-critical-fg)] cursor-pointer">Cancel</button>
                 </div>
               )}
             </Card>
@@ -1004,20 +1004,20 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 
           <Card title={isAr ? 'الدعوات والانضمام متعدد المؤسسات' : 'Organization Invitations'}>
             {lastInviteToken && (
-              <div className="mb-3 p-3 rounded-lg bg-[#FBF6EA] border border-[#E6C987] text-xs space-y-1">
-                <div className="font-semibold text-[#8C6111] flex items-center gap-1.5">
+              <div className="mb-3 p-3 rounded-lg bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-xs space-y-1">
+                <div className="font-semibold text-[var(--status-warning-fg)] flex items-center gap-1.5">
                   <Mail className="w-3.5 h-3.5" />
                   <span>{isAr ? 'رمز الدعوة (يظهر مرة واحدة فقط):' : 'One-Time Invite Token (shown once only):'}</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <code className="font-mono text-[11px] bg-white px-2 py-1 rounded border border-[#E6C987] break-all flex-1">{lastInviteToken}</code>
+                  <code className="font-mono text-[11px] bg-[var(--surface)] px-2 py-1 rounded border border-[var(--status-warning-border)] break-all flex-1">{lastInviteToken}</code>
                   <button
                     type="button"
                     onClick={() => navigator.clipboard?.writeText(lastInviteToken).catch(() => {})}
-                    className="p-1.5 rounded border border-[#E6C987] bg-white cursor-pointer"
+                    className="p-1.5 rounded border border-[var(--status-warning-border)] bg-[var(--surface)] cursor-pointer"
                     title="Copy token"
                   >
-                    <Copy className="w-3.5 h-3.5 text-[#8C6111]" />
+                    <Copy className="w-3.5 h-3.5 text-[var(--status-warning-fg)]" />
                   </button>
                 </div>
               </div>
@@ -1083,7 +1083,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
                           await loadAll();
                           setNotice('Invitation revoked.');
                         })}
-                        className="text-[#9C2F35] hover:opacity-75 cursor-pointer"
+                        className="text-[var(--status-critical-fg)] hover:opacity-75 cursor-pointer"
                         title="Revoke invitation"
                       >
                         <Trash2 className="w-3.5 h-3.5" />

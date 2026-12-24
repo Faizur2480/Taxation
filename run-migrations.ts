@@ -1,9 +1,19 @@
+import 'dotenv/config';
 import { PostgresPlatformAdapter } from './apps/api/src/persistence/PostgresPlatformAdapter';
 
-process.env.DATABASE_URL = "postgresql://gcc_tax:gcc_tax_pass@localhost:5434/gcc_tax_platform";
+// PostgreSQL migrations require an explicit DATABASE_URL.
+// Never hardcode credentials — configure via environment or .env.
+if (!process.env.DATABASE_URL || !process.env.DATABASE_URL.trim()) {
+  console.error(
+    'MIGRATION ERROR: DATABASE_URL is not set.\n' +
+      'Set DATABASE_URL to a disposable/test PostgreSQL instance before running migrations.\n' +
+      'Example: DATABASE_URL=postgresql://user:pass@localhost:5432/dbname npx tsx run-migrations.ts'
+  );
+  process.exit(1);
+}
 
 const adapter = PostgresPlatformAdapter.getInstance();
-console.log('Running migrations...');
+console.log('Running migrations against configured DATABASE_URL...');
 try {
   const result = await adapter.runMigrations();
   console.log('Migrations applied:', result.applied);

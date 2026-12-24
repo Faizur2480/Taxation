@@ -26,6 +26,7 @@ import { runAccountingPersistenceTests } from '../tests/integration/accounting-p
 import { runPracticeOperationsPersistenceTests } from '../tests/integration/practice-operations-persistence.test';
 import { runFinanceOperationsPersistenceTests } from '../tests/integration/finance-operations-persistence.test';
 import { runTaxComplianceAiPersistenceTests } from '../tests/integration/tax-compliance-ai-persistence.test';
+import { runPhase00Tests } from '../tests/phase00-verification.spec';
 
 console.log('================================================================');
 console.log('🚀 GCC BUSINESS TAX & COMPLIANCE PLATFORM — TEST SUITE RUNNER');
@@ -143,6 +144,10 @@ async function main() {
 
   // 28. Tax, Compliance & AI Persistence Tests (Execution 09)
   await executeSuite('Tax, Compliance & AI: Assessments Lifecycle, Obligations, Regulatory Governance & AI Logs', runTaxComplianceAiPersistenceTests);
+
+  // 29. Phase 00 Security Containment & Stabilisation
+  await executeSuite('Phase 00: Security Containment & Stabilisation Verification', runPhase00Tests);
+
 
   console.log('================================================================');
   console.log(`🏁 TEST RUN FINISHED: ${totalPassed} PASSED, ${totalFailed} FAILED`);

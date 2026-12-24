@@ -94,6 +94,7 @@ export const EnterpriseControlsPanel: React.FC<EnterpriseControlsPanelProps> = (
   const [integrityMap, setIntegrityMap] = useState<Record<string, any>>({});
   const [versionMap, setVersionMap] = useState<Record<string, any>>({});
   const [holdReason, setHoldReason] = useState('Regulatory audit retention hold');
+  const [securityCapabilities, setSecurityCapabilities] = useState<Record<string, any> | null>(null);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
@@ -138,12 +139,22 @@ export const EnterpriseControlsPanel: React.FC<EnterpriseControlsPanelProps> = (
     setRagSources(Array.isArray(s) ? s : []);
   }, [apiCall]);
 
+  const loadSecurityCapabilities = useCallback(async () => {
+    try {
+      const data = await apiCall('/security/capabilities');
+      setSecurityCapabilities(data.capabilities || data);
+    } catch {
+      // Security capability endpoint unavailable — leave null so UI shows unverified
+    }
+  }, [apiCall]);
+
   useEffect(() => {
     if (activeTab === 'tax-rules') loadRules().catch(() => {});
     if (activeTab === 'compliance') loadObligations().catch(() => {});
     if (activeTab === 'journals') loadJournalsAndRecon().catch(() => {});
     if (activeTab === 'rag') loadRagSources().catch(() => {});
-  }, [activeTab, loadRules, loadObligations, loadJournalsAndRecon, loadRagSources]);
+    if (activeTab === 'vault') void loadSecurityCapabilities();
+  }, [activeTab, loadRules, loadObligations, loadJournalsAndRecon, loadRagSources, loadSecurityCapabilities]);
 
   if (activeTab === 'tax-rules') {
     return (
@@ -590,75 +601,105 @@ export const EnterpriseControlsPanel: React.FC<EnterpriseControlsPanelProps> = (
   }
 
   return (
-    <Card
-      title={`Document Vault Integrity, Versions & Legal Hold (${documents.length})`}
-      headerAction={
-        <input value={holdReason} onChange={(e) => setHoldReason(e.target.value)} placeholder="Legal hold reason" className="h-8 px-2.5 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] w-64" />
-      }
-      padding="none"
-    >
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs text-start border-collapse">
-          <thead>
-            <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-medium text-[var(--color-text-secondary)]">
-              <th className="py-2 px-4 text-start">Document</th>
-              <th className="py-2 px-4 text-start">Retention / Hold</th>
-              <th className="py-2 px-4 text-start">Integrity Result</th>
-              <th className="py-2 px-4 text-end">Controls</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--color-border)]">
-            {documents.map((d) => {
-              const check = integrityMap[d.id];
-              const ver = versionMap[d.id];
-              return (
-                <tr key={d.id} className="hover:bg-[var(--color-surface-elevated)]/50">
-                  <td className="py-2 px-4">
-                    <div className="font-medium text-[var(--color-text-primary)]">{d.file_name} (v{d.version || 1})</div>
-                    <div className="font-mono text-[11px] text-[var(--color-text-muted)]">{d.sha256_hash.slice(0, 20)}… · {d.encrypted ? 'AES-256-GCM' : 'Plain vault'}</div>
-                    {ver && (
-                      <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">
-                        {ver.versions.length} stored version(s)
+    <>
+      <Card
+        title="Security Capability Labels (authoritative from /security/capabilities)"
+        padding="none"
+      >
+        <div className="space-y-2 p-4">
+          {securityCapabilities ? (
+            Object.entries(securityCapabilities).map(([key, cap]: [string, any]) => (
+              <div key={key} className="p-3 rounded-[var(--radius-standard)] border border-[var(--color-border)] bg-[var(--color-surface)]">
+                <div className="flex items-start justify-between gap-2 mb-1">
+                  <span className="font-semibold text-[var(--color-text-primary)] text-xs">{key.replace(/([A-Z])/g, ' $1').trim()}</span>
+                  <StatusBadge
+                    size="compact"
+                    status={cap.status === 'ENABLED' ? 'active' : cap.status === 'DISABLED' ? 'pending' : 'overdue'}
+                    label={cap.status || 'UNKNOWN'}
+                  />
+                </div>
+                <div className="text-[11px] text-[var(--color-text-secondary)]">{cap.label}</div>
+                {cap.note && <div className="text-[10px] text-[var(--color-text-muted)] mt-0.5">{cap.note}</div>}
+              </div>
+            ))
+          ) : (
+            <div className="p-4 text-center text-xs text-[var(--color-text-muted)]">
+              Security capability labels not available — backend /security/capabilities endpoint unreachable.
+            </div>
+          )}
+        </div>
+      </Card>
+
+      <Card
+        title={`Document Vault Integrity, Versions & Legal Hold (${documents.length})`}
+        headerAction={
+          <input value={holdReason} onChange={(e) => setHoldReason(e.target.value)} placeholder="Legal hold reason" className="h-8 px-2.5 text-xs border border-[var(--color-border)] rounded-[var(--radius-standard)] bg-[var(--color-surface)] text-[var(--color-text-primary)] w-64" />
+        }
+        padding="none"
+      >
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-start border-collapse">
+            <thead>
+              <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-medium text-[var(--color-text-secondary)]">
+                <th className="py-2 px-4 text-start">Document</th>
+                <th className="py-2 px-4 text-start">Retention / Hold</th>
+                <th className="py-2 px-4 text-start">Integrity Result</th>
+                <th className="py-2 px-4 text-end">Controls</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--color-border)]">
+              {documents.map((d) => {
+                const check = integrityMap[d.id];
+                const ver = versionMap[d.id];
+                return (
+                  <tr key={d.id} className="hover:bg-[var(--color-surface-elevated)]/50">
+                    <td className="py-2 px-4">
+                      <div className="font-medium text-[var(--color-text-primary)]">{d.file_name} (v{d.version || 1})</div>
+                      <div className="font-mono text-[11px] text-[var(--color-text-muted)]">{d.sha256_hash.slice(0, 20)}… · {d.encrypted ? 'AES-256-GCM' : 'Plain vault'}</div>
+                      {ver && (
+                        <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">
+                          {ver.versions.length} stored version(s)
+                        </div>
+                      )}
+                    </td>
+                    <td className="py-2 px-4">
+                      <div className="flex flex-wrap gap-1.5 items-center">
+                        <span className="font-mono text-[11px] text-[var(--color-text-muted)]">{d.retention_until || '10y policy'}</span>
+                        {Boolean(d.legal_hold) && <StatusBadge size="compact" status="overdue" label="LEGAL HOLD" />}
                       </div>
-                    )}
-                  </td>
-                  <td className="py-2 px-4">
-                    <div className="flex flex-wrap gap-1.5 items-center">
-                      <span className="font-mono text-[11px] text-[var(--color-text-muted)]">{d.retention_until || '10y policy'}</span>
-                      {Boolean(d.legal_hold) && <StatusBadge size="compact" status="overdue" label="LEGAL HOLD" />}
-                    </div>
-                  </td>
-                  <td className="py-2 px-4">
-                    {check ? (
-                      <span className="inline-flex items-center gap-1 font-mono text-[11px]">
-                        {check.intact ? <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success-fg)]" /> : <ShieldAlert className="w-3.5 h-3.5 text-[var(--status-critical-fg)]" />}
-                        {check.intact ? 'SHA-256 MATCH' : 'MISMATCH'}
-                      </span>
-                    ) : (
-                      <span className="text-[11px] text-[var(--color-text-muted)]">Not checked</span>
-                    )}
-                  </td>
-                  <td className="py-2 px-4">
-                    <div className="flex flex-wrap justify-end gap-1.5">
-                      <Button size="compact" variant="outline" leftIcon={<FileCheck2 className="w-3 h-3" />} onClick={() => run(`int-${d.id}`, async () => { const res = await apiCall(`/documents/${d.id}/verify-integrity`); setIntegrityMap((p) => ({ ...p, [d.id]: res })); setNoticeMsg(res.intact ? 'SHA-256 integrity verified.' : 'Integrity mismatch detected!'); })}>Verify</Button>
-                      <Button size="compact" variant="outline" onClick={() => run(`ver-${d.id}`, async () => { const res = await apiCall(`/documents/${d.id}/versions`); setVersionMap((p) => ({ ...p, [d.id]: res })); })}>Versions</Button>
-                      {user.permissions.includes('transaction.approve') && (
-                        <Button size="compact" variant="secondary" onClick={() => run(`hold-${d.id}`, async () => { await apiCall(`/documents/${d.id}/legal-hold`, { method: 'POST', body: JSON.stringify({ legalHold: !d.legal_hold, reason: holdReason }) }); await refreshWorkspace(); setNoticeMsg(!d.legal_hold ? 'Legal hold placed.' : 'Legal hold released.'); })}>{d.legal_hold ? 'Release' : 'Hold'}</Button>
+                    </td>
+                    <td className="py-2 px-4">
+                      {check ? (
+                        <span className="inline-flex items-center gap-1 font-mono text-[11px]">
+                          {check.intact ? <CheckCircle2 className="w-3.5 h-3.5 text-[var(--status-success-fg)]" /> : <ShieldAlert className="w-3.5 h-3.5 text-[var(--status-critical-fg)]" />}
+                          {check.intact ? 'SHA-256 MATCH' : 'MISMATCH'}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-[var(--color-text-muted)]">Not checked</span>
                       )}
-                      {user.permissions.includes('document.upload') && (
-                        <Button size="compact" variant="outline" leftIcon={<Trash2 className="w-3 h-3" />} onClick={() => run(`del-${d.id}`, async () => { await apiCall(`/documents/${d.id}`, { method: 'DELETE' }); await refreshWorkspace(); setNoticeMsg('Document deleted.'); })}>Delete</Button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-            {documents.length === 0 && (
-              <tr><td colSpan={4} className="py-6 text-center text-[var(--color-text-muted)]">No documents in vault yet.</td></tr>
-            )}
-          </tbody>
-        </table>
-      </div>
-    </Card>
+                    </td>
+                    <td className="py-2 px-4">
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        <Button size="compact" variant="outline" leftIcon={<FileCheck2 className="w-3 h-3" />} onClick={() => run(`int-${d.id}`, async () => { const res = await apiCall(`/documents/${d.id}/verify-integrity`); setIntegrityMap((p) => ({ ...p, [d.id]: res })); setNoticeMsg(res.intact ? 'SHA-256 integrity verified.' : 'Integrity mismatch detected!'); })}>Verify</Button>
+                        <Button size="compact" variant="outline" onClick={() => run(`ver-${d.id}`, async () => { const res = await apiCall(`/documents/${d.id}/versions`); setVersionMap((p) => ({ ...p, [d.id]: res })); })}>Versions</Button>
+                        {user.permissions.includes('transaction.approve') && (
+                          <Button size="compact" variant="secondary" onClick={() => run(`hold-${d.id}`, async () => { await apiCall(`/documents/${d.id}/legal-hold`, { method: 'POST', body: JSON.stringify({ legalHold: !d.legal_hold, reason: holdReason }) }); await refreshWorkspace(); setNoticeMsg(!d.legal_hold ? 'Legal hold placed.' : 'Legal hold released.'); })}>{d.legal_hold ? 'Release' : 'Hold'}</Button>
+                        )}
+                        {user.permissions.includes('document.upload') && (
+                          <Button size="compact" variant="outline" leftIcon={<Trash2 className="w-3 h-3" />} onClick={() => run(`del-${d.id}`, async () => { await apiCall(`/documents/${d.id}`, { method: 'DELETE' }); await refreshWorkspace(); setNoticeMsg('Document deleted.'); })}>Delete</Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+              {documents.length === 0 && (
+                <tr><td colSpan={4} className="py-6 text-center text-[var(--color-text-muted)]">No documents in vault yet.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
   );
 };

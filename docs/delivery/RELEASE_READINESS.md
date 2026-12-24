@@ -23,7 +23,7 @@ The Playwright suite exercises the built `dist/` bundle against a real Express +
 ## 2. Security Validation
 
 - **Authentication:** RS256 JWT with persistent-key requirement in production (`validateJwtStartupConfiguration` fails closed), TOTP MFA with single-use backup codes, refresh-token rotation, session restore via httpOnly cookie. Verified by `auth-session.test.ts` and `browser-authentication.spec.ts`.
-- **Authorization:** 10-role RBAC permission matrix enforced server-side via `requirePerm`; UI gates via `canPerform`. Verified across all persistence suites.
+- **Authorization:** 16-role canonical RBAC permission matrix enforced server-side via `requirePerm`/`requirePermission`; UI gates via `canPerform`. Verified across all persistence suites.
 - **Segregation of Duties:** enforced server-side for tax assessments (calculator/creator cannot approve), compliance obligations, bills, timesheets, and regulatory sources (ingestor cannot approve/publish). Covered by 412-check suite.
 - **Tenant isolation:** all E2E routes scope queries by `tenant_id`; entity-level access asserted per record; cross-tenant evidence references blocked and audited. Verified by tenant-isolation suites and `browser-two-tenant.spec.ts`.
 - **Audit integrity:** every mutating action writes to the append-only audit trail; `/audit/verify` chain verification passes after each suite.
@@ -35,7 +35,7 @@ The Playwright suite exercises the built `dist/` bundle against a real Express +
 - **Runtime modes:** SQLite WAL (default/POC) and PostgreSQL 16 adapter (`DATABASE_URL`); Redis optional for cache/rate-limit; S3/MinIO object storage optional.
 - **Fail-closed production guards:** persistent JWT keys required (`REQUIRE_PERSISTENT_JWT_KEYS`), demo login gated by `ALLOW_DEMO_LOGIN_IN_PROD`, vault encryption configurable via `REQUIRE_VAULT_ENCRYPTION`.
 - **Observability:** structured JSON request logging with correlation IDs, Prometheus `/metrics` behind `METRICS_TOKEN`, liveness (`/health/live`, `/healthz`) and readiness (`/readiness`, `/health/ready`) endpoints, optional OTEL/Sentry hooks.
-- **CI:** `.github/workflows/ci.yml` runs frozen-lockfile install, `tsc --noEmit`, security/ops suites, full test suite, `bun audit --audit-level=high`, Python AI-service compile check, and production build.
+- **CI:** `.github/workflows/ci.yml` runs npm frozen-lockfile install (`npm ci`), `tsc --noEmit`, security/ops suites, full test suite, `npm audit --audit-level=high`, Python AI-service compile check, production build, release-readiness gate, and a separate Playwright browser-E2E job.
 - **Backup/restore:** `scripts/backup-restore-db.ts` and `scripts/verify-pg16-rls.sql` present.
 
 ## 4. Outstanding Defects Register
@@ -47,7 +47,7 @@ The Playwright suite exercises the built `dist/` bundle against a real Express +
 | 3 | Practice analytics derived from persisted aggregates; statutory calendar figures remain engine-derived in preview mode | Low | Documented |
 | 4 | Bank balances are statement-imported; no live bank-feed provider integration | Medium | Blocked on provider credentials |
 | 5 | AI copilot / scenario modeler are deterministic engine previews; no external LLM calls persisted | Low | By design; AI telemetry log is live |
-| 6 | Live PostgreSQL 16/RLS verification requires a provisioned PG instance (`verify-pg16-rls.sql` ready, not executed here) | Medium | Blocked on infrastructure |
+| 6 | Live PostgreSQL 16/RLS verification requires a provisioned PG instance | Medium | **Verified** — migrations 001–007 applied and `verify-pg16-rls.sql` checks 0–11 PASSED on disposable `pgvector/pgvector:pg16` instance (2026-12-24); staging re-verification still recommended before production |
 | 7 | Live browser visual QA across all 8 required viewports executed for dashboard/auth only; remaining views validated via unit/a11y suites | Low | Partial coverage |
 | 8 | Production deployment itself | — | **GATED — explicit approval required** |
 
@@ -59,7 +59,7 @@ The Playwright suite exercises the built `dist/` bundle against a real Express +
 - [x] Dependency audit clean (0 high+ vulnerabilities)
 - [x] Secret scan clean; env contract documented
 - [x] CI pipeline configured
-- [ ] Live PostgreSQL/RLS verification (infrastructure pending)
+- [x] PostgreSQL 16/RLS verification on disposable instance (all checks passed; staging re-run pending)
 - [ ] External OIDC/SSO provider credentials (pending)
 - [ ] External AI/document-intelligence provider credentials (pending)
 - [ ] Bank-feed provider credentials (pending)

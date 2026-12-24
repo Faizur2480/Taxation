@@ -6,35 +6,34 @@ on:
   pull_request:
     branches: [main, develop]
 
+permissions:
+  contents: read
+
 jobs:
-  validate-and-test:
-    name: Typecheck, Core Tests, Security Audit, Build
+  verify:
+    name: Install, Typecheck, Regression, Audit, Build, Release Gate
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout Source
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 22
+      - name: Setup Node.js (from .nvmrc)
         uses: actions/setup-node@v4
         with:
-          node-version: 22
-
-      - name: Setup Bun (matches bun.lock)
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: latest
+          node-version-file: .nvmrc
+          cache: npm
 
       - name: Setup Python 3.11 (AI Service)
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Install Workspace Dependencies (frozen lockfile)
-        run: bun install --frozen-lockfile
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci --no-audit --no-fund
 
       - name: TypeScript Strict Typecheck
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: Run Core & Security Regression Suites
         run: |
@@ -44,11 +43,52 @@ jobs:
           npx tsx scripts/verify-all-e2e.ts
           npx tsx scripts/verify-modules-integration.ts
 
-      - name: Dependency Security Audit (bun audit)
-        run: bun audit --audit-level=high
+      - name: Dependency Security Audit
+        run: npm audit --audit-level=high
 
       - name: Verify Python AI Service Syntax
         run: python -m py_compile apps/ai-service/main.py
 
       - name: Build Production Bundle
-        run: bun run build
+        run: npm run build
+
+      - name: Release-Readiness Gate
+        run: npx tsx scripts/verify-release-readiness.ts
+
+  browser-e2e:
+    name: Playwright Browser E2E
+    runs-on: ubuntu-latest
+    needs: verify
+
+    steps:
+      - name: Checkout Source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js (from .nvmrc)
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies (frozen lockfile)
+        run: npm ci --no-audit --no-fund
+
+      - name: Build Production Bundle
+        run: npm run build
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Browser E2E Tests
+        run: npx playwright test
+
+      - name: Upload Playwright Artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-artifacts
+          path: |
+            artifacts/playwright/
+            test-results/
+          if-no-files-found: ignore
+          retention-days: 14

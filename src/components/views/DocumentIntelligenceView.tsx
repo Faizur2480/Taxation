@@ -198,7 +198,7 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-9 gap-2 text-center text-xs pt-1">
           {[
             { step: '01', title: 'Upload', desc: 'PDF / DOCX / Img', color: 'text-[var(--color-accent-primary)]' },
-            { step: '02', title: 'Malware Scan', desc: 'SHA-256 ClamAV', color: 'text-[var(--status-success-fg)]' },
+            { step: '02', title: 'Malware Scan', desc: 'SHA-256 heuristic scan', color: 'text-[var(--status-success-fg)]' },
             { step: '03', title: 'Obj Storage', desc: 'Encrypted S3/GCS', color: 'text-[var(--color-text-primary)]' },
             { step: '04', title: 'Classification', desc: 'Invoice / Contract', color: 'text-[var(--color-accent-primary)]' },
             { step: '05', title: 'OCR Engine', desc: `${ocrProvider}`, color: 'text-[var(--status-warning-fg)]' },

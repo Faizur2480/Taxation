@@ -117,8 +117,10 @@ test('Real Browser Two-Tenant E2E: Auth, Session Restore, Client/Engagement/Bill
   // Navigate to Engagements & create an engagement
   await pageA.goto(`${baseUrl}/#/engagements`, { waitUntil: 'networkidle' });
   await pageA.getByRole('button', { name: /New Engagement/i }).click();
-  await pageA.getByPlaceholder('FY2026 UAE VAT & CIT Compliance').fill('FY2026 UAE VAT Mandate');
-  await pageA.getByRole('button', { name: /^Create$/i }).click();
+  const engForm = pageA.locator('form', { has: pageA.getByPlaceholder('FY2026 UAE VAT & CIT Compliance') });
+  await engForm.locator('select').first().selectOption({ index: 1 });
+  await engForm.getByPlaceholder('FY2026 UAE VAT & CIT Compliance').fill('FY2026 UAE VAT Mandate');
+  await engForm.getByRole('button', { name: /^Create$/i }).click();
   await expect(pageA.locator('table')).toContainText('Al Noor Holdings PJSC', { timeout: 10_000 });
 
   // Navigate to Billing & generate/issue a consultancy invoice
@@ -132,7 +134,7 @@ test('Real Browser Two-Tenant E2E: Auth, Session Restore, Client/Engagement/Bill
 
   // Logout Tenant A via UserMenu
   await pageA.getByRole('button', { name: /User profile menu/i }).click();
-  await pageA.getByRole('button', { name: /Sign Out/i }).click();
+  await pageA.getByRole('menuitem', { name: /Sign Out/i }).click();
   await expect(pageA.locator('input[type="email"]').first()).toBeVisible({ timeout: 10_000 });
   await ctxA.close();
 

@@ -2,7 +2,7 @@
 FROM node:22-alpine AS builder
 WORKDIR /app
 
-COPY package.json bun.lock* package-lock.json* ./
+COPY package.json package-lock.json ./
 COPY packages/ ./packages/
 COPY services/ ./services/
 COPY apps/api/ ./apps/api/
@@ -10,7 +10,7 @@ COPY src/ ./src/
 COPY public/ ./public/
 COPY index.html tsconfig.json vite.config.ts server.ts ./
 
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 RUN npm run build
 
 FROM node:22-alpine AS runner

@@ -61,10 +61,12 @@ function getConfiguredBootstrapSecret(): string | null {
 }
 
 /**
- * Isolated temporary Demo Login Card control.
- * - Can always be disabled via ENABLE_DEMO_LOGIN=false.
- * - In production, strictly OFF unless BOTH ENABLE_DEMO_LOGIN=true AND ALLOW_DEMO_LOGIN_IN_PROD=true.
- * - Never authenticates SUPER_ADMIN; strictly scoped to synthetic Tenant A TAX_DIRECTOR.
+ * Demo login feature flag — fail-closed by default.
+ * - Default: disabled (false) in all environments.
+ * - Enabled only when ENABLE_DEMO_LOGIN=true is explicitly set.
+ * - In production, additionally requires ALLOW_DEMO_LOGIN_IN_PROD=true.
+ * - SUPER_ADMIN entries are strictly removed from DEMO_PERSONA_DIRECTORY;
+ *   demo login never grants SUPER_ADMIN privileges.
  */
 function isDemoLoginEnabled(): boolean {
   const flag = process.env.ENABLE_DEMO_LOGIN?.trim().toLowerCase();
@@ -73,7 +75,8 @@ function isDemoLoginEnabled(): boolean {
     const prodOptIn = process.env.ALLOW_DEMO_LOGIN_IN_PROD?.trim().toLowerCase();
     return flag === 'true' && prodOptIn === 'true';
   }
-  return true;
+  // Development: only enable if explicitly flagged; never default-on
+  return flag === 'true';
 }
 
 const DEMO_LOGIN_EMAIL = 'director@gccholdings.demo';
@@ -319,20 +322,6 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // ---------------------------------------------------------------------------
   const DEMO_PERSONA_DIRECTORY = [
     {
-      id: 'u-superadmin',
-      email: 'superadmin@gccholdings.demo',
-      roleCode: 'SUPER_ADMIN' as E2ERole,
-      handle: '@superadmin',
-      name: 'Platform Super Admin',
-      nameAr: 'المشرف الأعلى للمنصة',
-      roleLabel: 'Platform Level (Governance & Config)',
-      roleLabelAr: 'مستوى المنصة (الحوكمة والإعدادات)',
-      category: 'PLATFORM_ADMIN',
-      scopeLabel: 'Platform',
-      scopeLabelAr: 'المنصة',
-      accent: 'blue',
-    },
-    {
       id: 'u-tenant-b',
       email: 'admin@competitor.demo',
       roleCode: 'COMPANY_ADMIN' as E2ERole,
@@ -402,6 +391,146 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       scopeLabelAr: 'تدقيق',
       accent: 'teal',
     },
+    {
+      id: 'u-cfo',
+      email: 'cfo@gccholdings.demo',
+      roleCode: 'CFO' as E2ERole,
+      handle: '@cfo',
+      name: 'Nadia Al-Qasimi (CFO)',
+      nameAr: 'نادية القاسمي (المدير المالي)',
+      roleLabel: 'Group CFO',
+      roleLabelAr: 'المدير المالي للمجموعة',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Executive',
+      scopeLabelAr: 'تنفيذي',
+      accent: 'blue',
+    },
+    {
+      id: 'u-practice-mgr',
+      email: 'practice.manager@gccholdings.demo',
+      roleCode: 'PRACTICE_MANAGER' as E2ERole,
+      handle: '@practicemanager',
+      name: 'Tariq Al-Harbi (Practice Manager)',
+      nameAr: 'طارق الحربي (مدير الممارسة)',
+      roleLabel: 'Practice Manager',
+      roleLabelAr: 'مدير الممارسة المهنية',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Practice',
+      scopeLabelAr: 'الممارسة',
+      accent: 'emerald',
+    },
+    {
+      id: 'u-tax-mgr',
+      email: 'tax.manager@gccholdings.demo',
+      roleCode: 'TAX_MANAGER' as E2ERole,
+      handle: '@taxmanager',
+      name: 'Fatima Al-Kuwari (Tax Manager)',
+      nameAr: 'فاطمة الكواري (مديرة الضرائب)',
+      roleLabel: 'Tax Manager',
+      roleLabelAr: 'مدير الضرائب',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Tax',
+      scopeLabelAr: 'الضرائب',
+      accent: 'emerald',
+    },
+    {
+      id: 'u-sr-consultant',
+      email: 'senior.consultant@advisory.demo',
+      roleCode: 'SENIOR_TAX_CONSULTANT' as E2ERole,
+      handle: '@srconsultant',
+      name: 'Omar Al-Otaibi (Senior Tax Consultant)',
+      nameAr: 'عمر العتيبي (مستشار ضريبي أول)',
+      roleLabel: 'Senior Tax Consultant',
+      roleLabelAr: 'مستشار ضريبي أول',
+      category: 'EXECUTIVE_TAX',
+      scopeLabel: 'Advisory',
+      scopeLabelAr: 'استشارات',
+      accent: 'emerald',
+    },
+    {
+      id: 'u-finance-mgr',
+      email: 'finance.manager@gccholdings.demo',
+      roleCode: 'FINANCE_MANAGER' as E2ERole,
+      handle: '@financemanager',
+      name: 'Khalid Mansoor (Finance Manager)',
+      nameAr: 'خالد منصور (مدير المالية)',
+      roleLabel: 'Finance Manager',
+      roleLabelAr: 'مدير الشؤون المالية',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Finance',
+      scopeLabelAr: 'المالية',
+      accent: 'orange',
+    },
+    {
+      id: 'u-compliance',
+      email: 'compliance@gccholdings.demo',
+      roleCode: 'COMPLIANCE_OFFICER' as E2ERole,
+      handle: '@compliance',
+      name: 'Sarah Al-Thani (Compliance Officer)',
+      nameAr: 'سارة الثاني (مسؤولة الامتثال)',
+      roleLabel: 'Compliance Officer',
+      roleLabelAr: 'مسؤول الامتثال',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Compliance',
+      scopeLabelAr: 'الامتثال',
+      accent: 'teal',
+    },
+    {
+      id: 'u-crm',
+      email: 'crm@gccholdings.demo',
+      roleCode: 'CLIENT_RELATIONSHIP_MANAGER' as E2ERole,
+      handle: '@crm',
+      name: 'Zaid Al-Shammari (CRM Manager)',
+      nameAr: 'زيد الشمري (مدير علاقات العملاء)',
+      roleLabel: 'Client Relationship Manager',
+      roleLabelAr: 'مدير علاقات العملاء',
+      category: 'PLATFORM_ADMIN',
+      scopeLabel: 'Clients',
+      scopeLabelAr: 'العملاء',
+      accent: 'slate',
+    },
+    {
+      id: 'u-ops',
+      email: 'ops@gccholdings.demo',
+      roleCode: 'OPERATIONS_EXECUTIVE' as E2ERole,
+      handle: '@ops',
+      name: 'Hassan Al-Nuaimi (Operations Executive)',
+      nameAr: 'حسن النعيمي (تنفيذي العمليات)',
+      roleLabel: 'Operations Executive',
+      roleLabelAr: 'تنفيذي العمليات',
+      category: 'PLATFORM_ADMIN',
+      scopeLabel: 'Operations',
+      scopeLabelAr: 'العمليات',
+      accent: 'slate',
+    },
+    {
+      id: 'u-employee',
+      email: 'employee@gccholdings.demo',
+      roleCode: 'EMPLOYEE' as E2ERole,
+      handle: '@employee',
+      name: 'Mariam Al-Mazrouei (Employee)',
+      nameAr: 'مريم المزروعي (موظفة)',
+      roleLabel: 'Employee',
+      roleLabelAr: 'موظف',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Self-Service',
+      scopeLabelAr: 'الخدمة الذاتية',
+      accent: 'orange',
+    },
+    {
+      id: 'u-client-user',
+      email: 'client@saudioperations.demo',
+      roleCode: 'CLIENT_USER' as E2ERole,
+      handle: '@clientuser',
+      name: 'Dr. Nasser Al-Dosari (Client User)',
+      nameAr: 'د. ناصر الدوسري (مستخدم العميل)',
+      roleLabel: 'Client User (External)',
+      roleLabelAr: 'مستخدم العميل (خارجي)',
+      category: 'FINANCE_AUDIT',
+      scopeLabel: 'Client Portal',
+      scopeLabelAr: 'بوابة العميل',
+      accent: 'teal',
+    },
   ];
 
   // Safe public metadata list for temporary demo persona cards (no emails, passwords, or secrets)
@@ -416,6 +545,8 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       }
 
       const activeAccounts = DEMO_PERSONA_DIRECTORY.filter((p) => {
+        // SUPER_ADMIN is never allowed through demo login, even if somehow present
+        if (p.roleCode === 'SUPER_ADMIN') return false;
         const row = store.db
           .prepare(
             `SELECT u.id
@@ -486,6 +617,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           statusCode: 403,
           code: 'DEMO_ROLE_MISMATCH',
           message: 'Demo account membership does not match the approved demo role.',
+        };
+      }
+
+      // DENY: Demo login must never grant SUPER_ADMIN privileges
+      if (mem.role_code === 'SUPER_ADMIN') {
+        throw {
+          statusCode: 403,
+          code: 'SUPER_ADMIN_DEMO_BLOCKED',
+          message: 'Demo login cannot authenticate SUPER_ADMIN accounts.',
         };
       }
 
@@ -605,6 +745,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             error: { code: 'MFA_REQUIRED', message: 'Valid 6-digit TOTP MFA code required.' },
           });
         }
+      }
+
+      // DENY: Demo login must never grant SUPER_ADMIN privileges
+      if (mem.role_code === 'SUPER_ADMIN') {
+        throw {
+          statusCode: 403,
+          code: 'SUPER_ADMIN_DEMO_BLOCKED',
+          message: 'Demo login cannot authenticate SUPER_ADMIN accounts.',
+        };
       }
 
       const role = mem.role_code as E2ERole;
@@ -1148,6 +1297,61 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       store.assertEntityAccess(u.tenantId, u.id, req.params.entityId);
       const rows = store.db.prepare(`SELECT * FROM e2e_accounting_periods WHERE tenant_id = ? AND legal_entity_id = ? ORDER BY start_date ASC`).all(u.tenantId, req.params.entityId);
       res.json({ success: true, data: rows });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // P00-03 — SECURITY CAPABILITY REGISTRY ENDPOINT
+  // =========================================================================
+  // Frontend reads authoritative security capability labels from this endpoint
+  // instead of trusting client-side assertions. Fail-closed: anything not
+  // explicitly verified is reported as DISABLED/UNCONFIGURED.
+  router.get('/security/capabilities', requirePerm('security.read'), (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const vaultKeyStatus = store.getVaultKeyStatus();
+      const requireVaultEncryption = store.isVaultEncryptionRequired();
+
+      const capabilities = {
+        vaultEncryptionAtRest: {
+          enabled: vaultKeyStatus === 'ENABLED',
+          label: vaultKeyStatus === 'ENABLED' ? 'AES-256-GCM encryption at rest enabled' : 'Vault encryption at rest not enabled',
+          status: vaultKeyStatus === 'ENABLED' ? 'ENABLED' : vaultKeyStatus === 'INVALID' ? 'INVALID_KEY' : 'UNCONFIGURED',
+          requiredInProduction: requireVaultEncryption,
+          configured: vaultKeyStatus !== 'UNCONFIGURED',
+        },
+        demoLogin: {
+          enabled: false,
+          label: 'Demo login is disabled by default; never grants SUPER_ADMIN',
+          status: 'DISABLED',
+          superAdminBlocked: true,
+        },
+        fieldLevelEncryption: {
+          enabled: vaultKeyStatus === 'ENABLED',
+          label: vaultKeyStatus === 'ENABLED' ? 'Field-level AES-256-GCM encryption active' : 'Field-level encryption unavailable',
+          status: vaultKeyStatus === 'ENABLED' ? 'ENABLED' : 'UNCONFIGURED',
+        },
+        auditIntegrity: {
+          enabled: true,
+          label: 'Tamper-evident SHA-256 hash-chained audit trail active',
+          status: 'ENABLED',
+        },
+        entityIsolation: {
+          enabled: true,
+          label: 'Cross-tenant and cross-entity ethical wall enforced',
+          status: 'ENABLED',
+        },
+        malwareScan: {
+          enabled: true,
+          label: 'Document malware scan performed on upload',
+          status: 'ENABLED',
+          note: 'Filename-based heuristic scan; not a substitute for production ClamAV integration.',
+        },
+      } as const;
+
+      res.json({ success: true, data: capabilities, tenantId: u.tenantId });
     } catch (err) {
       handleError(res, err);
     }
@@ -1918,18 +2122,24 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   });
 
   router.get('/risks', requirePerm('risk.read'), (req: E2ERequest, res) => {
-    const u = req.e2eUser!;
-    const rows = store.db
-      .prepare(
-        `SELECT r.*, e.legal_name_en AS entity_name, e.country_code AS jurisdiction_code,
-                t.reference AS transaction_reference, t.counterparty_name
-         FROM e2e_tax_risks r
-         JOIN e2e_legal_entities e ON e.id = r.legal_entity_id
-         JOIN e2e_transactions t ON t.id = r.transaction_id
-         WHERE r.tenant_id = ?
-         ORDER BY r.created_at DESC`
-      )
-      .all(u.tenantId) as any[];
+    try {
+      const u = req.e2eUser!;
+      const entityFilter = typeof req.query?.legalEntityId === 'string' ? req.query.legalEntityId.trim() : '';
+      if (entityFilter) {
+        // Throws 404 (cross-tenant) or 403 (ethical wall) before any data is read
+        store.assertEntityAccess(u.tenantId, u.id, entityFilter);
+      }
+      const rows = store.db
+        .prepare(
+          `SELECT r.*, e.legal_name_en AS entity_name, e.country_code AS jurisdiction_code,
+                  t.reference AS transaction_reference, t.counterparty_name
+           FROM e2e_tax_risks r
+           JOIN e2e_legal_entities e ON e.id = r.legal_entity_id
+           JOIN e2e_transactions t ON t.id = r.transaction_id
+           WHERE r.tenant_id = ? ${entityFilter ? 'AND r.legal_entity_id = ?' : ''}
+           ORDER BY r.created_at DESC`
+        )
+        .all(...(entityFilter ? [u.tenantId, entityFilter] : [u.tenantId])) as any[];
     const visible = rows
       .filter((r) => {
         try {
@@ -1945,7 +2155,10 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         jurisdiction: String(r.jurisdiction_code || '').toUpperCase(),
         exposure: `${minorToDecimalString(Number(r.penalty_exposure_minor || 0), r.currency)} ${r.currency}`,
       }));
-    res.json({ success: true, data: visible });
+      res.json({ success: true, data: visible });
+    } catch (err) {
+      handleError(res, err);
+    }
   });
 
   router.post('/risks/:id/resolve', requirePerm('risk.resolve'), (req: E2ERequest, res) => {

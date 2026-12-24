@@ -199,7 +199,7 @@ const SECONDARY_GROUPS: SecondaryGroupDef[] = [
     modules: [
       { id: 'ai-copilot', labelEn: 'AI Finance Copilot', labelAr: 'المساعد المالي الذكي', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
       { id: 'ai-employees', labelEn: 'AI Employees', labelAr: 'الموظفون الرقميون', icon: <Cpu className="w-3.5 h-3.5 shrink-0" /> },
-      { id: 'scenarios', labelEn: 'Scenario Modeler', labelAr: 'محاكي السيناريوهات', icon: <Layers className="w-3.5 h-3.5 shrink-0" /> },
+      /* Scenario Modeler hidden until tax-rule verification is complete (P00-08) */
       { id: 'notifications-center', labelEn: 'Notifications Queue', labelAr: 'مركز الإشعارات', icon: <Bell className="w-3.5 h-3.5 shrink-0" /> },
     ],
   },
@@ -469,7 +469,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             type="button"
             onClick={onToggleCollapse}
             aria-label={isArabic ? 'طي الشريط الجانبي' : 'Collapse sidebar'}
-            className="hidden md:flex p-1 mt-1 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition-colors cursor-pointer shrink-0"
+            className="hidden lg:flex p-1 mt-1 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] transition-colors cursor-pointer shrink-0"
           >
             <ChevronLeft className="w-4 h-4 rtl:rotate-180" aria-hidden="true" />
           </button>
@@ -479,14 +479,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
           type="button"
           onClick={onCloseMobile}
           aria-label={isArabic ? 'إغلاق قائمة التنقل' : 'Close navigation'}
-          className="md:hidden p-1.5 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer shrink-0"
+          className="lg:hidden p-1.5 rounded-md text-[var(--sidebar-text-muted)] hover:text-white hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer shrink-0"
         >
           <X className="w-5 h-5" aria-hidden="true" />
         </button>
       </div>
 
       {collapsed && (
-        <div className="hidden md:flex justify-center pb-2">
+        <div className="hidden lg:flex justify-center pb-2">
           <button
             type="button"
             onClick={onToggleCollapse}
@@ -513,7 +513,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Mobile-only Workspace Context Switchers (mirrors hidden TopNav controls on < md viewports) */}
       {!collapsed && isMobileOpen && (onSelectEntity || onSelectCountry) && (
-        <div className="md:hidden px-3 pb-2.5 mb-1 border-b border-white/10 space-y-2 shrink-0">
+        <div className="lg:hidden px-3 pb-2.5 mb-1 border-b border-white/10 space-y-2 shrink-0">
           <div className="text-[10px] font-semibold uppercase tracking-wider text-[var(--sidebar-text-muted)]">
             {isArabic ? 'سياق مساحة العمل' : 'Workspace Context'}
           </div>
@@ -841,7 +841,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       <aside
-        className={`hidden md:block shrink-0 transition-[width] duration-200 z-30 no-print ${
+        className={`hidden lg:block shrink-0 transition-[width] duration-200 z-30 no-print ${
           isCollapsed ? 'w-[72px]' : 'w-[248px]'
         }`}
       >
@@ -851,7 +851,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {isMobileOpen && (
         <div
           id="mobile-sidebar-drawer"
-          className="md:hidden fixed inset-0 z-50 flex justify-start"
+          className="lg:hidden fixed inset-0 z-50 flex justify-start"
           role="dialog"
           aria-modal="true"
           aria-label={isArabic ? 'قائمة التنقل' : 'Navigation Menu'}

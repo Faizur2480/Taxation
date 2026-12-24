@@ -242,102 +242,102 @@
 
   .dark {
     /* =========================================================================
-       2. GCC FINANCE OS — CORE COLOUR PALETTE (DARK THEME)
-       Deep Navy Surfaces + Luminous Teal + Warning Amber + Critical Rose
+       2. GCC FINANCE OS — CORE COLOUR PALETTE (DARK THEME — WARM MIDNIGHT)
+       Deep Midnight Navy #111C2B + Warm Charcoal + Muted Heritage Gold #D5B56F
        ========================================================================= */
-    --brand-primary: #6FA3D4;
-    --brand-primary-dark: #0D1F35;
-    --brand-primary-hover: #8AB6E0;
-    --brand-primary-tint: rgba(111, 163, 212, 0.18);
-    --brand-primary-soft: #172B44;
+    --brand-primary: #D5B56F;
+    --brand-primary-dark: #B9954D;
+    --brand-primary-hover: #E3C783;
+    --brand-primary-tint: rgba(213, 181, 111, 0.18);
+    --brand-primary-soft: #302D27;
 
-    --brand-teal: #2BC4B5;
-    --brand-teal-dark: #0E9F91;
-    --brand-teal-tint: rgba(14, 159, 145, 0.18);
-    --brand-teal-soft: #102A33;
+    --brand-teal: #55A77C;
+    --brand-teal-dark: #3E8A66;
+    --brand-teal-tint: rgba(85, 167, 124, 0.18);
+    --brand-teal-soft: #152A20;
 
-    --brand-gold: #E4AE4B;
-    --brand-gold-text: #F0C26C;
-    --brand-gold-dark: #D99A2B;
-    --brand-gold-light: #EEBE67;
-    --brand-gold-hover: #EEBE67;
-    --brand-gold-soft: rgba(217, 154, 43, 0.16);
-    --brand-gold-tint: rgba(217, 154, 43, 0.16);
+    --brand-gold: #D5B56F;
+    --brand-gold-text: #E0C27E;
+    --brand-gold-dark: #B9954D;
+    --brand-gold-light: #E3C783;
+    --brand-gold-hover: #E3C783;
+    --brand-gold-soft: rgba(213, 181, 111, 0.16);
+    --brand-gold-tint: rgba(213, 181, 111, 0.16);
 
-    --brand-sage: #2BC4B5;
-    --brand-sage-dark: #0E9F91;
-    --brand-sage-tint: rgba(14, 159, 145, 0.18);
-    --brand-sage-soft: #102A33;
+    --brand-sage: #55A77C;
+    --brand-sage-dark: #3E8A66;
+    --brand-sage-tint: rgba(85, 167, 124, 0.18);
+    --brand-sage-soft: #152A20;
 
-    --brand-ink: #F2F5F9;
-    --brand-slate: #B4C2D1;
-    --brand-muted: #8A9BB0;
-    --brand-line: #213854;
-    --brand-line-strong: #314E70;
-    --brand-white: #102136;
-    --brand-surface-alt: #0B1626;
+    --brand-ink: #F5F1E8;
+    --brand-slate: #C2CAD5;
+    --brand-muted: #94A3B8;
+    --brand-line: #344255;
+    --brand-line-strong: #4B5B70;
+    --brand-white: #192638;
+    --brand-surface-alt: #111C2B;
 
-    --surface-pearl: #142840;
-    --surface-pearl-shadow: #0E1D30;
+    --surface-pearl: #202D3E;
+    --surface-pearl-shadow: #243246;
 
     /* Backward-compatible semantic aliases */
-    --color-slate-brand: #6FA3D4;
-    --color-slate-brand-hover: #8AB6E0;
-    --color-champagne: #E4AE4B;
-    --color-champagne-hover: #EEBE67;
-    --color-sage: #2BC4B5;
-    --color-sage-hover: #4CD4C6;
-    --color-pearl: #142840;
-    --color-body-slate: #B4C2D1;
-    --color-muted-slate: #8A9BB0;
+    --color-slate-brand: #D5B56F;
+    --color-slate-brand-hover: #E3C783;
+    --color-champagne: #D5B56F;
+    --color-champagne-hover: #E3C783;
+    --color-sage: #55A77C;
+    --color-sage-hover: #6FBE94;
+    --color-pearl: #202D3E;
+    --color-body-slate: #C2CAD5;
+    --color-muted-slate: #94A3B8;
 
-    --color-navy: #142C49;
-    --color-navy-hover: #1D3D63;
-    --color-teal: #2BC4B5;
-    --color-teal-hover: #4CD4C6;
-    --color-gold: #E4AE4B;
-    --color-gold-hover: #EEBE67;
-    --color-forest: #2BC4B5;
-    --color-forest-hover: #4CD4C6;
-    --color-sand: #E4AE4B;
-    --color-sand-hover: #EEBE67;
-    --color-ivory: #0B1626;
-    --color-charcoal: #F2F5F9;
-    --color-muted-grey: #8A9BB0;
+    --color-navy: #202D3E;
+    --color-navy-hover: #243246;
+    --color-teal: #55A77C;
+    --color-teal-hover: #6FBE94;
+    --color-gold: #D5B56F;
+    --color-gold-hover: #E3C783;
+    --color-forest: #55A77C;
+    --color-forest-hover: #6FBE94;
+    --color-sand: #D5B56F;
+    --color-sand-hover: #E3C783;
+    --color-ivory: #111C2B;
+    --color-charcoal: #F5F1E8;
+    --color-muted-grey: #94A3B8;
 
-    --color-background: #0B1626;
-    --color-surface: #102136;
-    --color-surface-elevated: #172B44;
-    --color-text-primary: #F2F5F9;
-    --color-text-secondary: #B4C2D1;
-    --color-text-muted: #8A9BB0;
-    --color-accent-primary: #2BC4B5;
-    --color-accent-hover: #4CD4C6;
-    --color-accent-secondary: #0E9F91;
-    --color-accent-tertiary: #2BC4B5;
-    --color-accent-soft: rgba(14, 159, 145, 0.20);
-    --color-border: #213854;
-    --color-border-strong: #314E70;
-    --color-success: #2BC4B5;
-    --color-warning: #E4AE4B;
-    --color-error: #DF6B70;
-    --color-info: #6FA3D4;
-    --color-navy-dark: #08121E;
+    --color-background: #111C2B;
+    --color-surface: #192638;
+    --color-surface-elevated: #202D3E;
+    --color-text-primary: #F5F1E8;
+    --color-text-secondary: #C2CAD5;
+    --color-text-muted: #94A3B8;
+    --color-accent-primary: #D5B56F;
+    --color-accent-hover: #E3C783;
+    --color-accent-secondary: #C5A45D;
+    --color-accent-tertiary: #55A77C;
+    --color-accent-soft: #302D27;
+    --color-border: #344255;
+    --color-border-strong: #4B5B70;
+    --color-success: #4CAF7A;
+    --color-warning: #E5AD49;
+    --color-error: #F0787C;
+    --color-info: #69A8F5;
+    --color-navy-dark: #0D1725;
 
     /* Accessible On-Color Foregrounds (Dark Mode) */
-    --on-success: #0B1626;
-    --on-warning: #0B1626;
-    --on-critical: #0B1626;
-    --on-info: #0B1626;
+    --on-success: #10251B;
+    --on-warning: #26364B;
+    --on-critical: #FFFFFF;
+    --on-info: #102338;
 
     --background: var(--color-background);
     --foreground: var(--color-text-primary);
     --surface: var(--color-surface);
     --surface-elevated: var(--color-surface-elevated);
-    --surface-muted: #162E47;
-    --surface-hover: #1B2C44;
+    --surface-muted: #243246;
+    --surface-hover: #243246;
     --surface-card: var(--color-surface);
-    --surface-nested: #0E1C2E;
+    --surface-nested: #162335;
 
     --text-primary: var(--color-text-primary);
     --text-secondary: var(--color-text-secondary);
@@ -346,76 +346,76 @@
     --border: var(--color-border);
     --border-strong: var(--color-border-strong);
 
-    --primary: #0E9F91;
-    --primary-hover: #2BC4B5;
-    --primary-active: #0A7A6F;
-    --primary-pressed: #0A7A6F;
-    --primary-foreground: #0B1626;
+    --primary: #D5B56F;
+    --primary-hover: #E3C783;
+    --primary-active: #B9954D;
+    --primary-pressed: #B9954D;
+    --primary-foreground: #111C2B;
 
-    --accent: #2BC4B5;
-    --accent-hover: #4CD4C6;
-    --accent-active: #0E9F91;
-    --accent-pressed: #0E9F91;
-    --accent-foreground: #0B1626;
+    --accent: #C5A45D;
+    --accent-hover: #D7B976;
+    --accent-active: #A8874B;
+    --accent-pressed: #A8874B;
+    --accent-foreground: #111C2B;
     --accent-soft: var(--color-accent-soft);
 
-    --disabled-bg: #162E47;
-    --disabled-text: #8A9BB0;
-    --disabled-border: #213854;
-    --focus-ring: rgba(43, 196, 181, 0.42);
-    --focus-outline: #2BC4B5;
+    --disabled-bg: #243246;
+    --disabled-text: #94A3B8;
+    --disabled-border: #344255;
+    --focus-ring: rgba(213, 181, 111, 0.42);
+    --focus-outline: #D5B56F;
 
     /* Semantic Status (Dark Mode) */
-    --status-success-fg: #5BD6CA;
-    --status-success-bg: rgba(14, 159, 145, 0.18);
-    --status-success-border: rgba(43, 196, 181, 0.36);
+    --status-success-fg: #6FBE94;
+    --status-success-bg: rgba(76, 175, 122, 0.16);
+    --status-success-border: rgba(76, 175, 122, 0.38);
 
-    --status-warning-fg: #F0C26C;
-    --status-warning-bg: rgba(217, 154, 43, 0.16);
-    --status-warning-border: rgba(228, 174, 75, 0.36);
+    --status-warning-fg: #E5AD49;
+    --status-warning-bg: rgba(229, 173, 73, 0.16);
+    --status-warning-border: rgba(229, 173, 73, 0.38);
 
-    --status-critical-fg: #ED8F93;
-    --status-critical-bg: rgba(201, 75, 80, 0.18);
-    --status-critical-border: rgba(223, 107, 112, 0.38);
+    --status-critical-fg: #F0787C;
+    --status-critical-bg: rgba(240, 120, 124, 0.18);
+    --status-critical-border: rgba(240, 120, 124, 0.40);
 
-    --status-info-fg: #99C0E6;
-    --status-info-bg: rgba(111, 163, 212, 0.18);
-    --status-info-border: rgba(111, 163, 212, 0.34);
+    --status-info-fg: #69A8F5;
+    --status-info-bg: rgba(105, 168, 245, 0.18);
+    --status-info-border: rgba(105, 168, 245, 0.36);
 
-    --status-neutral-fg: #B4C2D1;
-    --status-neutral-bg: rgba(180, 194, 209, 0.10);
-    --status-neutral-border: #213854;
+    --status-neutral-fg: #C2CAD5;
+    --status-neutral-bg: rgba(194, 202, 213, 0.10);
+    --status-neutral-border: #344255;
 
-    --sidebar-bg: #08121E;
-    --sidebar-surface: #142C49;
-    --sidebar-border: #1C3554;
-    --sidebar-text: #DDE6F0;
-    --sidebar-text-muted: #8499B2;
-    --sidebar-active-bg: #1B395C;
-    --sidebar-active-text: #FFFFFF;
-    --sidebar-accent: #2BC4B5;
+    --sidebar-bg: #0D1725;
+    --sidebar-surface: #162335;
+    --sidebar-border: #243246;
+    --sidebar-text: #E9E5D9;
+    --sidebar-text-muted: #94A3B8;
+    --sidebar-active-bg: #D5B56F;
+    --sidebar-active-text: #111C2B;
+    --sidebar-accent: #D5B56F;
 
     --shadow-small: none;
     --shadow-standard: 0 1px 2px rgba(0, 0, 0, 0.32);
     --shadow-elevated: 0 6px 18px rgba(0, 0, 0, 0.45);
 
-    --chart-primary: #6FA3D4;
-    --chart-secondary: #2BC4B5;
-    --chart-tertiary: #E4AE4B;
+    --chart-primary: #D5B56F;
+    --chart-secondary: #55A77C;
+    --chart-tertiary: #69A8F5;
     --chart-quaternary: #A78BFA;
-    --chart-quinary: #60A5FA;
-    --chart-green: #2BC4B5;
+    --chart-quinary: #94A3B8;
+    --chart-green: #4CAF7A;
     --chart-purple: #A78BFA;
-    --chart-blue: #60A5FA;
-    --chart-positive: #2BC4B5;
-    --chart-negative: #DF6B70;
-    --chart-neutral: #8A9BB0;
-    --chart-grid: rgba(33, 56, 84, 0.90);
-    --chart-axis: #B4C2D1;
-    --chart-axis-line: #314E70;
-    --chart-tooltip-bg: #0B1626;
-    --chart-tooltip-border: #2BC4B5;
-    --chart-tooltip-text: #F2F5F9;
+    --chart-blue: #69A8F5;
+    --chart-positive: #4CAF7A;
+    --chart-negative: #F0787C;
+    --chart-neutral: #94A3B8;
+    --chart-grid: rgba(52, 66, 85, 0.90);
+    --chart-axis: #C2CAD5;
+    --chart-axis-line: #344255;
+    --chart-tooltip-bg: #162335;
+    --chart-tooltip-border: #D5B56F;
+    --chart-tooltip-text: #F5F1E8;
   }
 
   *, *::before, *::after {
@@ -458,8 +458,8 @@
     color: #122338;
   }
   .dark ::selection {
-    background: rgba(14, 159, 145, 0.34);
-    color: #FFFFFF;
+    background: rgba(213, 181, 111, 0.32);
+    color: #111C2B;
   }
 
   :focus-visible {

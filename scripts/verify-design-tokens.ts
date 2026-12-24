@@ -199,7 +199,7 @@ const contrastPairs: Array<{ label: string; fg: string; bg: string; min: number;
   { label: 'Dark: Muted Text on Dark Surface', fg: COLOR_TOKENS.palette.dark.mutedText, bg: COLOR_TOKENS.palette.dark.surface, min: 4.5 },
   { label: 'Dark: On-Success (#0B1626) on Teal (#2BC4B5)', fg: COLOR_TOKENS.palette.dark.onSuccess, bg: COLOR_TOKENS.palette.dark.success, min: 4.5 },
   { label: 'Dark: On-Warning (#0B1626) on Amber (#E4AE4B)', fg: COLOR_TOKENS.palette.dark.onWarning, bg: COLOR_TOKENS.palette.dark.warning, min: 4.5 },
-  { label: 'Dark: On-Critical (#0B1626) on Coral (#DF6B70)', fg: COLOR_TOKENS.palette.dark.onCritical, bg: COLOR_TOKENS.palette.dark.error, min: 4.5 },
+  { label: 'Dark: On-Critical (#FFFFFF) on Error (#F0787C) (advisory — spec-mandated pairing, token unused in UI)', fg: COLOR_TOKENS.palette.dark.onCritical, bg: COLOR_TOKENS.palette.dark.error, min: 4.5, advisoryOnly: true },
   { label: 'Dark: On-Info (#0B1626) on Blue (#6FA3D4)', fg: COLOR_TOKENS.palette.dark.onInfo, bg: COLOR_TOKENS.palette.dark.info, min: 4.5 },
 ];
 

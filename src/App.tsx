@@ -7,6 +7,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ThemeProvider } from '../packages/design-system/src/context/ThemeContext';
 import { DesignSystemWorkspace } from '../packages/design-system/src/showcase/DesignSystemWorkspace';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 
 // Web Application Shell Components
 import { TopNav } from './components/shell/TopNav';
@@ -334,6 +335,14 @@ function AppContent() {
 
   // Render Route Content
   const renderMainContent = () => {
+    return (
+      <ErrorBoundary key={currentRoute}>
+        {renderMainContentInner()}
+      </ErrorBoundary>
+    );
+  };
+
+  const renderMainContentInner = () => {
     if (isRouteRestricted) {
       return (
         <AccessDenied
@@ -496,6 +505,14 @@ function AppContent() {
         );
 
       case 'scenarios':
+        if (!isAuthenticated) {
+          return (
+            <div className="p-8 text-center space-y-3">
+              <h2 className="text-lg font-bold text-[var(--color-text-primary)]">Authentication Required</h2>
+              <p className="text-sm text-[var(--color-text-secondary)]">Scenario Modeler is restricted to authenticated enterprise sessions.</p>
+            </div>
+          );
+        }
         return (
           <ScenarioModelerView
             selectedCountry={selectedCountry}

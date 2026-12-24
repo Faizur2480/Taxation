@@ -842,7 +842,7 @@ export function registerOperationsRoutes(
     }
   });
 
-  router.post('/tasks', requirePerm('workflow.read'), (req: any, res: Response) => {
+  router.post('/tasks', requirePerm('task.write'), (req: any, res: Response) => {
     try {
       const u = req.e2eUser as EnterpriseAuthUser;
       const title = String(req.body?.title || '').trim();
@@ -897,7 +897,7 @@ export function registerOperationsRoutes(
     }
   });
 
-  router.patch('/tasks/:id', requirePerm('workflow.read'), (req: any, res: Response) => {
+  router.patch('/tasks/:id', requirePerm('task.write'), (req: any, res: Response) => {
     try {
       const u = req.e2eUser as EnterpriseAuthUser;
       const t = store.db.prepare(`SELECT * FROM e2e_tasks WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
@@ -981,7 +981,7 @@ export function registerOperationsRoutes(
     }
   });
 
-  router.post('/timesheets', requirePerm('workflow.read'), (req: any, res: Response) => {
+  router.post('/timesheets', requirePerm('timesheet.write'), (req: any, res: Response) => {
     try {
       const u = req.e2eUser as EnterpriseAuthUser;
       const hours = Number(req.body?.hours || 0);
@@ -1036,7 +1036,7 @@ export function registerOperationsRoutes(
     }
   });
 
-  router.post('/timesheets/:id/submit', requirePerm('workflow.read'), (req: any, res: Response) => {
+  router.post('/timesheets/:id/submit', requirePerm('timesheet.write'), (req: any, res: Response) => {
     try {
       const u = req.e2eUser as EnterpriseAuthUser;
       const ts = store.db.prepare(`SELECT * FROM e2e_timesheets WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;

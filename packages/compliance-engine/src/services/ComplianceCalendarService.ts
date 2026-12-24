@@ -185,6 +185,7 @@ export class ComplianceCalendarService {
     const overdueCount = items.filter((o) => o.status === 'OVERDUE').length;
     const dueWithin7DaysCount = items.filter((o) => o.daysRemaining >= 0 && o.daysRemaining <= 7).length;
     const totalEstimatedLiability = items.reduce((acc, curr) => acc + curr.estimatedLiabilityAmount, 0);
+    const currency = items.length > 0 ? items[0].currency : 'AED';
 
     return {
       tenantId: filters?.tenantId || 'a0000000-0000-0000-0000-000000000001',
@@ -194,7 +195,7 @@ export class ComplianceCalendarService {
       overdueCount,
       dueWithin7DaysCount,
       totalEstimatedLiability,
-      currency: 'USD',
+      currency,
       obligations: items.sort((a, b) => a.statutoryDeadline.localeCompare(b.statutoryDeadline)),
     };
   }

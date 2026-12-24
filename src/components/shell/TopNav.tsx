@@ -119,7 +119,7 @@ export const TopNav: React.FC<TopNavProps> = ({
             aria-expanded={isMobileSidebarOpen}
             aria-controls="mobile-sidebar-drawer"
             aria-label={isArabic ? 'فتح القائمة الرئيسية' : 'Open navigation menu'}
-            className="md:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer shrink-0"
+            className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 rounded-lg text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--surface-muted)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] cursor-pointer shrink-0"
           >
             <Menu className="w-5 h-5" aria-hidden="true" />
           </button>

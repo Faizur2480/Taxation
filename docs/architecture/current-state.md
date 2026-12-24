@@ -11,11 +11,11 @@ This document provides a thorough audit of the GCC Business Tax & Compliance Int
    - Express/TypeScript REST API exposing versioned `/api/v1/*` endpoints.
    - Modules include: auth, companies, transactions, tax pre-check, risk, evidence, documents, workflows, approvals, audit, reporting, regulatory changes, and AI copilot.
    - Middleware: correlation ID injection, security headers, CORS, rate limiting, and RBAC authorization guards.
-2. **Web Application (`src/` / `apps/web`)**:
+2. **Web Application (`src/`, React 19 + Vite SPA served by `server.ts`)**:
    - Single-Page Application with responsive 12-column layout, WCAG 2.2 AA accessibility, RTL Arabic support, and enterprise obsidian/emerald/gulf-gold theme.
    - Views: Executive Dashboard, Transaction Ledger, Tax Modules (CIT, VAT, WHT, TP, Zakat), Evidence Graph & Audit, Tax Pre-Check Workflow, Client Portal, Scenario Modeler, Regulatory Engine, and Mobile Simulator.
 3. **Mobile Application (`apps/mobile`)**:
-   - React Native / Expo application with biometric authentication, PIN fallback, transaction review, executive approval workflows, and deep linking.
+   - Expo / React Native skeleton (`App.tsx` + `src/services/`): API client, offline storage, and secure-storage scaffolding. Not a full feature implementation.
 4. **AI Python Microservice (`apps/ai-service`)**:
    - FastAPI microservice blueprint for specialized embeddings and vector similarity.
 

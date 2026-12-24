@@ -82,6 +82,8 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
           authorityName: o.jurisdiction,
           portalName: 'Authority Portal',
           filingReference: o.filing_reference || undefined,
+          estimatedLiabilityAmount: Number(o.estimated_liability_amount || 0),
+          currency: String(o.currency || 'AED'),
         }));
         setLiveObligations(mapped);
       }
@@ -103,7 +105,8 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
         filedCount: filtered.filter((o) => o.status === 'FILED').length,
         dueWithin7DaysCount: filtered.filter((o) => o.daysRemaining >= 0 && o.daysRemaining <= 7 && o.status !== 'FILED').length,
         overdueCount: filtered.filter((o) => o.status === 'OVERDUE').length,
-        totalEstimatedLiability: 0,
+        totalEstimatedLiability: filtered.reduce((acc, o) => acc + (o.estimatedLiabilityAmount || 0), 0),
+        currency: filtered[0]?.currency || undefined,
         obligations: filtered,
       };
     }
@@ -289,7 +292,7 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
         <div className="px-4 py-3.5">
           <div className="text-[11px] text-[var(--color-text-muted)] font-medium">{isArabic ? 'الالتزام المالي المقدر' : 'Estimated tax due'}</div>
           <div className="font-display text-lg font-semibold tabular-nums financial-isolate text-[var(--color-accent-primary)] mt-1">
-            {summary.totalEstimatedLiability.toLocaleString()} USD
+            {summary.totalEstimatedLiability != null ? summary.totalEstimatedLiability.toLocaleString() : '—'}
           </div>
           <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">Consolidated base</div>
         </div>

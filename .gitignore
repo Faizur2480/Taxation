@@ -2,6 +2,10 @@ node_modules/
 build/
 dist/
 coverage/
+
+# Generated test output — never commit execution artifacts
+test-results/
+artifacts/playwright/
 .DS_Store
 *.log
 .env*

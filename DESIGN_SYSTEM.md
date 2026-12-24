@@ -35,7 +35,7 @@
 
 ### Accessible On-Color Pairings
 - Light mode: `--on-success: #FFFFFF`, `--on-warning: #26364B`, `--on-critical: #FFFFFF`, `--on-info: #FFFFFF`
-- Dark mode: `--on-success: #0B1626`, `--on-warning: #0B1626`, `--on-critical: #0B1626`, `--on-info: #0B1626`
+- Dark mode: `--on-success: #10251B`, `--on-warning: #26364B`, `--on-critical: #FFFFFF`, `--on-info: #102338`
 - Also exposed as `COLOR_TOKENS.palette.{light|dark}.onSuccess/onWarning/onCritical/onInfo`.
 
 ### Canvas & Chart Helper
@@ -64,12 +64,12 @@ Canvas-based chart libraries (e.g., ECharts) cannot resolve CSS `var(...)` strin
 ---
 
 ## 3. Dark Theme Semantic Mappings (`.dark`)
-Dark mode uses deep navy surfaces with luminous teal/amber/rose accents rather than copying light hexes:
-- **Canvas & Surfaces:** `--color-background: #0B1626`, `--color-surface: #102136`, `--color-surface-elevated: #172B44`, `--surface-muted: #162E47`, `--surface-nested: #0E1C2E`, `--surface-hover: #1B2C44`
-- **Text Hierarchy:** `--color-text-primary: #F2F5F9`, `--color-text-secondary: #B4C2D1`, `--color-text-muted: #8A9BB0`
-- **Borders:** `--color-border: #213854`, `--color-border-strong: #314E70`
-- **Primary / Accent:** `--primary: #0E9F91`, `--primary-hover: #2BC4B5`, `--primary-active: #0A7A6F`, `--primary-foreground: #0B1626`, `--color-accent-primary: #2BC4B5`, `--color-accent-hover: #4CD4C6`, `--accent: #2BC4B5`, `--accent-foreground: #0B1626`
-- **Sidebar:** `--sidebar-bg: #08121E`, `--sidebar-surface: #142C49`, `--sidebar-border: #1C3554`, `--sidebar-text: #DDE6F0`, `--sidebar-text-muted: #8499B2`, `--sidebar-active-bg: #1B395C`, `--sidebar-accent: #2BC4B5`
+Dark mode uses the **Warm Midnight** palette — deep midnight navy surfaces, warm ivory text, and muted heritage gold accents rather than copying light hexes:
+- **Canvas & Surfaces:** `--color-background: #111C2B`, `--color-surface: #192638`, `--color-surface-elevated: #202D3E`, `--surface-muted: #243246`, `--surface-nested: #162335`, `--surface-hover: #243246`
+- **Text Hierarchy:** `--color-text-primary: #F5F1E8`, `--color-text-secondary: #C2CAD5`, `--color-text-muted: #94A3B8`
+- **Borders:** `--color-border: #344255`, `--color-border-strong: #4B5B70`
+- **Primary / Accent:** `--primary: #D5B56F`, `--primary-hover: #E3C783`, `--primary-active: #B9954D`, `--primary-foreground: #111C2B`, `--color-accent-primary: #D5B56F`, `--color-accent-hover: #E3C783`, `--accent: #C5A45D`, `--accent-hover: #D7B976`, `--accent-foreground: #111C2B`
+- **Sidebar:** `--sidebar-bg: #0D1725`, `--sidebar-surface: #162335`, `--sidebar-border: #243246`, `--sidebar-text: #E9E5D9`, `--sidebar-text-muted: #94A3B8`, `--sidebar-active-bg: #D5B56F`, `--sidebar-active-text: #111C2B`, `--sidebar-accent: #D5B56F`
 
 ---
 
@@ -77,32 +77,32 @@ Dark mode uses deep navy surfaces with luminous teal/amber/rose accents rather t
 All interactive controls must use semantic state tokens (`COLOR_TOKENS.interactive.{light|dark}` and CSS custom properties):
 | State | Light Mode | Dark Mode |
 | --- | --- | --- |
-| Primary Default | `--primary: #122338` (`#FFFFFF` fg) | `--primary: #0E9F91` (`#0B1626` fg) |
-| Primary Hover | `--primary-hover: #193357` | `--primary-hover: #2BC4B5` |
-| Primary Active / Pressed | `--primary-active` / `--primary-pressed: #0A182C` | `--primary-active` / `--primary-pressed: #0A7A6F` |
-| Accent Default | `--accent: #8E6B23` (`#FFFFFF` fg) | `--accent: #2BC4B5` (`#0B1626` fg) |
-| Accent Hover | `--accent-hover: #785A1C` | `--accent-hover: #4CD4C6` |
-| Accent Active / Pressed | `--accent-active` / `--accent-pressed: #6E5118` | `--accent-active` / `--accent-pressed: #0E9F91` |
-| Disabled | `--disabled-bg: #F2EFE8`, `--disabled-text: #64748B`, `--disabled-border: #E5E2DA` | `--disabled-bg: #162E47`, `--disabled-text: #8A9BB0`, `--disabled-border: #213854` |
-| Focus Visible | `--focus-outline: #8E6B23`, `--focus-ring: rgba(142, 107, 35, 0.28)` | `--focus-outline: #2BC4B5`, `--focus-ring: rgba(43, 196, 181, 0.42)` |
+| Primary Default | `--primary: #122338` (`#FFFFFF` fg) | `--primary: #D5B56F` (`#111C2B` fg) |
+| Primary Hover | `--primary-hover: #193357` | `--primary-hover: #E3C783` |
+| Primary Active / Pressed | `--primary-active` / `--primary-pressed: #0A182C` | `--primary-active` / `--primary-pressed: #B9954D` |
+| Accent Default | `--accent: #8E6B23` (`#FFFFFF` fg) | `--accent: #C5A45D` (`#111C2B` fg) |
+| Accent Hover | `--accent-hover: #785A1C` | `--accent-hover: #D7B976` |
+| Accent Active / Pressed | `--accent-active` / `--accent-pressed: #6E5118` | `--accent-active` / `--accent-pressed: #A8874B` |
+| Disabled | `--disabled-bg: #F2EFE8`, `--disabled-text: #64748B`, `--disabled-border: #E5E2DA` | `--disabled-bg: #243246`, `--disabled-text: #94A3B8`, `--disabled-border: #344255` |
+| Focus Visible | `--focus-outline: #8E6B23`, `--focus-ring: rgba(142, 107, 35, 0.28)` | `--focus-outline: #D5B56F`, `--focus-ring: rgba(213, 181, 111, 0.42)` |
 
 ---
 
 ## 5. Semantic Status Tokens
 | Status | Light (`fg` / `bg` / `border` / base) | Dark (`fg` / `bg` / `border` / base) |
 | --- | --- | --- |
-| Success | `#226845` / `#EBF7EE` / `#BDE0C9` / `--color-success: #226845` | `#5BD6CA` / `rgba(14,159,145,0.18)` / `rgba(43,196,181,0.36)` / `--color-success: #2BC4B5` |
-| Warning | `#6E5118` / `#FFEEDB` / `#F2D2A9` / `--color-warning: #D99A2B` | `#F0C26C` / `rgba(217,154,43,0.16)` / `rgba(228,174,75,0.36)` / `--color-warning: #E4AE4B` |
-| Critical | `#9C2F35` / `#FFEDEB` / `#F0C2BF` / `--color-error: #C94B50` | `#ED8F93` / `rgba(201,75,80,0.18)` / `rgba(223,107,112,0.38)` / `--color-error: #DF6B70` |
-| Info | `#011C38` / `#EBF1FF` / `#C3D4F5` / `--color-info: #3B82F6` | `#99C0E6` / `rgba(111,163,212,0.18)` / `rgba(111,163,212,0.34)` / `--color-info: #6FA3D4` |
-| Neutral | `#505F76` / `#F3F1EC` / `#E5E2DA` | `#B4C2D1` / `rgba(180,194,209,0.10)` / `#213854` |
+| Success | `#226845` / `#EBF7EE` / `#BDE0C9` / `--color-success: #226845` | `#6FBE94` / `rgba(76,175,122,0.16)` / `rgba(76,175,122,0.38)` / `--color-success: #4CAF7A` |
+| Warning | `#6E5118` / `#FFEEDB` / `#F2D2A9` / `--color-warning: #D99A2B` | `#E5AD49` / `rgba(229,173,73,0.16)` / `rgba(229,173,73,0.38)` / `--color-warning: #E5AD49` |
+| Critical | `#9C2F35` / `#FFEDEB` / `#F0C2BF` / `--color-error: #C94B50` | `#F0787C` / `rgba(240,120,124,0.18)` / `rgba(240,120,124,0.40)` / `--color-error: #F0787C` |
+| Info | `#011C38` / `#EBF1FF` / `#C3D4F5` / `--color-info: #3B82F6` | `#69A8F5` / `rgba(105,168,245,0.18)` / `rgba(105,168,245,0.36)` / `--color-info: #69A8F5` |
+| Neutral | `#505F76` / `#F3F1EC` / `#E5E2DA` | `#C2CAD5` / `rgba(194,202,213,0.10)` / `#344255` |
 
 ---
 
 ## 6. Chart-Only Categorical & Directional Tokens
 Chart visualizations use dedicated `--chart-*` CSS variables and `COLOR_TOKENS.charts.{light|dark}` (separate from semantic status tokens):
 - **Light Mode:** `--chart-primary: #122338`, `--chart-secondary: #8E6B23`, `--chart-tertiary: #226845`, `--chart-quaternary: #7C4DFF` (`--chart-purple`), `--chart-quinary: #3B82F6` (`--chart-blue`), `--chart-green: #226845`, `--chart-positive: #226845`, `--chart-negative: #C94B50`, `--chart-neutral: #64748B`.
-- **Dark Mode:** `--chart-primary: #6FA3D4`, `--chart-secondary: #2BC4B5`, `--chart-tertiary: #E4AE4B`, `--chart-quaternary: #A78BFA` (`--chart-purple`), `--chart-quinary: #60A5FA` (`--chart-blue`), `--chart-green: #2BC4B5`, `--chart-positive: #2BC4B5`, `--chart-negative: #DF6B70`, `--chart-neutral: #8A9BB0`.
+- **Dark Mode:** `--chart-primary: #D5B56F`, `--chart-secondary: #55A77C`, `--chart-tertiary: #69A8F5`, `--chart-quaternary: #A78BFA` (`--chart-purple`), `--chart-quinary: #94A3B8` (`--chart-neutral`), `--chart-green: #4CAF7A`, `--chart-positive: #4CAF7A`, `--chart-negative: #F0787C`, `--chart-neutral: #94A3B8`.
 
 ---
 
@@ -118,10 +118,12 @@ Verified contrast ratios (target >= 4.5:1 normal text, >= 3:1 large text & UI bo
   - `#9C2F35` on `#FFEDEB` (`6.47:1`)
   - `#D7E0EC` / `#8FA3BD` on `#122338` sidebar (`11.91:1` / `6.15:1`)
 - **Dark Mode:**
-  - `#F2F5F9` on `#0B1626` (`16.60:1`) and `#102136` (`14.85:1`)
-  - `#B4C2D1` on `#102136` (`8.96:1`)
-  - `#8A9BB0` on `#102136` (`5.72:1`) and `#172B44` (`5.05:1`)
-  - `#0B1626` on `#2BC4B5` (`8.35:1`) and `#0E9F91` (`5.52:1`)
+  - `#F5F1E8` on `#111C2B` (`15.4:1`) and `#192638` (`13.5:1`)
+  - `#C2CAD5` on `#192638` (`9.2:1`)
+  - `#94A3B8` on `#192638` (`6.0:1`)
+  - `#10251B` on `#4CAF7A` (`5.9:1`), `#26364B` on `#E5AD49` (`6.1:1`), `#102338` on `#69A8F5` (`6.5:1`)
+  - `#111C2B` on `#D5B56F` (`8.4:1`) — primary gold actions
+  - Advisory: `#FFFFFF` on `#F0787C` (`2.7:1`) — spec-mandated `--on-critical` pairing; token is defined but not currently consumed by any component. Revisit before using white text on solid error fills.
 
 ---
 

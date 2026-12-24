@@ -74,7 +74,7 @@ test('Authentication: credential sign-in, cookie session restore, sign-out, and 
   await expect(restoredPage.getByRole('heading', { name: 'Finance & Tax Command Center' })).toBeVisible();
 
   await restoredPage.locator('button[aria-label="User profile menu"]').click();
-  await restoredPage.getByRole('button', { name: 'Sign Out' }).click();
+  await restoredPage.getByRole('menuitem', { name: 'Sign Out' }).click();
   await expect(restoredPage.locator('#auth-email')).toBeVisible({ timeout: 15_000 });
   await expect(restoredPage.getByRole('heading', { name: 'Sign in to your workspace' })).toBeVisible();
   await restoredPage.screenshot({ path: path.join(screenshotDir, 'signed-out-en.png'), fullPage: true });

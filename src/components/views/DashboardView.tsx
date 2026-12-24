@@ -177,92 +177,6 @@ const JURISDICTION_NAME: Record<string, { en: string; ar: string }> = {
   KW: { en: 'Kuwait', ar: 'الكويت' },
 };
 
-// Preview-only reference series (NEVER used when isAuthenticated === true)
-const REFERENCE_MONTHS = [
-  'Jan\n2026', 'Feb\n2026', 'Mar\n2026', 'Apr\n2026', 'May\n2026', 'Jun\n2026',
-  'Jul\n2026', 'Aug\n2026', 'Sep\n2026', 'Oct\n2026', 'Nov\n2026', 'Dec\n2026',
-];
-
-const REFERENCE_TREND_AED_M = {
-  cit: [10.1, 11.2, 12.3, 11.8, 13.5, 13.1, 12.9, 14.8, 13.6, 13.9, 14.3, 14.5],
-  vat: [6.5, 7.4, 8.0, 7.6, 8.4, 8.5, 8.2, 9.0, 8.6, 9.1, 9.4, 9.8],
-  wht: [3.6, 4.0, 4.4, 4.1, 4.5, 4.6, 4.7, 5.0, 4.8, 5.2, 5.4, 5.6],
-  zakat: [1.3, 1.4, 1.5, 1.4, 1.6, 1.6, 1.7, 1.8, 1.9, 2.0, 2.1, 2.2],
-};
-
-const REFERENCE_JURISDICTIONS: Array<{
-  code: GCCCountry;
-  labelEn: string;
-  labelAr: string;
-  valueM: number;
-}> = [
-  { code: 'AE', labelEn: 'UAE', labelAr: 'الإمارات', valueM: 5.12 },
-  { code: 'SA', labelEn: 'KSA', labelAr: 'السعودية', valueM: 3.47 },
-  { code: 'QA', labelEn: 'Qatar', labelAr: 'قطر', valueM: 1.68 },
-  { code: 'BH', labelEn: 'Bahrain', labelAr: 'البحرين', valueM: 0.92 },
-  { code: 'OM', labelEn: 'Oman', labelAr: 'عُمان', valueM: 0.71 },
-  { code: 'KW', labelEn: 'Kuwait', labelAr: 'الكويت', valueM: 0.54 },
-];
-
-const REFERENCE_PRIORITY_ACTIONS: PriorityActionRecord[] = [
-  {
-    id: 'ACT-01',
-    actionEn: 'VAT Return Review',
-    actionAr: 'مراجعة إقرار ضريبة القيمة المضافة',
-    entityEn: 'Gulf Holdings UAE',
-    entityAr: 'مجموعة الخليج الإمارات',
-    jurisdiction: 'AE',
-    dueDate: '2026-12-22',
-    dueDateDisplayEn: 'Dec 22, 2026',
-    dueDateDisplayAr: '٢٢ ديسمبر ٢٠٢٦',
-    ownerName: 'Faizur Chaudhry',
-    ownerInitials: 'FC',
-    avatarBg: 'var(--sidebar-bg)',
-    accentColor: 'var(--color-warning)',
-    status: 'PENDING',
-    targetRoute: 'tax-vat',
-    summaryEn: 'Quarterly FTA EmaraTax VAT return reconciliation and reverse-charge input check prior to sign-off.',
-    summaryAr: 'مطابقة إقرار ضريبة القيمة المضافة الربعي والتحقق من آلية الاحتساب العكسي قبل الاعتماد.',
-  },
-  {
-    id: 'ACT-02',
-    actionEn: 'Corporate Tax Provision',
-    actionAr: 'مخصص ضريبة دخل الشركات',
-    entityEn: 'Gulf Holdings KSA',
-    entityAr: 'مجموعة الخليج السعودية',
-    jurisdiction: 'SA',
-    dueDate: '2026-12-24',
-    dueDateDisplayEn: 'Dec 24, 2026',
-    dueDateDisplayAr: '٢٤ ديسمبر ٢٠٢٦',
-    ownerName: 'Amina Malik',
-    ownerInitials: 'AM',
-    avatarBg: 'var(--sidebar-surface)',
-    accentColor: 'var(--color-error)',
-    status: 'HIGH_PRIORITY',
-    targetRoute: 'tax-cit',
-    summaryEn: 'Hybrid CIT (20%) and Zakat (2.5%) provision calculation requiring Tax Director review and journal posting.',
-    summaryAr: 'احتساب المخصص المختلط لضريبة الشركات (20%) والزكاة (2.5%) بانتظار مراجعة مدير الضرائب.',
-  },
-  {
-    id: 'ACT-03',
-    actionEn: 'Intercompany WHT Validation',
-    actionAr: 'التحقق من ضريبة الاستقطاع بين الشركات',
-    entityEn: 'Gulf Holdings Group',
-    entityAr: 'مجموعة الخليج القابضة',
-    jurisdiction: 'ALL',
-    dueDate: '2026-12-25',
-    dueDateDisplayEn: 'Dec 25, 2026',
-    dueDateDisplayAr: '٢٥ ديسمبر ٢٠٢٦',
-    ownerName: 'Sara Khan',
-    ownerInitials: 'SK',
-    avatarBg: 'var(--sidebar-surface)',
-    accentColor: 'var(--color-info)',
-    status: 'PENDING',
-    targetRoute: 'tax-wht',
-    summaryEn: 'Validate cross-border management fee treaty relief certificates across UAE, KSA, and Qatar entities.',
-    summaryAr: 'التحقق من شهادات الإعفاء بموجب الاتفاقيات الضريبية لرسوم الإدارة العابرة للحدود.',
-  },
-];
 
 function formatDisplayDate(isoDate: string): { en: string; ar: string } {
   const parsed = new Date(`${isoDate}T00:00:00Z`);
@@ -323,7 +237,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [actionSearch, setActionSearch] = useState<string>('');
   const [sortKey, setSortKey] = useState<ActionSortKey>('dueDate');
   const [sortAsc, setSortAsc] = useState<boolean>(true);
-  const [previewActions, setPreviewActions] = useState<PriorityActionRecord[]>(REFERENCE_PRIORITY_ACTIONS);
+  const [previewActions, setPreviewActions] = useState<PriorityActionRecord[]>([]);
   const [selectedAction, setSelectedAction] = useState<PriorityActionRecord | null>(null);
   const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
 
@@ -466,10 +380,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const activeActions = isAuthenticated ? liveActionRecords : previewActions;
 
-  const addedPreviewActions = useMemo(
-    () => previewActions.filter((a) => !REFERENCE_PRIORITY_ACTIONS.some((ref) => ref.id === a.id)),
-    [previewActions]
-  );
+  const addedPreviewActions = previewActions;
 
   // Real Control Health verification
   const [controlHealth, setControlHealth] = useState<ControlCheckState[]>([]);
@@ -661,18 +572,16 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     };
   }, [isAuthenticated, isRestrictedPreview, authToken, apiFetch, liveSummary, summaryLoading]);
 
-  // Preview-only chart slice
+  // Empty chart slice for unauthenticated mode
   const chartSlice = useMemo(() => {
-    const startIdx = trendRange === '6M' ? 6 : 0;
-    const endIdx = trendRange === 'YTD' ? 11 : 12;
     return {
-      months: REFERENCE_MONTHS.slice(startIdx, endIdx),
-      cit: REFERENCE_TREND_AED_M.cit.slice(startIdx, endIdx),
-      vat: REFERENCE_TREND_AED_M.vat.slice(startIdx, endIdx),
-      wht: REFERENCE_TREND_AED_M.wht.slice(startIdx, endIdx),
-      zakat: REFERENCE_TREND_AED_M.zakat.slice(startIdx, endIdx),
+      months: [],
+      cit: [],
+      vat: [],
+      wht: [],
+      zakat: [],
     };
-  }, [trendRange]);
+  }, []);
 
   const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
   const paletteTokens = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
@@ -769,8 +678,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     }
   };
 
-  const maxPreviewJurM = Math.max(...REFERENCE_JURISDICTIONS.map((j) => j.valueM));
-
   const openDrillDown = (recordId: string, label: string) => {
     if (!isRestrictedPreview || !drillData) {
       onNavigate('live-workflow');
@@ -796,7 +703,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           : liveSummary
             ? `${selectedEntity?.functionalCurrency || 'AED'} 0.00`
             : '—'
-    : 'AED 12.84M';
+    : '—';
 
   const kpiTaxExposureSub = isAuthenticated
     ? liveSummary?.unavailableMetrics.includes('taxExposureByCurrency')
@@ -813,8 +720,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ? 'لا توجد احتسابات محفوظة'
           : '0 calculated exposures'
     : isArabic
-      ? 'بيانات معاينة افتراضية'
-      : 'Preview reference data';
+      ? 'سجل الدخول للمشاهدة'
+      : 'Sign in to view';
 
   const kpiPendingValue = isAuthenticated
     ? summaryLoading
@@ -824,7 +731,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ? 'غير متاح'
           : 'Unavailable'
         : String(liveSummary.pendingApprovalsCount).padStart(2, '0')
-    : String(8 + addedPreviewActions.length).padStart(2, '0');
+    : String(addedPreviewActions.length).padStart(2, '0');
 
   const kpiDueSoonValue = isAuthenticated
     ? summaryLoading
@@ -834,8 +741,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ? 'غير متاح'
           : 'Unavailable'
         : String(liveSummary.dueIn7DaysCount).padStart(2, '0')
-    : String(3 + addedPreviewActions.filter((a) => {
-        const refMs = new Date('2026-12-22T00:00:00Z').getTime();
+    : String(addedPreviewActions.filter((a) => {
+        const refMs = new Date().getTime(); // Use current time instead of hardcoded date
         const dueMs = new Date(`${a.dueDate}T00:00:00Z`).getTime();
         if (Number.isNaN(dueMs)) return false;
         const diffDays = (dueMs - refMs) / 86400000;
@@ -856,7 +763,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : isArabic
           ? 'غير متاح'
           : 'Unavailable'
-    : '98.6%';
+    : '—';
 
   const kpiReconSub = isAuthenticated
     ? liveSummary?.reconciliation
@@ -869,8 +776,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           ? 'يتطلب صلاحية التقارير'
           : 'Requires report access'
     : isArabic
-      ? 'بيانات معاينة'
-      : 'Preview metric';
+      ? 'سجل الدخول للمشاهدة'
+      : 'Sign in to view';
 
   const maxLiveExposure = useMemo(() => {
     const vals = (liveSummary?.jurisdictionBreakdown || []).map((j) => Number(j.taxExposure) || 0);
@@ -1308,37 +1215,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               )}
             </div>
           ) : (
-            <div className="flex-1 flex flex-col justify-between gap-3.5 py-1">
-              {REFERENCE_JURISDICTIONS.map((jur) => {
-                const pct = Math.min(100, Math.round((jur.valueM / maxPreviewJurM) * 100));
-                const isSelected = selectedCountry === jur.code;
-                const isDimmed = selectedCountry !== 'ALL' && !isSelected;
-
-                return (
-                  <button
-                    key={jur.code}
-                    type="button"
-                    onClick={() => onSelectCountry?.(isSelected ? 'ALL' : jur.code)}
-                    className={`w-full flex items-center gap-3 text-start rounded-md py-0.5 transition-opacity cursor-pointer group ${
-                      isDimmed ? 'opacity-40 hover:opacity-80' : 'opacity-100'
-                    }`}
-                  >
-                    <span className="w-[82px] inline-flex items-center gap-2 text-[13px] font-medium text-[var(--color-text-primary)] shrink-0 truncate group-hover:text-[var(--brand-gold-text)] transition-colors">
-                      <CountryFlagIcon code={jur.code} size="xs" decorative />
-                      <span className="truncate">{isArabic ? jur.labelAr : jur.labelEn}</span>
-                    </span>
-                    <div className="flex-1 h-[15px] rounded-[4px] bg-[var(--surface-muted)] overflow-hidden">
-                      <div
-                        className="h-full rounded-[4px] transition-all duration-300"
-                        style={{ width: `${pct}%`, backgroundColor: jurisdictionColors[jur.code] || chartTokens.primary }}
-                      />
-                    </div>
-                    <span className="w-[74px] text-end font-mono text-[12px] font-semibold text-[var(--color-text-primary)] tabular-nums shrink-0">
-                      AED {jur.valueM.toFixed(2)}M
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-[var(--color-text-muted)]">
+              <Lock className="w-8 h-8 opacity-50" />
+              <p>{isArabic ? 'سجل الدخول لعرض التعرض حسب الدولة' : 'Sign in to view jurisdiction exposure'}</p>
             </div>
           )}
         </section>

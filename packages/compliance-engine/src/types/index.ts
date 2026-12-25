@@ -40,8 +40,8 @@ export interface ComplianceObligationItem {
   statutoryDeadline: string; // ISO Date YYYY-MM-DD
   daysRemaining: number;
   status: ComplianceTaskStatus;
-  estimatedLiabilityAmount: number;
-  currency: string;
+  estimatedLiabilityAmount: number | null | undefined;
+  currency: string | null | undefined;
   ownerId?: string;
   ownerName?: string;
   ownerRole?: string;
@@ -60,7 +60,8 @@ export interface ComplianceCalendarSummary {
   totalObligations: number;
   overdueCount: number;
   dueWithin7DaysCount: number;
-  totalEstimatedLiability: number;
-  currency: string;
+  totalEstimatedLiability: number | null;
+  totalsByCurrency: Record<string, number>;
+  currency: string | null;
   obligations: ComplianceObligationItem[];
 }

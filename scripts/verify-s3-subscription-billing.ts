@@ -24,8 +24,10 @@ async function httpJson(url: string, method = 'GET', body?: unknown, headers?: R
 async function main() {
   const prevNodeEnv = process.env.NODE_ENV;
   const prevBootstrap = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.NODE_ENV = 'test';
   process.env.BOOTSTRAP_SECRET = 'isolated-s3-test-bootstrap-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-s3-verify-'));
   const dbPath = path.join(tmpDir, 's3-isolated.db');
@@ -107,6 +109,8 @@ async function main() {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     process.env.NODE_ENV = prevNodeEnv;
     process.env.BOOTSTRAP_SECRET = prevBootstrap;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
   }
 
   const passed = results.filter((r) => r.passed).length;

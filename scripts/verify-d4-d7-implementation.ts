@@ -55,11 +55,17 @@ async function main() {
   const dbPath = path.join(tmpDir, 'test.db');
   const vaultDir = path.join(tmpDir, 'vault');
   const bootstrapSecret = `bs_${crypto.randomBytes(16).toString('hex')}`;
+  const origBootstrapSecret = process.env.BOOTSTRAP_SECRET;
+  const origAllowShared = process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+  const origAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+  const origEnableDemo = process.env.ENABLE_DEMO_LOGIN;
+  const origAllowDemoProd = process.env.ALLOW_DEMO_LOGIN_IN_PROD;
+  const origNodeEnv = process.env.NODE_ENV;
   process.env.BOOTSTRAP_SECRET = bootstrapSecret;
   delete process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
-  delete process.env.ENABLE_DEMO_LOGIN;
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
+  process.env.ENABLE_DEMO_LOGIN = 'true';
   delete process.env.ALLOW_DEMO_LOGIN_IN_PROD;
-  const origNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'development';
 
   const store = new SqlitePlatformStore(dbPath, vaultDir);
@@ -120,6 +126,7 @@ async function main() {
       `status=${demoBlockedProd.status}`
     );
     process.env.NODE_ENV = 'development';
+    process.env.ENABLE_DEMO_LOGIN = 'true';
 
     // 2. DEF-D4-004: Scoped bootstrap (SUPER_ADMIN only by default)
     const adminPass = `Adm_${crypto.randomBytes(8).toString('hex')}!`;
@@ -281,6 +288,16 @@ async function main() {
     );
   } finally {
     process.env.NODE_ENV = origNodeEnv;
+    if (origBootstrapSecret === undefined) delete process.env.BOOTSTRAP_SECRET;
+    else process.env.BOOTSTRAP_SECRET = origBootstrapSecret;
+    if (origAllowShared === undefined) delete process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+    else process.env.ALLOW_SHARED_TEST_BOOTSTRAP = origAllowShared;
+    if (origAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = origAllowSuper;
+    if (origEnableDemo === undefined) delete process.env.ENABLE_DEMO_LOGIN;
+    else process.env.ENABLE_DEMO_LOGIN = origEnableDemo;
+    if (origAllowDemoProd === undefined) delete process.env.ALLOW_DEMO_LOGIN_IN_PROD;
+    else process.env.ALLOW_DEMO_LOGIN_IN_PROD = origAllowDemoProd;
     server.close();
     try {
       store.db.close();

@@ -182,21 +182,55 @@ export class ComplianceCalendarService {
       items = items.filter((o) => o.statutoryDeadline.startsWith(filters.month!));
     }
 
-    const overdueCount = items.filter((o) => o.status === 'OVERDUE').length;
-    const dueWithin7DaysCount = items.filter((o) => o.daysRemaining >= 0 && o.daysRemaining <= 7).length;
-    const totalEstimatedLiability = items.reduce((acc, curr) => acc + curr.estimatedLiabilityAmount, 0);
-    const currency = items.length > 0 ? items[0].currency : 'AED';
+    const todayUtcMs = Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      new Date().getUTCDate()
+    );
+    const enriched = items.map((o) => {
+      const parsed = Date.parse(`${o.statutoryDeadline}T00:00:00Z`);
+      const daysRemaining = Number.isNaN(parsed)
+        ? o.daysRemaining
+        : Math.round((parsed - todayUtcMs) / 86_400_000);
+      const status: ComplianceTaskStatus =
+        o.status === 'FILED'
+          ? 'FILED'
+          : daysRemaining < 0
+            ? 'OVERDUE'
+            : daysRemaining <= 7
+              ? 'DUE_SOON'
+              : daysRemaining <= 14
+                ? 'ACTION_REQUIRED'
+                : 'UPCOMING';
+      return { ...o, daysRemaining, status };
+    });
+
+    const overdueCount = enriched.filter((o) => o.status === 'OVERDUE').length;
+    const dueWithin7DaysCount = enriched.filter((o) => o.status !== 'FILED' && o.daysRemaining >= 0 && o.daysRemaining <= 7).length;
+
+    const totalsByCurrency: Record<string, number> = {};
+    for (const curr of enriched) {
+      if (curr.estimatedLiabilityAmount === null || curr.estimatedLiabilityAmount === undefined) continue;
+      if (!Number.isFinite(curr.estimatedLiabilityAmount)) continue;
+      const code = (curr.currency || '').trim().toUpperCase();
+      if (!code) continue;
+      totalsByCurrency[code] = (totalsByCurrency[code] || 0) + curr.estimatedLiabilityAmount;
+    }
+    const currencies = Object.keys(totalsByCurrency);
+    const currency: string | null = currencies.length === 1 ? currencies[0] : null;
+    const totalEstimatedLiability: number | null = currency ? totalsByCurrency[currency] : null;
 
     return {
       tenantId: filters?.tenantId || 'a0000000-0000-0000-0000-000000000001',
       jurisdiction: filters?.jurisdiction || 'ALL',
       currentMonth: filters?.month || new Date().toISOString().substring(0, 7),
-      totalObligations: items.length,
+      totalObligations: enriched.length,
       overdueCount,
       dueWithin7DaysCount,
       totalEstimatedLiability,
+      totalsByCurrency,
       currency,
-      obligations: items.sort((a, b) => a.statutoryDeadline.localeCompare(b.statutoryDeadline)),
+      obligations: enriched.sort((a, b) => a.statutoryDeadline.localeCompare(b.statutoryDeadline)),
     };
   }
 

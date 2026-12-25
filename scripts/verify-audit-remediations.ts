@@ -24,8 +24,10 @@ async function httpJson(url: string, method = 'GET', body?: unknown, headers?: R
 async function main() {
   const prevNodeEnv = process.env.NODE_ENV;
   const prevBootstrap = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.NODE_ENV = 'test';
   process.env.BOOTSTRAP_SECRET = 'isolated-audit-remediation-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-audit-rem-'));
   const dbPath = path.join(tmpDir, 'audit-rem.db');
@@ -96,12 +98,39 @@ async function main() {
     const sRef = await httpJson(`${base}/saas/invoices/${sInv.json.data.id}/refund`, 'POST', { reason: 'Duplicate charge' }, { Authorization: `Bearer ${superTok}` });
     record('saas_invoice_refund_lifecycle', sRef.status === 200 && sRef.json?.data?.status === 'REFUNDED');
 
+    const repayRefunded = await httpJson(`${base}/saas/invoices/${sInv.json.data.id}/record-payment`, 'POST', { paymentReference: 'SBX-PAY-RETRY' }, { Authorization: `Bearer ${superTok}` });
+    record('saas_refunded_invoice_cannot_be_repaid_409', repayRefunded.status === 409 && repayRefunded.json?.error?.code === 'INVALID_STATE', `status=${repayRefunded.status}`);
+
+    const badSubAction = await httpJson(`${base}/saas/tenants/${tenantAId}/subscription`, 'POST', { action: 'DELETE', planCode: 'STARTER' }, { Authorization: `Bearer ${superTok}` });
+    record('saas_invalid_subscription_action_400', badSubAction.status === 400 && badSubAction.json?.error?.code === 'INVALID_ACTION', `status=${badSubAction.status}`);
+
+    // Taxed consultancy credit note reverses Output VAT (2100) proportionally
+    const taxedInvRes = await httpJson(`${base}/practice/invoices`, 'POST', { clientId, description: 'VAT Advisory', subtotal: 1000, tax: 50, currencyCode: 'AED' }, { Authorization: `Bearer ${tokenA}` });
+    const taxedInvId = taxedInvRes.json?.data?.id as string;
+    await httpJson(`${base}/practice/invoices/${taxedInvId}/issue`, 'POST', {}, { Authorization: `Bearer ${tokenA}` });
+    const taxedCnRes = await httpJson(`${base}/practice/invoices/${taxedInvId}/credit-note`, 'POST', { amount: 210, reason: 'Partial fee credit' }, { Authorization: `Bearer ${tokenA}` });
+    const finSumAfterTaxedCn = await httpJson(`${base}/entities/${entRes.json.data.id}/financial-summary`, 'GET', undefined, { Authorization: `Bearer ${tokenA}` });
+    record(
+      'consultancy_credit_note_reverses_output_vat_proportionally',
+      taxedCnRes.status === 201 &&
+        taxedCnRes.json?.data?.reversedSubtotal === '200.00' &&
+        taxedCnRes.json?.data?.reversedTax === '10.00' &&
+        taxedCnRes.json?.data?.newTotal === '840.00' &&
+        finSumAfterTaxedCn.json?.data?.balanced === true,
+      `revSub=${taxedCnRes.json?.data?.reversedSubtotal}, revTax=${taxedCnRes.json?.data?.reversedTax}`
+    );
+
     // Seat limit = 5 on STARTER (currently 2 members -> invite 3 ok, 4th blocked 403)
     await httpJson(`${base}/organizations/invitations`, 'POST', { email: 'u3@audit-a.test', roleCode: 'ACCOUNTANT' }, { Authorization: `Bearer ${tokenA}` });
     await httpJson(`${base}/organizations/invitations`, 'POST', { email: 'u4@audit-a.test', roleCode: 'ACCOUNTANT' }, { Authorization: `Bearer ${tokenA}` });
     await httpJson(`${base}/organizations/invitations`, 'POST', { email: 'u5@audit-a.test', roleCode: 'ACCOUNTANT' }, { Authorization: `Bearer ${tokenA}` });
     const overSeat = await httpJson(`${base}/organizations/invitations`, 'POST', { email: 'u6@audit-a.test', roleCode: 'ACCOUNTANT' }, { Authorization: `Bearer ${tokenA}` });
     record('saas_seat_limit_enforced_403', overSeat.status === 403 && overSeat.json?.error?.code === 'SEAT_LIMIT_EXCEEDED', `status=${overSeat.status}`);
+
+    // Cancelled subscription cannot receive new SaaS invoice
+    await httpJson(`${base}/saas/tenants/${tenantAId}/subscription`, 'POST', { action: 'CANCEL', planCode: 'STARTER' }, { Authorization: `Bearer ${superTok}` });
+    const invCancelled = await httpJson(`${base}/saas/invoices`, 'POST', { tenantId: tenantAId }, { Authorization: `Bearer ${superTok}` });
+    record('saas_cancelled_subscription_invoice_blocked_409', invCancelled.status === 409 && invCancelled.json?.error?.code === 'SUBSCRIPTION_INACTIVE', `status=${invCancelled.status}`);
 
     // 4. Permission-aware Global Search
     const searchRes = await httpJson(`${base}/search?q=falcon`, 'GET', undefined, { Authorization: `Bearer ${tokenA}` });
@@ -113,6 +142,8 @@ async function main() {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     process.env.NODE_ENV = prevNodeEnv;
     process.env.BOOTSTRAP_SECRET = prevBootstrap;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
   }
 
   const passed = results.filter((r) => r.passed).length;

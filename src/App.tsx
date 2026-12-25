@@ -7,7 +7,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { ThemeProvider } from '../packages/design-system/src/context/ThemeContext';
 import { DesignSystemWorkspace } from '../packages/design-system/src/showcase/DesignSystemWorkspace';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
-import { ErrorBoundary } from './components/common/ErrorBoundary';
+import { ErrorBoundary } from './components/shell/ErrorBoundary';
 
 // Web Application Shell Components
 import { TopNav } from './components/shell/TopNav';
@@ -137,6 +137,23 @@ function AppContent() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isPersonaModalOpen, setIsPersonaModalOpen] = useState<boolean>(false);
+  const [scenarioModelerEnabled, setScenarioModelerEnabled] = useState<boolean>(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/v1/e2e/features')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((body) => {
+        if (!active) return;
+        setScenarioModelerEnabled(Boolean(body?.data?.scenarioModelerEnabled === true));
+      })
+      .catch(() => {
+        if (active) setScenarioModelerEnabled(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const navigate = useCallback((route: AppRoute) => {
     const safeRoute = VALID_ROUTES.has(route) ? route : 'dashboard';
@@ -336,7 +353,11 @@ function AppContent() {
   // Render Route Content
   const renderMainContent = () => {
     return (
-      <ErrorBoundary key={currentRoute}>
+      <ErrorBoundary
+        resetKey={currentRoute}
+        isRTL={isRTL}
+        onNavigateHome={() => navigate('dashboard')}
+      >
         {renderMainContentInner()}
       </ErrorBoundary>
     );
@@ -505,6 +526,20 @@ function AppContent() {
         );
 
       case 'scenarios':
+        if (!scenarioModelerEnabled) {
+          return (
+            <div className="p-8 text-center space-y-3 border border-[var(--color-border)] rounded-lg bg-[var(--color-surface)]">
+              <h2 className="text-lg font-semibold text-[var(--color-text-primary)]">
+                {isRTL ? 'محاكي السيناريوهات غير مفعّل' : 'Scenario Modeler Unavailable'}
+              </h2>
+              <p className="text-sm text-[var(--color-text-secondary)] max-w-md mx-auto">
+                {isRTL
+                  ? 'تم تعطيل هذه الوحدة افتراضياً في هذه البيئة لحين اعتمادها وتفعيلها صراحةً من قِبل الإدارة.'
+                  : 'This module is disabled by default in this environment until explicitly approved and enabled via server configuration.'}
+              </p>
+            </div>
+          );
+        }
         if (!isAuthenticated) {
           return (
             <div className="p-8 text-center space-y-3">
@@ -711,6 +746,7 @@ function AppContent() {
             isMobileOpen={isMobileSidebarOpen}
             onCloseMobile={() => setIsMobileSidebarOpen(false)}
             currentLang={currentLang}
+            scenarioModelerEnabled={scenarioModelerEnabled}
           />
 
           {/* Main App Canvas */}

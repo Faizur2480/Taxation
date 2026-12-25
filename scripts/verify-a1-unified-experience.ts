@@ -46,9 +46,11 @@ async function main() {
   const prevEnableDemo = process.env.ENABLE_DEMO_LOGIN;
   const prevNodeEnv = process.env.NODE_ENV;
   const prevBootstrap = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.NODE_ENV = 'test';
   process.env.ENABLE_DEMO_LOGIN = 'true';
   process.env.BOOTSTRAP_SECRET = 'isolated-a1-test-bootstrap-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-a1-verify-'));
   const dbPath = path.join(tmpDir, 'a1-isolated.db');
@@ -177,11 +179,12 @@ async function main() {
       dashA.status === 200 &&
         dashA.json?.data?.entityCount === 1 &&
         dashA.json?.data?.selectedEntity?.id === entityAId &&
-        dashA.json?.data?.reconciliation?.balanced === true &&
+        dashA.json?.data?.reconciliation?.status === 'NO_DATA' &&
+        dashA.json?.data?.reconciliation?.balanced === null &&
         dashA.json?.data?.transactionsCount === 0 &&
         Array.isArray(dashA.json?.data?.taxExposureByCurrency) &&
         dashA.json.data.taxExposureByCurrency.length === 0,
-      `reconBalanced=${dashA.json?.data?.reconciliation?.balanced}, tx=${dashA.json?.data?.transactionsCount}`
+      `reconStatus=${dashA.json?.data?.reconciliation?.status}, reconBalanced=${dashA.json?.data?.reconciliation?.balanced}, tx=${dashA.json?.data?.transactionsCount}`
     );
 
     // 5b. Tenant A creates 2nd entity (SA) & uploads a confidential document for Two-Tenant E2E
@@ -402,6 +405,8 @@ async function main() {
     process.env.ENABLE_DEMO_LOGIN = prevEnableDemo;
     process.env.NODE_ENV = prevNodeEnv;
     process.env.BOOTSTRAP_SECRET = prevBootstrap;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
   }
 
   const passed = results.filter((r) => r.passed).length;

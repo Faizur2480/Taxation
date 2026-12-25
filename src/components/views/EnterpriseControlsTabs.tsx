@@ -149,10 +149,13 @@ export const EnterpriseControlsPanel: React.FC<EnterpriseControlsPanelProps> = (
   }, [apiCall]);
 
   useEffect(() => {
-    if (activeTab === 'tax-rules') loadRules().catch(() => {});
-    if (activeTab === 'compliance') loadObligations().catch(() => {});
-    if (activeTab === 'journals') loadJournalsAndRecon().catch(() => {});
-    if (activeTab === 'rag') loadRagSources().catch(() => {});
+    const onLoadErr = (label: string) => (e: any) => {
+      setErrorMsg(e?.message || `Failed to load ${label}.`);
+    };
+    if (activeTab === 'tax-rules') loadRules().catch(onLoadErr('tax rules'));
+    if (activeTab === 'compliance') loadObligations().catch(onLoadErr('compliance obligations'));
+    if (activeTab === 'journals') loadJournalsAndRecon().catch(onLoadErr('journals and reconciliation'));
+    if (activeTab === 'rag') loadRagSources().catch(onLoadErr('RAG sources'));
     if (activeTab === 'vault') void loadSecurityCapabilities();
   }, [activeTab, loadRules, loadObligations, loadJournalsAndRecon, loadRagSources, loadSecurityCapabilities]);
 

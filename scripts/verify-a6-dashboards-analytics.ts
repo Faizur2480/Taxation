@@ -24,8 +24,10 @@ async function httpJson(url: string, method = 'GET', body?: unknown, headers?: R
 async function main() {
   const prevNodeEnv = process.env.NODE_ENV;
   const prevBootstrap = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.NODE_ENV = 'test';
   process.env.BOOTSTRAP_SECRET = 'isolated-a6-test-bootstrap-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-a6-verify-'));
   const dbPath = path.join(tmpDir, 'a6-isolated.db');
@@ -83,12 +85,28 @@ async function main() {
         dash1.json?.data?.tenantMetrics?.operatingModel === 'CONSULTANCY',
       `billedMinor=${dash1.json?.data?.practiceMetrics?.practiceBilledMinor}`
     );
+
+    const invSar = await httpJson(`${base}/practice/invoices`, 'POST', { clientId, engagementId, description: 'KSA Advisory', subtotal: 1000, tax: 150, currencyCode: 'SAR' }, { Authorization: `Bearer ${tokenA}` });
+    await httpJson(`${base}/practice/invoices/${invSar.json.data.id}/issue`, 'POST', {}, { Authorization: `Bearer ${tokenA}` });
+    const dash2 = await httpJson(`${base}/dashboard/summary`, 'GET', undefined, { Authorization: `Bearer ${tokenA}` });
+    const byCur = dash2.json?.data?.practiceMetrics?.practiceByCurrency || [];
+    record(
+      'dashboard_never_sums_mixed_currency_practice_billing',
+      dash2.status === 200 &&
+        dash2.json?.data?.practiceMetrics?.practiceBilledMinor === null &&
+        byCur.length === 2 &&
+        byCur.some((p: any) => p.currency === 'AED' && p.billedMinor === 525000) &&
+        byCur.some((p: any) => p.currency === 'SAR' && p.billedMinor === 115000),
+      `currencies=${byCur.map((p: any) => `${p.currency}:${p.billedMinor}`).join(',')}`
+    );
   } finally {
     server.close();
     store.db.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
     process.env.NODE_ENV = prevNodeEnv;
     process.env.BOOTSTRAP_SECRET = prevBootstrap;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
   }
 
   const passed = results.filter((r) => r.passed).length;

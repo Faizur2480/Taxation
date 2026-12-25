@@ -65,8 +65,12 @@ const SAMPLE_SA_ZATCA_XML = `<?xml version="1.0" encoding="UTF-8"?>
 
 async function main() {
   const prevBootstrapSecret = process.env.BOOTSTRAP_SECRET;
+  const prevAllowShared = process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   const bootstrapSecret = crypto.randomBytes(24).toString('base64url');
   process.env.BOOTSTRAP_SECRET = bootstrapSecret;
+  process.env.ALLOW_SHARED_TEST_BOOTSTRAP = 'true';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-tax-e2e-'));
   const dbPath = path.join(tmpDir, 'test.db');
@@ -363,6 +367,10 @@ async function main() {
     server.close();
     if (prevBootstrapSecret === undefined) delete process.env.BOOTSTRAP_SECRET;
     else process.env.BOOTSTRAP_SECRET = prevBootstrapSecret;
+    if (prevAllowShared === undefined) delete process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+    else process.env.ALLOW_SHARED_TEST_BOOTSTRAP = prevAllowShared;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 }

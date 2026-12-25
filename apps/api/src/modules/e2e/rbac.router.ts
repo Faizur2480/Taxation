@@ -754,6 +754,14 @@ export function registerRbacRoutes(
           error: { code: 'PLATFORM_ADMIN_REQUIRED', message: 'Only Platform Super Admin can assign the Platform Super Admin role.' },
         });
       }
+      let validPlatExpiry: string | null = null;
+      if (expiresAt !== undefined && expiresAt !== null && String(expiresAt).trim() !== '') {
+        const expD = new Date(String(expiresAt));
+        if (Number.isNaN(expD.getTime()) || expD.getTime() <= Date.now()) {
+          return res.status(400).json({ success: false, error: { code: 'INVALID_EXPIRY', message: 'expiresAt must be a valid future ISO timestamp.' } });
+        }
+        validPlatExpiry = expD.toISOString();
+      }
       const now = new Date().toISOString();
       const id = makeId('ura');
       store.db
@@ -763,7 +771,7 @@ export function registerRbacRoutes(
            ON CONFLICT(user_id, tenant_id, country_code, role_id)
            DO UPDATE SET status = 'ACTIVE', deleted_at = NULL, expires_at = excluded.expires_at, assigned_by = excluded.assigned_by, updated_at = excluded.updated_at`
         )
-        .run(id, userRow.id, tenantId, platRole.id, u.id, now, expiresAt || null, now, now);
+        .run(id, userRow.id, tenantId, platRole.id, u.id, now, validPlatExpiry, now, now);
 
       engine.logRbacAudit({
         tenantId,
@@ -840,6 +848,40 @@ export function registerRbacRoutes(
       }
     }
 
+    // Validate engagementIds belong to exact tenant AND country before writing any assignment
+    const validEngagements: Array<{ id: string; clientId: string | null }> = [];
+    if (Array.isArray(engagementIds) && engagementIds.length > 0) {
+      for (const eid of engagementIds) {
+        const cleanEid = String(eid).trim();
+        if (!cleanEid) continue;
+        const eRow = store.db
+          .prepare(`SELECT id, client_id, jurisdiction FROM e2e_client_cases WHERE id = ? AND tenant_id = ?`)
+          .get(cleanEid, tenantId) as { id: string; client_id: string | null; jurisdiction: string } | undefined;
+        if (!eRow) {
+          return res.status(400).json({
+            success: false,
+            error: { code: 'INVALID_ENGAGEMENT_SCOPE', message: `Engagement '${cleanEid}' does not belong to this tenant.` },
+          });
+        }
+        if (String(eRow.jurisdiction).toUpperCase() !== cc) {
+          return res.status(400).json({
+            success: false,
+            error: { code: 'CROSS_COUNTRY_ENGAGEMENT_SCOPE', message: `Engagement '${cleanEid}' is in ${eRow.jurisdiction}, not ${cc}.` },
+          });
+        }
+        validEngagements.push({ id: eRow.id, clientId: eRow.client_id });
+      }
+    }
+
+    let validExpiry: string | null = null;
+    if (expiresAt !== undefined && expiresAt !== null && String(expiresAt).trim() !== '') {
+      const expD = new Date(String(expiresAt));
+      if (Number.isNaN(expD.getTime()) || expD.getTime() <= Date.now()) {
+        return res.status(400).json({ success: false, error: { code: 'INVALID_EXPIRY', message: 'expiresAt must be a valid future ISO timestamp.' } });
+      }
+      validExpiry = expD.toISOString();
+    }
+
     const validScope = ['COUNTRY', 'CLIENT', 'ENGAGEMENT'].includes(scopeType) ? scopeType : countryRole.scope_level;
     const now = new Date().toISOString();
     const assignmentId = makeId('ura');
@@ -851,7 +893,7 @@ export function registerRbacRoutes(
          ON CONFLICT(user_id, tenant_id, country_code, role_id)
          DO UPDATE SET scope_type = excluded.scope_type, status = 'ACTIVE', deleted_at = NULL, expires_at = excluded.expires_at, assigned_by = excluded.assigned_by, updated_at = excluded.updated_at`
       )
-      .run(assignmentId, userRow.id, tenantId, cc, countryRole.id, validScope, u.id, now, expiresAt || null, now, now);
+      .run(assignmentId, userRow.id, tenantId, cc, countryRole.id, validScope, u.id, now, validExpiry, now, now);
 
     // Sync client assignments for this user + tenant + country
     if (Array.isArray(clientIds)) {
@@ -867,17 +909,15 @@ export function registerRbacRoutes(
     }
 
     // Sync engagement assignments
-    if (Array.isArray(engagementIds) && engagementIds.length > 0) {
+    if (validEngagements.length > 0) {
       const insEng = store.db.prepare(
         `INSERT INTO rbac_engagement_assignments (id, tenant_id, user_id, engagement_id, client_id, country_code, role_in_engagement, assigned_by, deleted_at, created_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)
          ON CONFLICT(tenant_id, user_id, engagement_id)
-         DO UPDATE SET deleted_at = NULL, assigned_by = excluded.assigned_by, updated_at = excluded.updated_at`
+         DO UPDATE SET client_id = excluded.client_id, deleted_at = NULL, assigned_by = excluded.assigned_by, updated_at = excluded.updated_at`
       );
-      for (const eid of engagementIds) {
-        const cleanEid = String(eid).trim();
-        if (!cleanEid) continue;
-        insEng.run(makeId('ea'), tenantId, userRow.id, cleanEid, validClientIds[0] || null, cc, countryRole.role_code, u.id, now, now);
+      for (const eng of validEngagements) {
+        insEng.run(makeId('ea'), tenantId, userRow.id, eng.id, eng.clientId, cc, countryRole.role_code, u.id, now, now);
       }
     }
 
@@ -1064,6 +1104,9 @@ export function registerRbacRoutes(
 
     const isSubscribed = Boolean(req.body?.isSubscribed);
     const tier = String(req.body?.tier || 'ENTERPRISE').toUpperCase();
+    if (!['STARTER', 'GROWTH', 'ENTERPRISE', 'HOLDING_GROUP'].includes(tier)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_TIER', message: 'tier must be STARTER, GROWTH, ENTERPRISE, or HOLDING_GROUP.' } });
+    }
     const now = new Date().toISOString();
     store.db
       .prepare(
@@ -1153,7 +1196,19 @@ export function registerRbacRoutes(
       return res.status(400).json({ success: false, error: { code: 'INVALID_EXPIRY', message: 'Override expiry must be a valid future timestamp.' } });
     }
 
-    const targetUser = String(userId || u.id);
+    const targetUser = String(userId || u.id).trim();
+    const targetUserRow = store.db.prepare(`SELECT id FROM e2e_users WHERE id = ?`).get(targetUser) as { id: string } | undefined;
+    if (!targetUserRow) {
+      return res.status(404).json({ success: false, error: { code: 'USER_NOT_FOUND', message: 'Override target user not found.' } });
+    }
+    if (!isSuper) {
+      const targetMem = store.db
+        .prepare(`SELECT id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`)
+        .get(tenantId, targetUser);
+      if (!targetMem) {
+        return res.status(403).json({ success: false, error: { code: 'CROSS_TENANT_USER_DENIED', message: 'Override target user is not an active member of this tenant.' } });
+      }
+    }
     const id = makeId('ovr');
     const now = new Date().toISOString();
     store.db
@@ -1307,8 +1362,16 @@ export function registerRbacRoutes(
     if (!tenant) return res.status(404).json({ success: false, error: { code: 'TENANT_NOT_FOUND', message: 'Tenant not found.' } });
 
     const action = String(req.body?.action || 'ASSIGN').toUpperCase();
+    const allowedActions = new Set(['ASSIGN', 'UPGRADE', 'DOWNGRADE', 'RENEW', 'CANCEL']);
+    if (!allowedActions.has(action)) {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_ACTION', message: `Unsupported subscription action '${action}'.` } });
+    }
     const planCode = String(req.body?.planCode || 'STARTER').toUpperCase();
-    const billingCycle = String(req.body?.billingCycle || 'MONTHLY').toUpperCase() === 'ANNUAL' ? 'ANNUAL' : 'MONTHLY';
+    const rawCycle = req.body?.billingCycle !== undefined ? String(req.body.billingCycle).trim().toUpperCase() : 'MONTHLY';
+    if (rawCycle !== 'MONTHLY' && rawCycle !== 'ANNUAL') {
+      return res.status(400).json({ success: false, error: { code: 'INVALID_BILLING_CYCLE', message: `Unsupported billingCycle '${rawCycle}'. Use MONTHLY or ANNUAL.` } });
+    }
+    const billingCycle: 'MONTHLY' | 'ANNUAL' = rawCycle;
     const plan = SAAS_PLAN_CATALOGUE[planCode];
     if (!plan) return res.status(400).json({ success: false, error: { code: 'INVALID_PLAN', message: `Unsupported planCode '${planCode}'.` } });
 
@@ -1391,6 +1454,9 @@ export function registerRbacRoutes(
     const tenantId = String(req.body?.tenantId || '').trim();
     const sub = store.db.prepare(`SELECT * FROM e2e_saas_subscriptions WHERE tenant_id = ?`).get(tenantId) as any;
     if (!sub) return res.status(404).json({ success: false, error: { code: 'SUBSCRIPTION_NOT_FOUND', message: 'Tenant has no active SaaS subscription.' } });
+    if (sub.status !== 'ACTIVE') {
+      return res.status(409).json({ success: false, error: { code: 'SUBSCRIPTION_INACTIVE', message: `Cannot generate invoice for ${sub.status} subscription.` } });
+    }
 
     const id = `sinv-${crypto.randomUUID()}`;
     const invoiceNumber = `SAAS-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
@@ -1404,6 +1470,16 @@ export function registerRbacRoutes(
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'ISSUED', ?, ?, ?, ?)`
       )
       .run(id, tenantId, sub.id, invoiceNumber, sub.plan_code, sub.billing_cycle, sub.price_minor, sub.currency_code, dueDate, u.id, now, now);
+
+    engine.logRbacAudit({
+      tenantId,
+      userId: u.id,
+      role: u.role,
+      action: 'SAAS_INVOICE_CREATED',
+      entityType: 'e2e_saas_invoices',
+      entityId: id,
+      details: { invoiceNumber, planCode: sub.plan_code, amountMinor: Number(sub.price_minor), currencyCode: sub.currency_code },
+    });
 
     res.status(201).json({
       success: true,
@@ -1419,6 +1495,9 @@ export function registerRbacRoutes(
     }
     const inv = store.db.prepare(`SELECT * FROM e2e_saas_invoices WHERE id = ?`).get(req.params.id) as any;
     if (!inv) return res.status(404).json({ success: false, error: { code: 'INVOICE_NOT_FOUND', message: 'SaaS invoice not found.' } });
+    if (inv.status !== 'ISSUED') {
+      return res.status(409).json({ success: false, error: { code: 'INVALID_STATE', message: `Only ISSUED SaaS invoices can be paid (current: ${inv.status}).` } });
+    }
     const paymentReference = String(req.body?.paymentReference || '').trim();
     if (!paymentReference) {
       return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'paymentReference is required.' } });
@@ -1427,6 +1506,16 @@ export function registerRbacRoutes(
     store.db
       .prepare(`UPDATE e2e_saas_invoices SET status = 'PAID', payment_reference = ?, payment_provider = 'SANDBOX_MANUAL', paid_at = ?, updated_at = ? WHERE id = ?`)
       .run(paymentReference, now, now, inv.id);
+
+    engine.logRbacAudit({
+      tenantId: inv.tenant_id,
+      userId: u.id,
+      role: u.role,
+      action: 'SAAS_INVOICE_PAYMENT_RECORDED',
+      entityType: 'e2e_saas_invoices',
+      entityId: inv.id,
+      details: { invoiceNumber: inv.invoice_number, amountMinor: Number(inv.amount_minor), paymentReference },
+    });
 
     res.json({ success: true, data: { id: inv.id, invoiceNumber: inv.invoice_number, status: 'PAID', paymentReference, paidAt: now } });
   });

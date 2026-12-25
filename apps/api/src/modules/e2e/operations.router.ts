@@ -7,6 +7,7 @@ import {
   sha256Hex,
 } from '../../persistence/SqlitePlatformStore';
 import type { EnterpriseAuthUser } from './enterprise.router';
+import { FinancialSummaryService } from '../../services/FinancialSummaryService';
 
 const VALID_GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'BH', 'OM', 'KW']);
 const CLIENT_LIFECYCLE_STAGES = new Set(['PROSPECT', 'ONBOARDING', 'ACTIVE', 'REVIEW', 'OFFBOARDED', 'ARCHIVED']);
@@ -97,6 +98,9 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const stage = req.query.stage ? String(req.query.stage).toUpperCase() : null;
       const country = req.query.country ? String(req.query.country).toUpperCase() : null;
+      const riskTierFilter = req.query.riskTier ? String(req.query.riskTier).toUpperCase() : null;
+      const searchQ = req.query.q ? String(req.query.q).trim().toLowerCase() : null;
+      const searchLike = searchQ ? `%${searchQ}%` : null;
       const rows = store.db
         .prepare(
           `SELECT c.*,
@@ -109,9 +113,36 @@ export function registerOperationsRoutes(
            WHERE c.tenant_id = ?
              AND (? IS NULL OR c.lifecycle_stage = ?)
              AND (? IS NULL OR c.country_code = ?)
+             AND (? IS NULL OR c.risk_tier = ?)
+             AND (
+               ? IS NULL
+               OR LOWER(COALESCE(c.legal_name_en, '')) LIKE ?
+               OR LOWER(COALESCE(c.legal_name_ar, '')) LIKE ?
+               OR LOWER(COALESCE(c.client_code, '')) LIKE ?
+               OR LOWER(COALESCE(c.tax_registration_number, '')) LIKE ?
+               OR LOWER(COALESCE(c.industry_sector, '')) LIKE ?
+               OR LOWER(COALESCE(c.primary_contact_name, '')) LIKE ?
+               OR LOWER(COALESCE(c.primary_contact_email, '')) LIKE ?
+             )
            ORDER BY c.updated_at DESC`
         )
-        .all(u.tenantId, stage, stage, country, country) as any[];
+        .all(
+          u.tenantId,
+          stage,
+          stage,
+          country,
+          country,
+          riskTierFilter,
+          riskTierFilter,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike,
+          searchLike
+        ) as any[];
 
       const clients = rows.map((r) => ({
         id: r.id,
@@ -152,9 +183,20 @@ export function registerOperationsRoutes(
       const industrySector = req.body?.industrySector ? String(req.body.industrySector).trim() : null;
       const primaryContactName = req.body?.primaryContactName ? String(req.body.primaryContactName).trim() : null;
       const primaryContactEmail = req.body?.primaryContactEmail ? String(req.body.primaryContactEmail).trim().toLowerCase() : null;
-      const riskTier = ['LOW', 'MEDIUM', 'HIGH'].includes(String(req.body?.riskTier || 'LOW').toUpperCase())
-        ? String(req.body?.riskTier || 'LOW').toUpperCase()
-        : 'LOW';
+      const rawRiskTier = req.body?.riskTier !== undefined ? String(req.body.riskTier).trim().toUpperCase() : 'LOW';
+      if (!['LOW', 'MEDIUM', 'HIGH'].includes(rawRiskTier)) {
+        throw { statusCode: 400, code: 'INVALID_RISK_TIER', message: 'riskTier must be LOW, MEDIUM, or HIGH.' };
+      }
+      const riskTier = rawRiskTier;
+      const initialStage = req.body?.lifecycleStage !== undefined
+        ? String(req.body.lifecycleStage).trim().toUpperCase()
+        : 'ONBOARDING';
+      if (!['PROSPECT', 'ONBOARDING'].includes(initialStage)) {
+        throw { statusCode: 400, code: 'INVALID_INITIAL_STAGE', message: 'Initial lifecycleStage must be PROSPECT or ONBOARDING.' };
+      }
+      if (primaryContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryContactEmail)) {
+        throw { statusCode: 400, code: 'INVALID_EMAIL', message: 'primaryContactEmail must be a valid email address.' };
+      }
       const serviceScope = Array.isArray(req.body?.serviceScope)
         ? req.body.serviceScope.map((s: any) => String(s).trim()).filter(Boolean).slice(0, 20)
         : [];
@@ -183,18 +225,35 @@ export function registerOperationsRoutes(
             id, tenant_id, client_code, legal_name_en, legal_name_ar, country_code, tax_registration_number,
             industry_sector, primary_contact_name, primary_contact_email, lifecycle_stage, risk_tier,
             assigned_manager_id, service_scope_json, notes, created_by, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ONBOARDING', ?, ?, ?, ?, ?, ?, ?)`
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           id, u.tenantId, clientCode, legalNameEn, legalNameAr, countryCode, taxRegistrationNumber,
-          industrySector, primaryContactName, primaryContactEmail, riskTier, assignedManagerId,
+          industrySector, primaryContactName, primaryContactEmail, initialStage, riskTier, assignedManagerId,
           JSON.stringify(serviceScope), notes, u.id, now, now
         );
 
-      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_ONBOARDED', 'CLIENT', id, { clientCode, countryCode, riskTier });
+      const auditAction = initialStage === 'PROSPECT' ? 'CLIENT_PROSPECT_CREATED' : 'CLIENT_ONBOARDED';
+      store.appendAudit(u.tenantId, u.id, u.role, auditAction, 'CLIENT', id, { clientCode, countryCode, riskTier, lifecycleStage: initialStage });
       res.status(201).json({
         success: true,
-        data: { id, clientCode, legalNameEn, legalNameAr, countryCode, lifecycleStage: 'ONBOARDING', riskTier, assignedManagerId, serviceScope, createdAt: now },
+        data: {
+          id,
+          clientCode,
+          legalNameEn,
+          legalNameAr,
+          countryCode,
+          taxRegistrationNumber,
+          industrySector,
+          primaryContactName,
+          primaryContactEmail,
+          lifecycleStage: initialStage,
+          riskTier,
+          assignedManagerId,
+          serviceScope,
+          notes,
+          createdAt: now,
+        },
       });
     } catch (err: any) {
       if (String(err?.message || '').includes('UNIQUE')) {
@@ -213,12 +272,28 @@ export function registerOperationsRoutes(
       if (!CLIENT_LIFECYCLE_STAGES.has(stage)) {
         throw { statusCode: 400, code: 'INVALID_LIFECYCLE_STAGE', message: `Invalid lifecycle stage '${stage}'.` };
       }
+      if (stage === 'ACTIVE' && (client.lifecycle_stage === 'PROSPECT' || client.lifecycle_stage === 'ARCHIVED')) {
+        throw {
+          statusCode: 409,
+          code: 'INVALID_LIFECYCLE_TRANSITION',
+          message: `Cannot move directly from ${client.lifecycle_stage} to ACTIVE. Move through ONBOARDING first.`,
+        };
+      }
+      const kyc = store.db
+        .prepare(`SELECT status FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`)
+        .get(client.id, u.tenantId) as { status: string } | undefined;
+      const reason = req.body?.reason ? String(req.body.reason).trim() : null;
       const now = new Date().toISOString();
       store.db
         .prepare(`UPDATE e2e_clients SET lifecycle_stage = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
         .run(stage, now, client.id, u.tenantId);
-      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_LIFECYCLE_UPDATED', 'CLIENT', client.id, { from: client.lifecycle_stage, to: stage });
-      res.json({ success: true, data: { id: client.id, lifecycleStage: stage, updatedAt: now } });
+      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_LIFECYCLE_UPDATED', 'CLIENT', client.id, {
+        from: client.lifecycle_stage,
+        to: stage,
+        kycStatusAtTransition: kyc?.status || 'PENDING',
+        ...(reason ? { reason } : {}),
+      });
+      res.json({ success: true, data: { id: client.id, previousStage: client.lifecycle_stage, lifecycleStage: stage, updatedAt: now } });
     } catch (err) {
       handleError(res, err);
     }
@@ -358,8 +433,29 @@ export function registerOperationsRoutes(
       if (!r) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
       const kyc = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(r.id, u.tenantId) as any;
       const engagements = store.db
-        .prepare(`SELECT * FROM e2e_engagements WHERE client_id = ? AND tenant_id = ? ORDER BY updated_at DESC`)
+        .prepare(
+          `SELECT eng.*, le.legal_name_en AS legal_entity_name, le.country_code AS legal_entity_country
+           FROM e2e_engagements eng
+           LEFT JOIN e2e_legal_entities le ON le.id = eng.legal_entity_id AND le.tenant_id = eng.tenant_id
+           WHERE eng.client_id = ? AND eng.tenant_id = ?
+           ORDER BY eng.updated_at DESC`
+        )
         .all(r.id, u.tenantId) as any[];
+      const openCaseCount = (
+        store.db
+          .prepare(`SELECT COUNT(*) AS cnt FROM e2e_client_cases WHERE client_id = ? AND tenant_id = ? AND status NOT IN ('RESOLVED','CLOSED')`)
+          .get(r.id, u.tenantId) as { cnt: number }
+      ).cnt;
+      const linkedEntitiesMap = new Map<string, { id: string; legalNameEn: string; countryCode: string }>();
+      for (const eng of engagements) {
+        if (eng.legal_entity_id && eng.legal_entity_name && !linkedEntitiesMap.has(eng.legal_entity_id)) {
+          linkedEntitiesMap.set(eng.legal_entity_id, {
+            id: eng.legal_entity_id,
+            legalNameEn: eng.legal_entity_name,
+            countryCode: eng.legal_entity_country || eng.country_code,
+          });
+        }
+      }
       res.json({
         success: true,
         data: {
@@ -379,6 +475,7 @@ export function registerOperationsRoutes(
             serviceScope: safeJsonParse<string[]>(r.service_scope_json, []),
             notes: r.notes,
             kycStatus: kyc?.status || 'PENDING',
+            openCaseCount: Number(openCaseCount || 0),
             createdAt: r.created_at,
             updatedAt: r.updated_at,
           },
@@ -400,6 +497,62 @@ export function registerOperationsRoutes(
               }
             : null,
           engagementsCount: engagements.length,
+          engagements: engagements.map((eng) => ({
+            id: eng.id,
+            engagementNumber: eng.engagement_number,
+            title: eng.title,
+            engagementType: eng.engagement_type,
+            countryCode: eng.country_code,
+            status: eng.status,
+            legalEntityId: eng.legal_entity_id,
+            legalEntityName: eng.legal_entity_name || null,
+          })),
+          linkedEntities: Array.from(linkedEntitiesMap.values()),
+        },
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.get('/clients/:id/activity', requirePerm('company.read'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const client = store.db.prepare(`SELECT id FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!client) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
+      const caseIds = (
+        store.db.prepare(`SELECT id FROM e2e_client_cases WHERE client_id = ? AND tenant_id = ?`).all(client.id, u.tenantId) as Array<{ id: string }>
+      ).map((r) => r.id);
+      const engIds = (
+        store.db.prepare(`SELECT id FROM e2e_engagements WHERE client_id = ? AND tenant_id = ?`).all(client.id, u.tenantId) as Array<{ id: string }>
+      ).map((r) => r.id);
+      const kycIds = (
+        store.db.prepare(`SELECT id FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).all(client.id, u.tenantId) as Array<{ id: string }>
+      ).map((r) => r.id);
+      const entityIds = [client.id, ...caseIds, ...engIds, ...kycIds];
+      const placeholders = entityIds.map(() => '?').join(',');
+      const rows = store.db
+        .prepare(
+          `SELECT id, user_id, user_role, action, record_type, record_id, payload_json, created_at
+           FROM e2e_audit_logs
+           WHERE tenant_id = ? AND record_id IN (${placeholders})
+           ORDER BY created_at DESC
+           LIMIT 100`
+        )
+        .all(u.tenantId, ...entityIds) as any[];
+      res.json({
+        success: true,
+        data: {
+          activity: rows.map((r) => ({
+            id: r.id,
+            actorUserId: r.user_id,
+            actorRole: r.user_role,
+            action: r.action,
+            entityType: r.record_type,
+            entityId: r.record_id,
+            details: safeJsonParse<Record<string, any>>(r.payload_json, {}),
+            createdAt: r.created_at,
+          })),
         },
       });
     } catch (err) {
@@ -413,12 +566,39 @@ export function registerOperationsRoutes(
       const existing = store.db.prepare(`SELECT * FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!existing) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
       const legalNameEn = req.body?.legalNameEn !== undefined ? String(req.body.legalNameEn).trim() : existing.legal_name_en;
-      const primaryContactName = req.body?.primaryContactName !== undefined ? String(req.body.primaryContactName).trim() : existing.primary_contact_name;
-      const primaryContactEmail = req.body?.primaryContactEmail !== undefined ? String(req.body.primaryContactEmail).trim().toLowerCase() : existing.primary_contact_email;
-      const riskTier = req.body?.riskTier && KYC_RISK_RATINGS.has(String(req.body.riskTier).toUpperCase())
-        ? String(req.body.riskTier).toUpperCase()
-        : existing.risk_tier;
-      const notes = req.body?.notes !== undefined ? String(req.body.notes).trim() : existing.notes;
+      if (!legalNameEn) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'legalNameEn cannot be empty.' };
+      }
+      const legalNameAr = req.body?.legalNameAr !== undefined ? (req.body.legalNameAr ? String(req.body.legalNameAr).trim() : null) : existing.legal_name_ar;
+      const taxRegistrationNumber = req.body?.taxRegistrationNumber !== undefined
+        ? (req.body.taxRegistrationNumber ? String(req.body.taxRegistrationNumber).trim() : null)
+        : existing.tax_registration_number;
+      const industrySector = req.body?.industrySector !== undefined
+        ? (req.body.industrySector ? String(req.body.industrySector).trim() : null)
+        : existing.industry_sector;
+      const primaryContactName = req.body?.primaryContactName !== undefined
+        ? (req.body.primaryContactName ? String(req.body.primaryContactName).trim() : null)
+        : existing.primary_contact_name;
+      const primaryContactEmail = req.body?.primaryContactEmail !== undefined
+        ? (req.body.primaryContactEmail ? String(req.body.primaryContactEmail).trim().toLowerCase() : null)
+        : existing.primary_contact_email;
+      if (primaryContactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(primaryContactEmail)) {
+        throw { statusCode: 400, code: 'INVALID_EMAIL', message: 'primaryContactEmail must be a valid email address.' };
+      }
+      let riskTier = existing.risk_tier;
+      if (req.body?.riskTier !== undefined) {
+        const candidate = String(req.body.riskTier).trim().toUpperCase();
+        if (!KYC_RISK_RATINGS.has(candidate)) {
+          throw { statusCode: 400, code: 'INVALID_RISK_TIER', message: 'Invalid riskTier value.' };
+        }
+        riskTier = candidate;
+      }
+      const serviceScope = req.body?.serviceScope !== undefined
+        ? (Array.isArray(req.body.serviceScope)
+          ? req.body.serviceScope.map((s: any) => String(s).trim()).filter(Boolean).slice(0, 20)
+          : safeJsonParse<string[]>(existing.service_scope_json, []))
+        : safeJsonParse<string[]>(existing.service_scope_json, []);
+      const notes = req.body?.notes !== undefined ? (req.body.notes ? String(req.body.notes).trim() : null) : existing.notes;
       let assignedManagerId = existing.assigned_manager_id;
       if (req.body?.assignedManagerId) {
         const mgr = store.db
@@ -430,12 +610,49 @@ export function registerOperationsRoutes(
       const now = new Date().toISOString();
       store.db
         .prepare(
-          `UPDATE e2e_clients SET legal_name_en = ?, primary_contact_name = ?, primary_contact_email = ?, risk_tier = ?, assigned_manager_id = ?, notes = ?, updated_at = ?
+          `UPDATE e2e_clients
+           SET legal_name_en = ?, legal_name_ar = ?, tax_registration_number = ?, industry_sector = ?,
+               primary_contact_name = ?, primary_contact_email = ?, risk_tier = ?, assigned_manager_id = ?,
+               service_scope_json = ?, notes = ?, updated_at = ?
            WHERE id = ? AND tenant_id = ?`
         )
-        .run(legalNameEn, primaryContactName, primaryContactEmail, riskTier, assignedManagerId, notes, now, existing.id, u.tenantId);
-      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_UPDATED', 'CLIENT', existing.id, { riskTier, assignedManagerId });
-      res.json({ success: true, data: { id: existing.id, legalNameEn, riskTier, assignedManagerId, updatedAt: now } });
+        .run(
+          legalNameEn,
+          legalNameAr,
+          taxRegistrationNumber,
+          industrySector,
+          primaryContactName,
+          primaryContactEmail,
+          riskTier,
+          assignedManagerId,
+          JSON.stringify(serviceScope),
+          notes,
+          now,
+          existing.id,
+          u.tenantId
+        );
+      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_UPDATED', 'CLIENT', existing.id, {
+        changedFields: Object.keys(req.body || {}),
+        riskTier,
+        assignedManagerId,
+      });
+      res.json({
+        success: true,
+        data: {
+          id: existing.id,
+          legalNameEn,
+          legalNameAr,
+          taxRegistrationNumber,
+          industrySector,
+          primaryContactName,
+          primaryContactEmail,
+          riskTier,
+          assignedManagerId,
+          serviceScope,
+          notes,
+          updatedAt: now,
+        },
+      });
     } catch (err) {
       handleError(res, err);
     }
@@ -508,12 +725,23 @@ export function registerOperationsRoutes(
         : existing
           ? safeJsonParse(existing.ubo_info_json, [])
           : [];
+      for (const ubo of uboInfo) {
+        if (!ubo || !String(ubo.name || '').trim()) {
+          throw { statusCode: 400, code: 'INVALID_UBO', message: 'Each UBO entry must include a name.' };
+        }
+        if (ubo.ownershipPct !== undefined) {
+          const pct = Number(ubo.ownershipPct);
+          if (!Number.isFinite(pct) || pct < 0 || pct > 100) {
+            throw { statusCode: 400, code: 'INVALID_UBO', message: 'UBO ownershipPct must be a number between 0 and 100.' };
+          }
+        }
+      }
       const requestedStatus = req.body?.status ? String(req.body.status).toUpperCase() : null;
-      const nextStatus = requestedStatus && ['PENDING', 'IN_REVIEW'].includes(requestedStatus)
-        ? requestedStatus
-        : existing?.status === 'APPROVED'
-          ? 'APPROVED'
-          : 'IN_REVIEW';
+      if (requestedStatus && !['PENDING', 'IN_REVIEW'].includes(requestedStatus)) {
+        throw { statusCode: 400, code: 'INVALID_KYC_STATUS', message: 'PUT /kyc only accepts PENDING or IN_REVIEW. Use POST /kyc/decision to approve or reject.' };
+      }
+      const reopenedFromApproved = existing?.status === 'APPROVED';
+      const nextStatus = requestedStatus || 'IN_REVIEW';
 
       let assignedReviewerId = existing?.assigned_reviewer_id || null;
       if (req.body?.assignedReviewerId) {
@@ -528,10 +756,14 @@ export function registerOperationsRoutes(
       if (existing) {
         store.db
           .prepare(
-            `UPDATE e2e_client_kyc SET status = ?, risk_rating = ?, checklist_json = ?, ubo_info_json = ?, assigned_reviewer_id = ?, updated_at = ?
+            `UPDATE e2e_client_kyc
+             SET status = ?, risk_rating = ?, checklist_json = ?, ubo_info_json = ?, assigned_reviewer_id = ?,
+                 reviewed_by = CASE WHEN ? = 1 THEN NULL ELSE reviewed_by END,
+                 reviewed_at = CASE WHEN ? = 1 THEN NULL ELSE reviewed_at END,
+                 updated_at = ?
              WHERE id = ? AND tenant_id = ?`
           )
-          .run(nextStatus, riskRating, JSON.stringify(checklist), JSON.stringify(uboInfo), assignedReviewerId, now, existing.id, u.tenantId);
+          .run(nextStatus, riskRating, JSON.stringify(checklist), JSON.stringify(uboInfo), assignedReviewerId, reopenedFromApproved ? 1 : 0, reopenedFromApproved ? 1 : 0, now, existing.id, u.tenantId);
       } else {
         store.db
           .prepare(
@@ -542,10 +774,10 @@ export function registerOperationsRoutes(
           )
           .run(kycId, u.tenantId, client.id, client.country_code, nextStatus, riskRating, JSON.stringify(checklist), JSON.stringify(uboInfo), assignedReviewerId, u.id, now, now);
       }
-      store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_KYC_UPDATED', 'CLIENT_KYC', kycId, { clientId: client.id, status: nextStatus, riskRating });
+      store.appendAudit(u.tenantId, u.id, u.role, reopenedFromApproved ? 'CLIENT_KYC_REOPENED_FOR_REVIEW' : 'CLIENT_KYC_UPDATED', 'CLIENT_KYC', kycId, { clientId: client.id, status: nextStatus, riskRating, reopenedFromApproved });
       res.json({
         success: true,
-        data: { id: kycId, clientId: client.id, countryCode: client.country_code, status: nextStatus, riskRating, checklist, uboInfo, assignedReviewerId, updatedAt: now },
+        data: { id: kycId, clientId: client.id, countryCode: client.country_code, status: nextStatus, riskRating, checklist, uboInfo, assignedReviewerId, reopenedFromApproved, updatedAt: now },
       });
     } catch (err) {
       handleError(res, err);
@@ -561,15 +793,57 @@ export function registerOperationsRoutes(
       if (!KYC_STATUSES.has(decision) || !['APPROVED', 'REJECTED', 'INFO_REQUESTED'].includes(decision)) {
         throw { statusCode: 400, code: 'INVALID_KYC_DECISION', message: 'decision must be APPROVED, REJECTED, or INFO_REQUESTED.' };
       }
-      const note = req.body?.reviewDecisionNote ? String(req.body.reviewDecisionNote).trim() : null;
+      const note = req.body?.reviewDecisionNote ? String(req.body.reviewDecisionNote).trim() : '';
+      const existing = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(client.id, u.tenantId) as any;
+      const previousStatus = existing?.status || 'PENDING';
+      const kycId = existing?.id || `kyc-${crypto.randomUUID()}`;
+
+      // Require traceable justification note on rejection or information requests
+      if ((decision === 'REJECTED' || decision === 'INFO_REQUESTED') && !note) {
+        throw {
+          statusCode: 400,
+          code: 'KYC_NOTE_REQUIRED',
+          message: `A reviewDecisionNote is required when setting KYC decision to '${decision}'.`,
+        };
+      }
+
+      // Segregation of Duties: preparer/creator cannot approve their own KYC case
+      const preparerId = existing?.created_by || client.created_by;
+      if (decision === 'APPROVED' && preparerId && preparerId === u.id) {
+        store.appendAudit(u.tenantId, u.id, u.role, 'CLIENT_KYC_SOD_VIOLATION', 'CLIENT_KYC', kycId, {
+          clientId: client.id,
+          preparerId,
+          attemptedDecision: decision,
+        });
+        throw {
+          statusCode: 403,
+          code: 'SOD_VIOLATION',
+          message: 'Segregation of Duties violation: the user who prepared this client/KYC record cannot approve it.',
+        };
+      }
+
+      // Prevent approval with incomplete checklist unless an explicit reviewer override note is recorded
+      const effectiveChecklist = existing
+        ? safeJsonParse<any[]>(existing.checklist_json, [])
+        : buildDefaultKycChecklist(client.country_code);
+      const incompleteItems = effectiveChecklist.filter((item: any) => !item?.completed);
+      const incompleteItemIds = incompleteItems.map((item: any, idx: number) => String(item?.id || `item-${idx}`));
+      const overrideApplied = decision === 'APPROVED' && incompleteItems.length > 0;
+      if (overrideApplied && !note) {
+        throw {
+          statusCode: 400,
+          code: 'KYC_CHECKLIST_INCOMPLETE',
+          message: `KYC checklist has ${incompleteItems.length} incomplete item(s). Complete all items or supply a justified reviewDecisionNote override.`,
+        };
+      }
+
       const expiresAt = req.body?.expiresAt
         ? String(req.body.expiresAt).trim()
         : decision === 'APPROVED'
           ? new Date(Date.now() + 365 * 24 * 3600 * 1000).toISOString().slice(0, 10)
           : null;
       const now = new Date().toISOString();
-      const existing = store.db.prepare(`SELECT * FROM e2e_client_kyc WHERE client_id = ? AND tenant_id = ?`).get(client.id, u.tenantId) as any;
-      const kycId = existing?.id || `kyc-${crypto.randomUUID()}`;
+      const storedNote = note || null;
 
       store.runInTransaction(() => {
         if (existing) {
@@ -578,7 +852,7 @@ export function registerOperationsRoutes(
               `UPDATE e2e_client_kyc SET status = ?, reviewed_by = ?, review_decision_note = ?, reviewed_at = ?, expires_at = COALESCE(?, expires_at), updated_at = ?
                WHERE id = ? AND tenant_id = ?`
             )
-            .run(decision, u.id, note, now, expiresAt, now, existing.id, u.tenantId);
+            .run(decision, u.id, storedNote, now, expiresAt, now, existing.id, u.tenantId);
         } else {
           store.db
             .prepare(
@@ -587,15 +861,36 @@ export function registerOperationsRoutes(
                 reviewed_by, review_decision_note, reviewed_at, expires_at, created_by, created_at, updated_at
               ) VALUES (?, ?, ?, ?, ?, ?, ?, '[]', ?, ?, ?, ?, ?, ?, ?)`
             )
-            .run(kycId, u.tenantId, client.id, client.country_code, decision, client.risk_tier || 'LOW', JSON.stringify(buildDefaultKycChecklist(client.country_code)), u.id, note, now, expiresAt, u.id, now, now);
+            .run(kycId, u.tenantId, client.id, client.country_code, decision, client.risk_tier || 'LOW', JSON.stringify(effectiveChecklist), u.id, storedNote, now, expiresAt, preparerId || u.id, now, now);
         }
         if (decision === 'APPROVED' && client.lifecycle_stage === 'ONBOARDING') {
           store.db.prepare(`UPDATE e2e_clients SET lifecycle_stage = 'ACTIVE', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, client.id, u.tenantId);
         }
       });
 
-      store.appendAudit(u.tenantId, u.id, u.role, `CLIENT_KYC_${decision}`, 'CLIENT_KYC', kycId, { clientId: client.id, decision, expiresAt });
-      res.json({ success: true, data: { id: kycId, clientId: client.id, status: decision, reviewedBy: u.id, reviewDecisionNote: note, reviewedAt: now, expiresAt } });
+      store.appendAudit(u.tenantId, u.id, u.role, `CLIENT_KYC_${decision}`, 'CLIENT_KYC', kycId, {
+        clientId: client.id,
+        previousStatus,
+        decision,
+        expiresAt,
+        overrideApplied,
+        ...(overrideApplied ? { incompleteItemIds, overrideReason: storedNote } : {}),
+      });
+      res.json({
+        success: true,
+        data: {
+          id: kycId,
+          clientId: client.id,
+          status: decision,
+          previousStatus,
+          reviewedBy: u.id,
+          reviewDecisionNote: storedNote,
+          reviewedAt: now,
+          expiresAt,
+          overrideApplied,
+          ...(overrideApplied ? { incompleteItemIds } : {}),
+        },
+      });
     } catch (err) {
       handleError(res, err);
     }
@@ -682,10 +977,21 @@ export function registerOperationsRoutes(
       if (!VALID_GCC_COUNTRIES.has(countryCode)) {
         throw { statusCode: 400, code: 'INVALID_COUNTRY', message: 'countryCode must be one of AE, SA, QA, BH, OM, KW.' };
       }
-      const feeStructure = FEE_STRUCTURES.has(String(req.body?.feeStructure || 'FIXED').toUpperCase())
-        ? String(req.body?.feeStructure || 'FIXED').toUpperCase()
-        : 'FIXED';
-      const budgetMinor = Math.max(0, Math.round(Number(req.body?.budgetMinor || 0)));
+      const rawFeeStructure = req.body?.feeStructure !== undefined ? String(req.body.feeStructure).trim().toUpperCase() : 'FIXED';
+      if (!FEE_STRUCTURES.has(rawFeeStructure)) {
+        throw { statusCode: 400, code: 'INVALID_FEE_STRUCTURE', message: `Unsupported feeStructure '${rawFeeStructure}'.` };
+      }
+      const feeStructure = rawFeeStructure;
+      const rawBudget = req.body?.budgetMinor !== undefined ? Number(req.body.budgetMinor) : 0;
+      if (!Number.isFinite(rawBudget) || rawBudget < 0) {
+        throw { statusCode: 400, code: 'INVALID_BUDGET', message: 'budgetMinor must be a non-negative finite number.' };
+      }
+      const budgetMinor = Math.round(rawBudget);
+      const startDate = req.body?.startDate ? String(req.body.startDate).trim() : new Date().toISOString().slice(0, 10);
+      const endDate = req.body?.endDate ? String(req.body.endDate).trim() : null;
+      if (endDate && endDate < startDate) {
+        throw { statusCode: 400, code: 'INVALID_DATE_RANGE', message: 'endDate cannot be earlier than startDate.' };
+      }
       const currencyCode = String(req.body?.currencyCode || 'AED').trim().toUpperCase();
       const taxScope = Array.isArray(req.body?.taxScope) ? req.body.taxScope.map((s: any) => String(s).trim()).filter(Boolean) : [engagementType];
       const serviceDescription = req.body?.serviceDescription ? String(req.body.serviceDescription).trim() : null;
@@ -786,6 +1092,72 @@ export function registerOperationsRoutes(
     }
   });
 
+  router.patch('/engagements/:id', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const eng = store.db.prepare(`SELECT * FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!eng) throw { statusCode: 404, code: 'ENGAGEMENT_NOT_FOUND', message: 'Engagement not found.' };
+      const title = req.body?.title !== undefined ? String(req.body.title).trim() : eng.title;
+      if (!title) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'title cannot be empty.' };
+      const serviceDescription = req.body?.serviceDescription !== undefined
+        ? (req.body.serviceDescription ? String(req.body.serviceDescription).trim() : null)
+        : eng.service_description;
+      let feeStructure = eng.fee_structure;
+      if (req.body?.feeStructure !== undefined) {
+        const candidate = String(req.body.feeStructure).trim().toUpperCase();
+        if (!FEE_STRUCTURES.has(candidate)) throw { statusCode: 400, code: 'INVALID_FEE_STRUCTURE', message: `Unsupported feeStructure '${candidate}'.` };
+        feeStructure = candidate;
+      }
+      let budgetMinor = Number(eng.budget_minor || 0);
+      if (req.body?.budgetMinor !== undefined) {
+        const rawBudget = Number(req.body.budgetMinor);
+        if (!Number.isFinite(rawBudget) || rawBudget < 0) throw { statusCode: 400, code: 'INVALID_BUDGET', message: 'budgetMinor must be a non-negative finite number.' };
+        budgetMinor = Math.round(rawBudget);
+      }
+      const startDate = req.body?.startDate !== undefined ? String(req.body.startDate).trim() : eng.start_date;
+      const endDate = req.body?.endDate !== undefined ? (req.body.endDate ? String(req.body.endDate).trim() : null) : eng.end_date;
+      if (endDate && startDate && endDate < startDate) {
+        throw { statusCode: 400, code: 'INVALID_DATE_RANGE', message: 'endDate cannot be earlier than startDate.' };
+      }
+      const deliverables = Array.isArray(req.body?.deliverables) ? req.body.deliverables : safeJsonParse(eng.deliverables_json, []);
+      const milestones = Array.isArray(req.body?.milestones) ? req.body.milestones : safeJsonParse(eng.milestones_json, []);
+      const now = new Date().toISOString();
+      store.db
+        .prepare(
+          `UPDATE e2e_engagements
+           SET title = ?, service_description = ?, fee_structure = ?, budget_minor = ?, start_date = ?, end_date = ?,
+               deliverables_json = ?, milestones_json = ?, updated_at = ?
+           WHERE id = ? AND tenant_id = ?`
+        )
+        .run(title, serviceDescription, feeStructure, budgetMinor, startDate, endDate, JSON.stringify(deliverables), JSON.stringify(milestones), now, eng.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'ENGAGEMENT_UPDATED', 'ENGAGEMENT', eng.id, { changedFields: Object.keys(req.body || {}) });
+      res.json({ success: true, data: { id: eng.id, title, feeStructure, budgetMinor, startDate, endDate, deliverables, milestones, updatedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  router.post('/engagements/:id/status', requirePerm('company.update'), (req: any, res: Response) => {
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const eng = store.db.prepare(`SELECT * FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
+      if (!eng) throw { statusCode: 404, code: 'ENGAGEMENT_NOT_FOUND', message: 'Engagement not found.' };
+      const status = String(req.body?.status || '').trim().toUpperCase();
+      if (!ENGAGEMENT_STATUSES.has(status)) {
+        throw { statusCode: 400, code: 'INVALID_STATUS', message: `Unsupported engagement status '${status}'.` };
+      }
+      if (eng.status === 'ARCHIVED' && status !== 'ARCHIVED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Archived engagements cannot be reopened directly.' };
+      }
+      const now = new Date().toISOString();
+      store.db.prepare(`UPDATE e2e_engagements SET status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`).run(status, now, eng.id, u.tenantId);
+      store.appendAudit(u.tenantId, u.id, u.role, 'ENGAGEMENT_STATUS_UPDATED', 'ENGAGEMENT', eng.id, { from: eng.status, to: status });
+      res.json({ success: true, data: { id: eng.id, previousStatus: eng.status, status, updatedAt: now } });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
   // =========================================================================
   // A3: TASKS & TIMESHEETS (PERSISTED PRACTICE OPERATIONS & SOD APPROVALS)
   // =========================================================================
@@ -798,7 +1170,7 @@ export function registerOperationsRoutes(
       const clientId = req.query.clientId ? String(req.query.clientId).trim() : null;
       const engagementId = req.query.engagementId ? String(req.query.engagementId).trim() : null;
       const status = req.query.status ? String(req.query.status).trim().toUpperCase() : null;
-      const rows = store.db
+      const rawRows = store.db
         .prepare(
           `SELECT t.*, u.full_name AS assignee_name, e.engagement_number, c.legal_name_en AS client_name
            FROM e2e_tasks t
@@ -812,6 +1184,15 @@ export function registerOperationsRoutes(
            ORDER BY t.updated_at DESC`
         )
         .all(u.tenantId, clientId, clientId, engagementId, engagementId, status, status) as any[];
+      const rows = rawRows.filter((r) => {
+        if (!r.legal_entity_id) return true;
+        try {
+          store.assertEntityAccess(u.tenantId, u.id, r.legal_entity_id);
+          return true;
+        } catch {
+          return false;
+        }
+      });
 
       res.json({
         success: true,
@@ -902,9 +1283,15 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const t = store.db.prepare(`SELECT * FROM e2e_tasks WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!t) throw { statusCode: 404, code: 'TASK_NOT_FOUND', message: 'Task not found.' };
+      if (t.legal_entity_id) {
+        store.assertEntityAccess(u.tenantId, u.id, t.legal_entity_id);
+      }
 
       const status = req.body?.status ? String(req.body.status).toUpperCase() : t.status;
       if (!TASK_STATUSES.has(status)) throw { statusCode: 400, code: 'INVALID_TASK_STATUS', message: `Invalid status '${status}'.` };
+      if (t.status === 'CANCELLED' && status !== 'CANCELLED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Cancelled tasks cannot be reopened.' };
+      }
 
       let assignedTo = t.assigned_to_user_id;
       if (req.body?.assignedToUserId) {
@@ -1012,7 +1399,10 @@ export function registerOperationsRoutes(
         if (!cli) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
       }
 
-      const workDate = req.body?.workDate ? String(req.body.workDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
+      const workDate = req.body?.workDate ? String(req.body.workDate).trim().slice(0, 10) : new Date().toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(workDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'workDate must be formatted as YYYY-MM-DD.' };
+      }
       const billable = req.body?.billable === false ? 0 : 1;
       const category = String(req.body?.category || 'TAX_FILING').trim().toUpperCase();
 
@@ -1404,6 +1794,15 @@ export function registerOperationsRoutes(
       const tplCode = req.body?.templateCode ? String(req.body.templateCode).toUpperCase() : null;
       const tpl = tplCode ? NOTIFICATION_TEMPLATES[tplCode] : undefined;
       const recipientUserId = String(req.body?.recipientUserId || u.id).trim();
+      if (recipientUserId !== 'ALL_TENANT') {
+        const recip = store.db
+          .prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`)
+          .get(u.tenantId, recipientUserId);
+        if (!recip) {
+          throw { statusCode: 400, code: 'INVALID_RECIPIENT', message: 'recipientUserId must be ALL_TENANT or an active member of this tenant.' };
+        }
+      }
+      const ALLOWED_CHANNELS = new Set(['IN_APP', 'EMAIL', 'PUSH', 'WEBHOOK']);
       const category = String(req.body?.category || tpl?.category || 'APPROVAL_REQUEST').toUpperCase();
       const urgency = String(req.body?.urgency || tpl?.urgency || 'NORMAL').toUpperCase();
       const titleEn = String(req.body?.titleEn || tpl?.titleEn || '').trim();
@@ -1411,9 +1810,13 @@ export function registerOperationsRoutes(
       const messageEn = String(req.body?.messageEn || '').trim();
       const messageAr = req.body?.messageAr ? String(req.body.messageAr).trim() : null;
       const deepLink = req.body?.deepLink ? String(req.body.deepLink).trim() : null;
-      const channels = Array.isArray(req.body?.channels) && req.body.channels.length > 0
+      const rawChannels = Array.isArray(req.body?.channels) && req.body.channels.length > 0
         ? req.body.channels.map((c: any) => String(c).toUpperCase())
         : ['IN_APP'];
+      const channels = rawChannels.filter((c: string) => ALLOWED_CHANNELS.has(c));
+      if (channels.length === 0) {
+        throw { statusCode: 400, code: 'INVALID_CHANNEL', message: 'channels must contain at least one of IN_APP, EMAIL, PUSH, or WEBHOOK.' };
+      }
 
       if (!titleEn || !messageEn) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'titleEn and messageEn are required.' };
@@ -1639,6 +2042,9 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const wf = store.db.prepare(`SELECT * FROM e2e_workflows WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!wf) throw { statusCode: 404, code: 'WORKFLOW_NOT_FOUND', message: 'Workflow not found.' };
+      if (wf.legal_entity_id) {
+        store.assertEntityAccess(u.tenantId, u.id, wf.legal_entity_id);
+      }
       const approvals = store.db
         .prepare(`SELECT * FROM e2e_approvals WHERE tenant_id = ? AND workflow_id = ? ORDER BY decided_at ASC`)
         .all(u.tenantId, wf.id);
@@ -1656,6 +2062,12 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const wf = store.db.prepare(`SELECT * FROM e2e_workflows WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!wf) throw { statusCode: 404, code: 'WORKFLOW_NOT_FOUND', message: 'Workflow not found.' };
+      if (wf.legal_entity_id) {
+        store.assertEntityAccess(u.tenantId, u.id, wf.legal_entity_id);
+      }
+      if (['APPROVED', 'REJECTED'].includes(String(wf.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot reassign a workflow in terminal status '${wf.status}'.` };
+      }
       const assigneeId = String(req.body?.assignedToUserId || '').trim();
       const member = store.db
         .prepare(`SELECT user_id FROM e2e_memberships WHERE tenant_id = ? AND user_id = ? AND is_active = 1`)
@@ -1677,6 +2089,12 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const wf = store.db.prepare(`SELECT * FROM e2e_workflows WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!wf) throw { statusCode: 404, code: 'WORKFLOW_NOT_FOUND', message: 'Workflow not found.' };
+      if (wf.legal_entity_id) {
+        store.assertEntityAccess(u.tenantId, u.id, wf.legal_entity_id);
+      }
+      if (['APPROVED', 'REJECTED'].includes(String(wf.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot escalate a workflow in terminal status '${wf.status}'.` };
+      }
       const reason = String(req.body?.reason || '').trim();
       if (!reason) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Escalation reason is required.' };
       const now = new Date().toISOString();
@@ -1714,39 +2132,13 @@ export function registerOperationsRoutes(
       if (!entity) throw { statusCode: 404, code: 'ENTITY_NOT_FOUND', message: 'Legal entity not found.' };
       store.assertEntityAccess(u.tenantId, u.id, entity.id);
       const cur = entity.base_currency || 'AED';
-
-      const rows = store.db
-        .prepare(
-          `SELECT a.code, a.name_en, a.account_type,
-                  COALESCE(SUM(jl.debit_minor), 0) AS debit_minor,
-                  COALESCE(SUM(jl.credit_minor), 0) AS credit_minor
-           FROM e2e_accounts a
-           LEFT JOIN e2e_journal_lines jl ON jl.account_id = a.id AND jl.tenant_id = a.tenant_id
-           LEFT JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id AND je.status = 'POSTED'
-           WHERE a.tenant_id = ? AND a.legal_entity_id = ?
-           GROUP BY a.id, a.code, a.name_en, a.account_type
-           ORDER BY a.code ASC`
-        )
-        .all(u.tenantId, entity.id) as any[];
-
-      let totalDebit = 0;
-      let totalCredit = 0;
-      let arMinor = 0;
-      let apMinor = 0;
-      let inputVatMinor = 0;
-      let outputVatMinor = 0;
-      let whtPayableMinor = 0;
-      for (const r of rows) {
-        const d = Number(r.debit_minor || 0);
-        const c = Number(r.credit_minor || 0);
-        totalDebit += d;
-        totalCredit += c;
-        if (r.code === '1100') arMinor = d - c;
-        if (r.code === '1200') inputVatMinor = d - c;
-        if (r.code === '2000') apMinor = c - d;
-        if (r.code === '2100') outputVatMinor = c - d;
-        if (r.code === '2150') whtPayableMinor = c - d;
-      }
+      const periodId = req.query?.periodId ? String(req.query.periodId).trim() : null;
+      const summary = new FinancialSummaryService(store).computeEntityLedgerSummary(
+        u.tenantId,
+        entity.id,
+        cur,
+        periodId
+      );
 
       res.json({
         success: true,
@@ -1754,22 +2146,20 @@ export function registerOperationsRoutes(
           entityId: entity.id,
           legalNameEn: entity.legal_name_en,
           currency: cur,
-          balanced: totalDebit === totalCredit,
-          totalDebits: minorToDecimalString(totalDebit, cur),
-          totalCredits: minorToDecimalString(totalCredit, cur),
-          accountsReceivable: minorToDecimalString(arMinor, cur),
-          accountsPayable: minorToDecimalString(apMinor, cur),
-          inputVatRecoverable: minorToDecimalString(inputVatMinor, cur),
-          outputVatPayable: minorToDecimalString(outputVatMinor, cur),
-          netVatPayable: minorToDecimalString(outputVatMinor - inputVatMinor, cur),
-          whtPayable: minorToDecimalString(whtPayableMinor, cur),
-          accountLines: rows.map((r) => ({
-            code: r.code,
-            nameEn: r.name_en,
-            accountType: r.account_type,
-            debit: minorToDecimalString(Number(r.debit_minor || 0), cur),
-            credit: minorToDecimalString(Number(r.credit_minor || 0), cur),
-          })),
+          status: summary.status,
+          balanced: summary.balanced,
+          postedJournalCount: summary.postedJournalCount,
+          unpostedJournalCount: summary.unpostedJournalCount,
+          reversedJournalCount: summary.reversedJournalCount,
+          totalDebits: summary.postedDebits,
+          totalCredits: summary.postedCredits,
+          accountsReceivable: summary.accountsReceivable,
+          accountsPayable: summary.accountsPayable,
+          inputVatRecoverable: summary.inputVatRecoverable,
+          outputVatPayable: summary.outputVatPayable,
+          netVatPayable: summary.netVatPayable,
+          whtPayable: summary.whtPayable,
+          accountLines: summary.accountLines,
         },
       });
     } catch (err) {
@@ -1881,6 +2271,9 @@ export function registerOperationsRoutes(
       const engagementId = req.body?.engagementId ? String(req.body.engagementId).trim() : null;
       const description = String(req.body?.description || 'Tax Consultancy Services').trim();
       const currencyCode = String(req.body?.currencyCode || 'AED').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currencyCode)) {
+        throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'currencyCode must be a 3-letter ISO currency code.' };
+      }
       const subtotal = Number(req.body?.subtotal || 0);
       const tax = Number(req.body?.tax ?? 0);
       if (!clientId || !Number.isFinite(subtotal) || subtotal <= 0 || !Number.isFinite(tax) || tax < 0) {
@@ -1889,9 +2282,15 @@ export function registerOperationsRoutes(
       const cli = store.db.prepare(`SELECT id FROM e2e_clients WHERE id = ? AND tenant_id = ?`).get(clientId, u.tenantId);
       if (!cli) throw { statusCode: 404, code: 'CLIENT_NOT_FOUND', message: 'Client not found.' };
       let feeStructure = String(req.body?.feeStructure || 'FIXED').toUpperCase();
+      if (!FEE_STRUCTURES.has(feeStructure)) {
+        throw { statusCode: 400, code: 'INVALID_FEE_STRUCTURE', message: `Unsupported feeStructure '${feeStructure}'.` };
+      }
       if (engagementId) {
-        const eng = store.db.prepare(`SELECT id, fee_structure FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(engagementId, u.tenantId) as any;
+        const eng = store.db.prepare(`SELECT id, client_id, fee_structure FROM e2e_engagements WHERE id = ? AND tenant_id = ?`).get(engagementId, u.tenantId) as any;
         if (!eng) throw { statusCode: 404, code: 'ENGAGEMENT_NOT_FOUND', message: 'Engagement not found.' };
+        if (eng.client_id && eng.client_id !== clientId) {
+          throw { statusCode: 400, code: 'ENGAGEMENT_CLIENT_MISMATCH', message: 'Selected engagement does not belong to the specified client.' };
+        }
         feeStructure = eng.fee_structure || feeStructure;
       }
 
@@ -1900,7 +2299,10 @@ export function registerOperationsRoutes(
       const totalMinor = subtotalMinor + taxMinor;
       const id = `cinv-${crypto.randomUUID()}`;
       const invoiceNumber = `CINV-${new Date().getUTCFullYear()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-      const dueDate = req.body?.dueDate || new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+      const dueDate = req.body?.dueDate !== undefined && req.body?.dueDate !== '' ? String(req.body.dueDate).trim() : new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'dueDate must be YYYY-MM-DD.' };
+      }
       const now = new Date().toISOString();
 
       store.db
@@ -1976,6 +2378,9 @@ export function registerOperationsRoutes(
       const amount = Number(req.body?.amount || 0);
       const paymentReference = String(req.body?.paymentReference || '').trim();
       const paymentMethod = String(req.body?.paymentMethod || 'BANK_TRANSFER').toUpperCase();
+      if (!['BANK_TRANSFER', 'CARD', 'CHEQUE', 'CASH', 'WIRE'].includes(paymentMethod)) {
+        throw { statusCode: 400, code: 'INVALID_PAYMENT_METHOD', message: `Unsupported paymentMethod '${paymentMethod}'.` };
+      }
       if (!Number.isFinite(amount) || amount <= 0 || !paymentReference) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Positive amount and paymentReference are required.' };
       }
@@ -2095,14 +2500,22 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const vendorCode = String(req.body?.vendorCode || '').trim().toUpperCase();
       const vendorName = String(req.body?.vendorName || '').trim();
+      const countryCode = String(req.body?.countryCode || 'AE').trim().toUpperCase();
+      const currencyCode = String(req.body?.currencyCode || 'AED').trim().toUpperCase();
       if (!vendorCode || !vendorName) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'vendorCode and vendorName are required.' };
+      if (!/^[A-Z]{2}$/.test(countryCode)) throw { statusCode: 400, code: 'INVALID_COUNTRY', message: 'countryCode must be a 2-letter ISO code.' };
+      if (!/^[A-Z]{3}$/.test(currencyCode)) throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'currencyCode must be a 3-letter ISO currency code.' };
       const id = `vnd-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
       store.db
         .prepare(`INSERT INTO e2e_ap_vendors (id, tenant_id, vendor_code, vendor_name, country_code, tax_number, currency_code, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'ACTIVE', ?, ?)`)
-        .run(id, u.tenantId, vendorCode, vendorName, String(req.body?.countryCode || 'AE').toUpperCase(), req.body?.taxNumber || null, String(req.body?.currencyCode || 'AED').toUpperCase(), u.id, now);
-      res.status(201).json({ success: true, data: { id, vendorCode, vendorName } });
-    } catch (err) {
+        .run(id, u.tenantId, vendorCode, vendorName, countryCode, req.body?.taxNumber || null, currencyCode, u.id, now);
+      store.appendAudit(u.tenantId, u.id, u.role, 'AP_VENDOR_CREATED', 'AP_VENDOR', id, { vendorCode, vendorName, countryCode, currencyCode });
+      res.status(201).json({ success: true, data: { id, vendorCode, vendorName, countryCode, currencyCode } });
+    } catch (err: any) {
+      if (String(err?.message || '').includes('UNIQUE')) {
+        return handleError(res, { statusCode: 409, code: 'DUPLICATE_VENDOR', message: 'A vendor with this vendorCode already exists.' });
+      }
       handleError(res, err);
     }
   });
@@ -2121,18 +2534,29 @@ export function registerOperationsRoutes(
       const vendorId = String(req.body?.vendorId || '').trim();
       const billNumber = String(req.body?.billNumber || '').trim();
       const amount = Number(req.body?.amount || 0);
+      const tax = Number(req.body?.tax ?? 0);
       const currencyCode = String(req.body?.currencyCode || 'AED').toUpperCase();
-      if (!vendorId || !billNumber || amount <= 0) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'vendorId, billNumber, and positive amount are required.' };
+      if (!/^[A-Z]{3}$/.test(currencyCode)) {
+        throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'currencyCode must be a 3-letter ISO currency code.' };
+      }
+      if (!vendorId || !billNumber || !Number.isFinite(amount) || amount <= 0 || !Number.isFinite(tax) || tax < 0) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'vendorId, billNumber, positive amount, and non-negative tax are required.' };
+      }
       const vnd = store.db.prepare(`SELECT id FROM e2e_ap_vendors WHERE id = ? AND tenant_id = ?`).get(vendorId, u.tenantId);
       if (!vnd) throw { statusCode: 404, code: 'VENDOR_NOT_FOUND', message: 'Vendor not found.' };
       const amountMinor = decimalToMinor(amount, currencyCode);
-      const taxMinor = decimalToMinor(Number(req.body?.tax || 0), currencyCode);
+      const taxMinor = decimalToMinor(tax, currencyCode);
       const id = `bil-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
+      const dueDate = req.body?.dueDate !== undefined && req.body?.dueDate !== '' ? String(req.body.dueDate).trim() : now.slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'dueDate must be YYYY-MM-DD.' };
+      }
       store.db
         .prepare(`INSERT INTO e2e_ap_bills (id, tenant_id, vendor_id, bill_number, amount_minor, tax_minor, total_minor, paid_minor, currency_code, status, due_date, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, 'DRAFT', ?, ?, ?, ?)`)
-        .run(id, u.tenantId, vendorId, billNumber, amountMinor, taxMinor, amountMinor + taxMinor, currencyCode, req.body?.dueDate || now.slice(0, 10), u.id, now, now);
-      res.status(201).json({ success: true, data: { id, vendorId, billNumber, status: 'DRAFT' } });
+        .run(id, u.tenantId, vendorId, billNumber, amountMinor, taxMinor, amountMinor + taxMinor, currencyCode, dueDate, u.id, now, now);
+      store.appendAudit(u.tenantId, u.id, u.role, 'AP_BILL_CREATED', 'AP_BILL', id, { vendorId, billNumber, totalMinor: amountMinor + taxMinor, currencyCode, dueDate });
+      res.status(201).json({ success: true, data: { id, vendorId, billNumber, status: 'DRAFT', dueDate } });
     } catch (err: any) {
       if (String(err?.message || '').includes('UNIQUE')) {
         return handleError(res, { statusCode: 409, code: 'DUPLICATE_BILL', message: 'Duplicate supplier bill number for this vendor.' });
@@ -2155,13 +2579,17 @@ export function registerOperationsRoutes(
       const accountName = String(req.body?.accountName || '').trim();
       const bankName = String(req.body?.bankName || '').trim();
       const iban = String(req.body?.iban || '').trim();
-      const currencyCode = String(req.body?.currencyCode || 'AED').toUpperCase();
+      const currencyCode = String(req.body?.currencyCode || 'AED').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currencyCode)) {
+        throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'currencyCode must be a 3-letter ISO currency code.' };
+      }
       if (!accountName || !bankName || !iban) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'accountName, bankName, and iban are required.' };
       const id = `bnk-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
       store.db
         .prepare(`INSERT INTO e2e_bank_accounts (id, tenant_id, account_name, bank_name, iban, currency_code, balance_minor, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, 0, 'ACTIVE', ?, ?)`)
         .run(id, u.tenantId, accountName, bankName, iban, currencyCode, u.id, now);
+      store.appendAudit(u.tenantId, u.id, u.role, 'BANK_ACCOUNT_CREATED', 'BANK_ACCOUNT', id, { bankName, currencyCode });
       res.status(201).json({ success: true, data: { id, accountName, bankName, iban, currencyCode } });
     } catch (err) {
       handleError(res, err);
@@ -2180,8 +2608,12 @@ export function registerOperationsRoutes(
       const inserted: string[] = [];
       store.runInTransaction(() => {
         for (const item of items) {
+          const numericAmount = Number(item?.amount);
+          if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+            throw { statusCode: 400, code: 'INVALID_AMOUNT', message: 'Each imported bank transaction must have a positive finite amount.' };
+          }
           const id = `btx-${crypto.randomUUID()}`;
-          const amountMinor = decimalToMinor(Number(item.amount || 0), acct.currency_code);
+          const amountMinor = decimalToMinor(numericAmount, acct.currency_code);
           const dir = String(item.direction || 'CREDIT').toUpperCase() === 'DEBIT' ? 'DEBIT' : 'CREDIT';
           store.db
             .prepare(`INSERT INTO e2e_bank_transactions (id, tenant_id, bank_account_id, tx_date, direction, amount_minor, currency_code, reference, description, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -2189,6 +2621,7 @@ export function registerOperationsRoutes(
           inserted.push(id);
         }
       });
+      store.appendAudit(u.tenantId, u.id, u.role, 'BANK_TRANSACTIONS_IMPORTED', 'BANK_ACCOUNT', bankAccountId, { importedCount: inserted.length });
       res.status(201).json({ success: true, data: { importedCount: inserted.length, transactionIds: inserted } });
     } catch (err) {
       handleError(res, err);
@@ -2200,10 +2633,19 @@ export function registerOperationsRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const btx = store.db.prepare(`SELECT * FROM e2e_bank_transactions WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!btx) throw { statusCode: 404, code: 'BANK_TX_NOT_FOUND', message: 'Bank transaction not found.' };
+      if (btx.reconciled) {
+        throw { statusCode: 409, code: 'ALREADY_RECONCILED', message: 'This bank transaction is already reconciled.' };
+      }
       const receiptId = req.body?.receiptId ? String(req.body.receiptId).trim() : null;
       if (receiptId) {
         const rcp = store.db.prepare(`SELECT * FROM e2e_consultancy_receipts WHERE id = ? AND tenant_id = ?`).get(receiptId, u.tenantId) as any;
         if (!rcp) throw { statusCode: 404, code: 'RECEIPT_NOT_FOUND', message: 'Receipt not found.' };
+        if (rcp.reconciled) {
+          throw { statusCode: 409, code: 'RECEIPT_ALREADY_RECONCILED', message: 'This receipt is already matched to another bank transaction.' };
+        }
+        if (String(rcp.currency_code).toUpperCase() !== String(btx.currency_code).toUpperCase()) {
+          throw { statusCode: 400, code: 'CURRENCY_MISMATCH', message: 'Bank transaction currency does not match receipt currency.' };
+        }
         if (Number(rcp.amount_minor) !== Number(btx.amount_minor)) {
           throw { statusCode: 400, code: 'AMOUNT_MISMATCH', message: 'Bank transaction amount does not match receipt amount.' };
         }
@@ -2250,35 +2692,63 @@ export function registerOperationsRoutes(
       const entity = store.db.prepare(`SELECT id FROM e2e_legal_entities WHERE tenant_id = ? ORDER BY created_at ASC LIMIT 1`).get(u.tenantId) as { id: string } | undefined;
       let jeId: string | null = null;
       const now = new Date().toISOString();
-      const newTotalMinor = Number(inv.total_minor) - amountMinor;
+      const origTotalMinor = Number(inv.total_minor);
+      const origTaxMinor = Number(inv.tax_minor || 0);
+      const origSubtotalMinor = Number(inv.subtotal_minor || origTotalMinor - origTaxMinor);
+      const cnTaxMinor = origTaxMinor > 0 && origTotalMinor > 0
+        ? Math.min(origTaxMinor, Math.round((amountMinor * origTaxMinor) / origTotalMinor))
+        : 0;
+      const cnSubtotalMinor = amountMinor - cnTaxMinor;
+      const newSubtotalMinor = origSubtotalMinor - cnSubtotalMinor;
+      const newTaxMinor = origTaxMinor - cnTaxMinor;
+      const newTotalMinor = origTotalMinor - amountMinor;
       const nextStatus = newTotalMinor <= Number(inv.paid_minor) ? 'PAID' : inv.status;
 
       store.runInTransaction(() => {
         if (entity) {
+          const lines: Array<{ accountCode: string; debitMinor: number; creditMinor: number; lineDesc: string }> = [
+            { accountCode: '4000', debitMinor: cnSubtotalMinor, creditMinor: 0, lineDesc: `Reverse Revenue ${cnNumber}` },
+          ];
+          if (cnTaxMinor > 0) {
+            lines.push({ accountCode: '2100', debitMinor: cnTaxMinor, creditMinor: 0, lineDesc: `Reverse Output VAT ${cnNumber}` });
+          }
+          lines.push({ accountCode: '1100', debitMinor: 0, creditMinor: amountMinor, lineDesc: `Reduce AR ${inv.invoice_number}` });
           jeId = postBalancedPracticeJournal({
             tenantId: u.tenantId,
             legalEntityId: entity.id,
             userId: u.id,
             currency: inv.currency_code,
             description: `Credit Note ${cnNumber} against ${inv.invoice_number}`,
-            lines: [
-              { accountCode: '4000', debitMinor: amountMinor, creditMinor: 0, lineDesc: `Reverse Revenue ${cnNumber}` },
-              { accountCode: '1100', debitMinor: 0, creditMinor: amountMinor, lineDesc: `Reduce AR ${inv.invoice_number}` },
-            ],
+            lines,
           });
         }
         store.db
           .prepare(`INSERT INTO e2e_consultancy_credit_notes (id, tenant_id, invoice_id, credit_note_number, amount_minor, currency_code, reason, journal_entry_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
           .run(cnId, u.tenantId, inv.id, cnNumber, amountMinor, inv.currency_code, reason, jeId, u.id, now);
         store.db
-          .prepare(`UPDATE e2e_consultancy_invoices SET total_minor = ?, status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
-          .run(newTotalMinor, nextStatus, now, inv.id, u.tenantId);
+          .prepare(`UPDATE e2e_consultancy_invoices SET subtotal_minor = ?, tax_minor = ?, total_minor = ?, status = ?, updated_at = ? WHERE id = ? AND tenant_id = ?`)
+          .run(newSubtotalMinor, newTaxMinor, newTotalMinor, nextStatus, now, inv.id, u.tenantId);
       });
 
-      store.appendAudit(u.tenantId, u.id, u.role, 'CONSULTANCY_CREDIT_NOTE_ISSUED', 'CONSULTANCY_CREDIT_NOTE', cnId, { invoiceId: inv.id, amountMinor, journalEntryId: jeId });
+      store.appendAudit(u.tenantId, u.id, u.role, 'CONSULTANCY_CREDIT_NOTE_ISSUED', 'CONSULTANCY_CREDIT_NOTE', cnId, {
+        invoiceId: inv.id,
+        amountMinor,
+        revenueReversalMinor: cnSubtotalMinor,
+        taxReversalMinor: cnTaxMinor,
+        journalEntryId: jeId,
+      });
       res.status(201).json({
         success: true,
-        data: { id: cnId, creditNoteNumber: cnNumber, invoiceId: inv.id, invoiceStatus: nextStatus, newTotal: minorToDecimalString(newTotalMinor, inv.currency_code), journalEntryId: jeId },
+        data: {
+          id: cnId,
+          creditNoteNumber: cnNumber,
+          invoiceId: inv.id,
+          invoiceStatus: nextStatus,
+          reversedSubtotal: minorToDecimalString(cnSubtotalMinor, inv.currency_code),
+          reversedTax: minorToDecimalString(cnTaxMinor, inv.currency_code),
+          newTotal: minorToDecimalString(newTotalMinor, inv.currency_code),
+          journalEntryId: jeId,
+        },
       });
     } catch (err) {
       handleError(res, err);
@@ -2312,8 +2782,19 @@ export function registerOperationsRoutes(
       if (!paymentReference) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'paymentReference is required.' };
       const now = new Date().toISOString();
       store.db.prepare(`UPDATE e2e_ap_bills SET paid_minor = total_minor, status = 'PAID', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, bill.id, u.tenantId);
-      store.appendAudit(u.tenantId, u.id, u.role, 'AP_BILL_PAID', 'AP_BILL', bill.id, { paymentReference });
-      res.json({ success: true, data: { id: bill.id, status: 'PAID', paymentReference } });
+      store.appendAudit(u.tenantId, u.id, u.role, 'AP_BILL_PAID', 'AP_BILL', bill.id, {
+        paymentReference,
+        glPostingStatus: 'PENDING_COA_APPROVAL',
+      });
+      res.json({
+        success: true,
+        data: {
+          id: bill.id,
+          status: 'PAID',
+          paymentReference,
+          glPostingStatus: 'PENDING_COA_APPROVAL',
+        },
+      });
     } catch (err) {
       handleError(res, err);
     }
@@ -2330,6 +2811,16 @@ export function registerOperationsRoutes(
       const like = `%${q}%`;
       const results: Array<{ kind: string; id: string; title: string; subtitle: string; route: string }> = [];
 
+      const canAccessEntity = (entityId: string | null | undefined) => {
+        if (!entityId) return true;
+        try {
+          store.assertEntityAccess(u.tenantId, u.id, entityId);
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
       if (u.permissions.includes('company.read')) {
         const clients = store.db
           .prepare(`SELECT id, client_code, legal_name_en, country_code FROM e2e_clients WHERE tenant_id = ? AND (LOWER(legal_name_en) LIKE ? OR LOWER(client_code) LIKE ?) LIMIT 5`)
@@ -2337,33 +2828,43 @@ export function registerOperationsRoutes(
         for (const c of clients) results.push({ kind: 'CLIENT', id: c.id, title: c.legal_name_en, subtitle: `${c.client_code} · ${c.country_code}`, route: 'clients' });
 
         const engs = store.db
-          .prepare(`SELECT id, engagement_number, title, country_code FROM e2e_engagements WHERE tenant_id = ? AND (LOWER(title) LIKE ? OR LOWER(engagement_number) LIKE ?) LIMIT 5`)
+          .prepare(`SELECT id, engagement_number, title, country_code, legal_entity_id FROM e2e_engagements WHERE tenant_id = ? AND (LOWER(title) LIKE ? OR LOWER(engagement_number) LIKE ?) LIMIT 15`)
           .all(u.tenantId, like, like) as any[];
-        for (const e of engs) results.push({ kind: 'ENGAGEMENT', id: e.id, title: e.title, subtitle: `${e.engagement_number} · ${e.country_code}`, route: 'engagements' });
+        for (const e of engs.filter((r) => canAccessEntity(r.legal_entity_id)).slice(0, 5)) {
+          results.push({ kind: 'ENGAGEMENT', id: e.id, title: e.title, subtitle: `${e.engagement_number} · ${e.country_code}`, route: 'engagements' });
+        }
       }
       if (u.permissions.includes('entity.read')) {
         const ents = store.db
-          .prepare(`SELECT id, legal_name_en, country_code, cr_number FROM e2e_legal_entities WHERE tenant_id = ? AND (LOWER(legal_name_en) LIKE ? OR LOWER(COALESCE(cr_number,'')) LIKE ?) LIMIT 5`)
+          .prepare(`SELECT id, legal_name_en, country_code, cr_number FROM e2e_legal_entities WHERE tenant_id = ? AND (LOWER(legal_name_en) LIKE ? OR LOWER(COALESCE(cr_number,'')) LIKE ?) LIMIT 15`)
           .all(u.tenantId, like, like) as any[];
-        for (const e of ents) results.push({ kind: 'ENTITY', id: e.id, title: e.legal_name_en, subtitle: `${e.country_code} · ${e.cr_number || ''}`, route: 'entities' });
+        for (const e of ents.filter((r) => canAccessEntity(r.id)).slice(0, 5)) {
+          results.push({ kind: 'ENTITY', id: e.id, title: e.legal_name_en, subtitle: `${e.country_code} · ${e.cr_number || ''}`, route: 'entities' });
+        }
       }
       if (u.permissions.includes('document.read')) {
         const docs = store.db
-          .prepare(`SELECT id, file_name, document_type FROM e2e_documents WHERE tenant_id = ? AND LOWER(file_name) LIKE ? LIMIT 5`)
+          .prepare(`SELECT id, file_name, document_type, legal_entity_id FROM e2e_documents WHERE tenant_id = ? AND LOWER(file_name) LIKE ? LIMIT 15`)
           .all(u.tenantId, like) as any[];
-        for (const d of docs) results.push({ kind: 'DOCUMENT', id: d.id, title: d.file_name, subtitle: d.document_type, route: 'documents' });
+        for (const d of docs.filter((r) => canAccessEntity(r.legal_entity_id)).slice(0, 5)) {
+          results.push({ kind: 'DOCUMENT', id: d.id, title: d.file_name, subtitle: d.document_type, route: 'documents' });
+        }
       }
       if (u.permissions.includes('workflow.read')) {
         const tasks = store.db
-          .prepare(`SELECT id, title, status FROM e2e_tasks WHERE tenant_id = ? AND LOWER(title) LIKE ? LIMIT 5`)
+          .prepare(`SELECT id, title, status, legal_entity_id FROM e2e_tasks WHERE tenant_id = ? AND LOWER(title) LIKE ? LIMIT 15`)
           .all(u.tenantId, like) as any[];
-        for (const t of tasks) results.push({ kind: 'TASK', id: t.id, title: t.title, subtitle: t.status, route: 'tasks-timesheets' });
+        for (const t of tasks.filter((r) => canAccessEntity(r.legal_entity_id)).slice(0, 5)) {
+          results.push({ kind: 'TASK', id: t.id, title: t.title, subtitle: t.status, route: 'tasks-timesheets' });
+        }
       }
       if (u.permissions.includes('tax.read')) {
         const asms = store.db
-          .prepare(`SELECT id, tax_type, tax_period, country_code FROM e2e_tax_assessments WHERE tenant_id = ? AND (LOWER(tax_period) LIKE ? OR LOWER(tax_type) LIKE ?) LIMIT 5`)
+          .prepare(`SELECT id, tax_type, tax_period, country_code, legal_entity_id FROM e2e_tax_assessments WHERE tenant_id = ? AND (LOWER(tax_period) LIKE ? OR LOWER(tax_type) LIKE ?) LIMIT 15`)
           .all(u.tenantId, like, like) as any[];
-        for (const a of asms) results.push({ kind: 'TAX_ASSESSMENT', id: a.id, title: `${a.country_code} ${a.tax_type} (${a.tax_period})`, subtitle: a.id, route: 'tax-workspace' });
+        for (const a of asms.filter((r) => canAccessEntity(r.legal_entity_id)).slice(0, 5)) {
+          results.push({ kind: 'TAX_ASSESSMENT', id: a.id, title: `${a.country_code} ${a.tax_type} (${a.tax_period})`, subtitle: a.id, route: 'tax-workspace' });
+        }
       }
       if (u.permissions.includes('invoice.read')) {
         const invs = store.db

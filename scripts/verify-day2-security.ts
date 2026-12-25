@@ -89,6 +89,7 @@ async function main() {
     JWT_PUBLIC_KEY_PATH: process.env.JWT_PUBLIC_KEY_PATH,
     REQUIRE_PERSISTENT_JWT_KEYS: process.env.REQUIRE_PERSISTENT_JWT_KEYS,
     TRUST_PROXY: process.env.TRUST_PROXY,
+    BOOTSTRAP_ALLOW_SUPER_ADMIN: process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN,
   };
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-tax-day2-sec-'));
@@ -119,10 +120,11 @@ async function main() {
     // 1. Bootstrap Protection (Step 2)
     // -----------------------------------------------------------------------
     delete process.env.BOOTSTRAP_SECRET;
+    delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
     const bootDisabled = await httpJson(`${e2eBase}/auth/bootstrap`, 'POST', { password: strongPass });
     record(
-      '1a. Bootstrap disabled (503 BOOTSTRAP_DISABLED) when BOOTSTRAP_SECRET unset',
-      bootDisabled.status === 503 && bootDisabled.json?.error?.code === 'BOOTSTRAP_DISABLED',
+      '1a. Bootstrap disabled (403 BOOTSTRAP_DISABLED) when BOOTSTRAP_SECRET unset',
+      bootDisabled.status === 403 && bootDisabled.json?.error?.code === 'BOOTSTRAP_DISABLED',
       `status=${bootDisabled.status}, code=${bootDisabled.json?.error?.code}`
     );
 
@@ -131,8 +133,8 @@ async function main() {
       'x-bootstrap-secret': 'too-short',
     });
     record(
-      '1b. Bootstrap disabled (503) when server BOOTSTRAP_SECRET < 16 chars',
-      bootWeakSecret.status === 503 && bootWeakSecret.json?.error?.code === 'BOOTSTRAP_DISABLED',
+      '1b. Bootstrap disabled (403) when server BOOTSTRAP_SECRET < 16 chars',
+      bootWeakSecret.status === 403 && bootWeakSecret.json?.error?.code === 'BOOTSTRAP_DISABLED',
       `status=${bootWeakSecret.status}`
     );
 
@@ -161,6 +163,7 @@ async function main() {
       `status=${bootWeakPass.status}`
     );
 
+    process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
     const bootOk = await httpJson(`${e2eBase}/auth/bootstrap`, 'POST', { password: strongPass }, {
       'x-bootstrap-secret': secret,
     });
@@ -208,13 +211,11 @@ async function main() {
     const statusData = statusRes.json?.data || {};
     const statusKeys = Object.keys(statusData).sort();
     const allowedKeys = [
+      'authenticated',
       'bootstrapClaimed',
       'bootstrapEnabled',
       'demoLoginEnabled',
-      'geminiConfigured',
-      'jwtAlgorithm',
-      'passwordHash',
-      'persistenceEngine',
+      'scenarioModelerEnabled',
     ].sort();
     const keysExact = JSON.stringify(statusKeys) === JSON.stringify(allowedKeys);
     const bodyLower = statusRes.text.toLowerCase();

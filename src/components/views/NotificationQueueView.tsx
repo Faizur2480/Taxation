@@ -30,7 +30,7 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { authToken, isAuthenticated } = useWorkspace();
+  const { apiFetch, isAuthenticated } = useWorkspace();
   const notifService = NotificationQueueService.getInstance();
 
   const [category, setCategory] = useState<NotificationCategory>('WHT_ISSUE');
@@ -51,14 +51,19 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
   }>>([]);
 
   useEffect(() => {
-    if (!isAuthenticated || !authToken) return;
+    if (!isAuthenticated) return;
     let active = true;
-    fetch('/api/v1/e2e/notifications', {
-      headers: { Authorization: `Bearer ${authToken}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!active || !json?.success) return;
+    setDispatchError(null);
+    apiFetch('/api/v1/e2e/notifications')
+      .then(async (res) => {
+        const json = await res.json().catch(() => null);
+        if (!active) return;
+        if (!res.ok || !json?.success) {
+          setIsLiveApi(false);
+          setEnqueuedJobs([]);
+          setDispatchError(json?.error?.message || (isArabic ? 'تعذر تحميل التنبيهات.' : 'Failed to load notifications.'));
+          return;
+        }
         setIsLiveApi(true);
         const mapped = (json.data?.notifications || []).map((n: any) => ({
           jobId: n.id,
@@ -72,23 +77,25 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
         setEnqueuedJobs(mapped);
       })
       .catch(() => {
-        if (active) setIsLiveApi(false);
+        if (!active) return;
+        setIsLiveApi(false);
+        setEnqueuedJobs([]);
+        setDispatchError(isArabic ? 'خطأ في الاتصال بالخادم.' : 'Network error loading notifications.');
       });
     return () => {
       active = false;
     };
-  }, [isAuthenticated, authToken, isArabic]);
+  }, [isAuthenticated, apiFetch, isArabic]);
 
   const handleDispatchJob = async () => {
     setDispatchError(null);
     const titleEn = `Automated ${category.replace(/_/g, ' ')} Alert for ${selectedCountry === 'ALL' ? 'GCC Regional' : selectedCountry}`;
-    if (isAuthenticated && authToken) {
+    if (isAuthenticated) {
       try {
-        const res = await fetch('/api/v1/e2e/notifications/dispatch', {
+        const res = await apiFetch('/api/v1/e2e/notifications/dispatch', {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
             'Idempotency-Key': `ui-${category}-${Date.now()}`,
           },
           body: JSON.stringify({
@@ -103,7 +110,7 @@ export const NotificationQueueView: React.FC<NotificationQueueViewProps> = ({
             channels: ['IN_APP'],
           }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => null);
         if (!res.ok || !json?.success) {
           setDispatchError(json?.error?.message || 'Unable to dispatch notification.');
           return;

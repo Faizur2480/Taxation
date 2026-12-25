@@ -69,7 +69,11 @@ async function main() {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-16roles-verify-'));
   const dbPath = path.join(tmpDir, 'roles16-test.db');
   const prevDemoFlag = process.env.ENABLE_DEMO_LOGIN;
+  const prevBootstrapSecret = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.ENABLE_DEMO_LOGIN = 'true';
+  process.env.BOOTSTRAP_SECRET = 'isolated-16roles-bootstrap-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const store = new SqlitePlatformStore(dbPath);
   const app = express();
@@ -87,15 +91,42 @@ async function main() {
     console.log('\n=== 16-Role Canonical RBAC & Security Verification Suite ===\n');
 
     let demoAccounts: any[] = [];
-    await checkAsync('GET /auth/demo-accounts returns all 16 canonical demo personas', async () => {
+    const expectedDemoRoles = EXPECTED_16_ROLES.filter((r) => r !== 'SUPER_ADMIN');
+    await checkAsync('GET /auth/demo-accounts returns 15 non-SUPER_ADMIN demo personas and excludes SUPER_ADMIN', async () => {
       const r = await apiJson(baseUrl, 'GET', '/auth/demo-accounts');
       assert.equal(r.status, 200, `Expected 200, got ${r.status}`);
       demoAccounts = r.data?.data?.accounts || [];
-      assert.equal(demoAccounts.length, 16, `Expected 16 accounts, got ${demoAccounts.length}`);
+      assert.equal(demoAccounts.length, 15, `Expected 15 non-SUPER_ADMIN accounts, got ${demoAccounts.length}`);
       const roleSet = new Set(demoAccounts.map((a) => a.roleCode));
-      for (const expectedRole of EXPECTED_16_ROLES) {
+      assert.equal(roleSet.has('SUPER_ADMIN'), false, 'SUPER_ADMIN must never appear in demo directory');
+      for (const expectedRole of expectedDemoRoles) {
         assert.ok(roleSet.has(expectedRole), `Missing canonical role in demo directory: ${expectedRole}`);
       }
+      const blockedDemo = await apiJson(baseUrl, 'POST', '/auth/demo-login', undefined, { demoAccountId: 'u-superadmin' });
+      assert.equal(blockedDemo.status, 403, `Expected 403 when attempting SUPER_ADMIN demo login, got ${blockedDemo.status}`);
+    });
+
+    await checkAsync('SUPER_ADMIN authenticates via isolated bootstrap + /auth/login (not demo-login)', async () => {
+      const adminPw = 'Strong16RolesAdmin!2026';
+      const bootRes = await fetch(`${baseUrl}/auth/bootstrap`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-bootstrap-secret': process.env.BOOTSTRAP_SECRET!,
+        },
+        body: JSON.stringify({ password: adminPw }),
+      });
+      assert.equal(bootRes.status, 200, `Bootstrap failed: ${bootRes.status}`);
+      const login = await apiJson(baseUrl, 'POST', '/auth/login', undefined, {
+        email: 'superadmin@gccholdings.demo',
+        password: adminPw,
+      });
+      assert.equal(login.status, 200, `SUPER_ADMIN login failed: ${JSON.stringify(login.data)}`);
+      const token = login.data?.data?.accessToken;
+      const user = login.data?.data?.user;
+      assert.ok(typeof token === 'string' && token.length > 20, 'Missing JWT for SUPER_ADMIN');
+      assert.equal(user?.role, 'SUPER_ADMIN');
+      tokensByRole.set('SUPER_ADMIN', { token, user });
     });
 
     for (const acc of demoAccounts) {
@@ -269,6 +300,10 @@ async function main() {
   } finally {
     if (prevDemoFlag === undefined) delete process.env.ENABLE_DEMO_LOGIN;
     else process.env.ENABLE_DEMO_LOGIN = prevDemoFlag;
+    if (prevBootstrapSecret === undefined) delete process.env.BOOTSTRAP_SECRET;
+    else process.env.BOOTSTRAP_SECRET = prevBootstrapSecret;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
     await new Promise<void>((resolve) => server.close(() => resolve()));
     try {
       store.db.close();

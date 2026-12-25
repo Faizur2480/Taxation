@@ -72,6 +72,9 @@ async function main() {
   const addr = server.address() as { port: number };
   const baseUrl = `http://127.0.0.1:${addr.port}/api/v1/e2e`;
 
+  const prevBootstrapSecret = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+
   try {
     console.log('\n=== RBAC System Verification Suite (Isolated Temp SQLite) ===\n');
 
@@ -125,7 +128,8 @@ async function main() {
 
     // Initialize isolated workspace before sign-in
     process.env.BOOTSTRAP_SECRET = process.env.BOOTSTRAP_SECRET || 'isolated-rbac-bootstrap-secret-2026';
-    await fetch(`${baseUrl}/auth/bootstrap`, {
+    process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
+    const bootRes = await fetch(`${baseUrl}/auth/bootstrap`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -133,6 +137,7 @@ async function main() {
       },
       body: JSON.stringify({ password: 'StrongTestPassword!2026' }),
     });
+    assert.equal(bootRes.status, 200, `bootstrap failed: ${bootRes.status}`);
 
     // Helper: register tenant admins via real public org registration + login
     const regA = await apiJson(baseUrl, 'POST', '/organizations/register', undefined, {
@@ -510,6 +515,10 @@ async function main() {
   } finally {
     server.close();
     store.db.close();
+    if (prevBootstrapSecret === undefined) delete process.env.BOOTSTRAP_SECRET;
+    else process.env.BOOTSTRAP_SECRET = prevBootstrapSecret;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 

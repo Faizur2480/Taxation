@@ -43,10 +43,10 @@ async function executeSuite(suiteName: string, runner: () => any) {
       totalFailed += outcome.failed;
 
       outcome.results?.forEach((r: any) => {
-        if (r.status === 'PASSED') {
+        if (r.status === 'PASSED' || r.ok === true) {
           console.log(`  ✅ ${r.name}`);
         } else {
-          console.error(`  ❌ ${r.name} — ${r.details || 'Assertion failed'}`);
+          console.error(`  ❌ ${r.name} — ${r.details || r.detail || 'Assertion failed'}`);
         }
       });
       console.log(`  Summary: ${outcome.passed} passed, ${outcome.failed} failed\n`);

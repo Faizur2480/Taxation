@@ -22,10 +22,22 @@ export class OfflineStorageService {
     return OfflineStorageService.instance;
   }
 
+  private static readonly MAX_QUEUE_SIZE = 200;
+  private seq = 0;
+
   public enqueueAction(action: Omit<OfflineAction, 'id' | 'timestamp' | 'synced'>): OfflineAction {
+    if (this.queue.filter((a) => !a.synced).length >= OfflineStorageService.MAX_QUEUE_SIZE) {
+      throw new Error('Offline action queue limit reached. Sync pending actions before adding more.');
+    }
+    this.seq += 1;
+    const uniquePart =
+      typeof globalThis !== 'undefined' &&
+      typeof (globalThis as any).crypto?.randomUUID === 'function'
+        ? (globalThis as any).crypto.randomUUID().slice(0, 8)
+        : String(this.seq).padStart(4, '0');
     const item: OfflineAction = {
       ...action,
-      id: `off-act-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+      id: `off-act-${Date.now()}-${uniquePart}`,
       timestamp: new Date().toISOString(),
       synced: false,
     };

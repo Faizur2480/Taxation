@@ -47,9 +47,13 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   const loadLiveReports = useCallback(async () => {
     if (!isAuthenticated) return;
     try {
+      const params = new URLSearchParams();
+      if (selectedEntity?.id) params.set('legalEntityId', selectedEntity.id);
+      if (countryFilter && countryFilter !== 'ALL') params.set('jurisdiction', countryFilter);
+      const qs = params.toString();
       const [repRes, sumRes] = await Promise.all([
         canPerform('report.read') ? apiFetch('/api/v1/e2e/reports') : Promise.resolve(null),
-        apiFetch(`/api/v1/e2e/dashboard/summary${selectedEntity?.id ? `?legalEntityId=${encodeURIComponent(selectedEntity.id)}` : ''}`),
+        apiFetch(`/api/v1/e2e/financial-summary${qs ? `?${qs}` : ''}`),
       ]);
       if (repRes && repRes.ok) {
         const body = await repRes.json();
@@ -62,7 +66,7 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
     } catch {
       // Keep UI responsive; message shown only on user-initiated generation failure
     }
-  }, [isAuthenticated, selectedEntity?.id, apiFetch, canPerform]);
+  }, [isAuthenticated, selectedEntity?.id, countryFilter, apiFetch, canPerform]);
 
   useEffect(() => {
     if (isAuthenticated) loadLiveReports();
@@ -256,16 +260,29 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
   };
 
   const exportJson = () => {
+    const ledgerSummary = isAuthenticated
+      ? {
+          source: 'SQLITE_PERSISTED',
+          currency: liveSummary?.ledger?.currency || liveSummary?.currency || null,
+          status: liveSummary?.ledger?.status || 'NO_DATA',
+          isBalanced: liveSummary?.ledger?.balanced ?? null,
+          postedJournalCount: liveSummary?.ledger?.postedJournalCount ?? 0,
+          totalDebits: liveSummary?.ledger?.postedDebits ?? null,
+          totalCredits: liveSummary?.ledger?.postedCredits ?? null,
+        }
+      : {
+          source: 'PREVIEW_IN_MEMORY',
+          currency: 'AED',
+          isBalanced: tbAed.postedJournalCount > 0 ? tbAed.isBalanced : null,
+          postedJournalCount: tbAed.postedJournalCount,
+          totalDebits: tbAed.totalDebits,
+          totalCredits: tbAed.totalCredits,
+        };
     const payload = {
       generatedAt: new Date().toISOString(),
       tenantId,
       countryFilter,
-      trialBalanceSummaryAED: {
-        isBalanced: tbAed.isBalanced,
-        postedJournalCount: tbAed.postedJournalCount,
-        totalDebits: tbAed.totalDebits,
-        totalCredits: tbAed.totalCredits,
-      },
+      ledgerSummary,
       jurisdictions: filteredCountries,
     };
     triggerDownload('gcc-tax-executive-summary.json', JSON.stringify(payload, null, 2), 'application/json');
@@ -346,12 +363,58 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
       {/* KPI Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">AED Ledger Status</div>
-          <div className="text-lg font-semibold text-[var(--status-success-fg)] mt-1">{tbAed.isBalanced ? 'Reconciled' : 'Variance'}</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+            {isAuthenticated ? 'Entity Ledger Status' : 'AED Ledger Status (Preview)'}
+          </div>
+          <div
+            className={`text-lg font-semibold mt-1 ${
+              isAuthenticated
+                ? liveSummary?.ledger?.balanced === true
+                  ? 'text-[var(--status-success-fg)]'
+                  : liveSummary?.ledger?.balanced === false
+                    ? 'text-[var(--status-critical-fg)]'
+                    : 'text-[var(--color-text-muted)]'
+                : tbAed.postedJournalCount === 0
+                  ? 'text-[var(--color-text-muted)]'
+                  : tbAed.isBalanced
+                    ? 'text-[var(--status-success-fg)]'
+                    : 'text-[var(--status-critical-fg)]'
+            }`}
+          >
+            {isAuthenticated
+              ? !liveSummary
+                ? '—'
+                : !liveSummary.ledger
+                  ? selectedEntity
+                    ? 'Unavailable'
+                    : 'Select entity'
+                  : liveSummary.ledger.balanced === null
+                    ? 'No data'
+                    : liveSummary.ledger.balanced
+                      ? 'Balanced'
+                      : 'Variance'
+              : tbAed.postedJournalCount === 0
+                ? 'No data'
+                : tbAed.isBalanced
+                  ? 'Balanced'
+                  : 'Variance'}
+          </div>
         </div>
         <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
-          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">Posted AED Volume</div>
-          <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">{tbAed.totalDebits.toLocaleString()} AED</div>
+          <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">
+            {isAuthenticated ? 'Posted Ledger Volume' : 'Posted AED Volume (Preview)'}
+          </div>
+          <div className="text-lg font-semibold tabular-nums text-[var(--color-text-primary)] mt-1">
+            {isAuthenticated
+              ? liveSummary?.ledger?.status === 'OK' && liveSummary.ledger.postedDebits !== null
+                ? `${liveSummary.ledger.postedDebits} ${liveSummary.ledger.currency || ''}`.trim()
+                : liveSummary?.ledger?.status === 'NO_DATA'
+                  ? 'No data'
+                  : '—'
+              : tbAed.postedJournalCount === 0
+                ? 'No data'
+                : `${tbAed.totalDebits.toLocaleString()} AED`}
+          </div>
         </div>
         <div className="p-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)]">
           <div className="text-[11px] font-medium uppercase tracking-wider text-[var(--color-text-muted)]">Active Clients / Mandates</div>
@@ -427,9 +490,9 @@ export const ExecutiveReportsView: React.FC<ExecutiveReportsViewProps> = ({
             <span className="text-sm font-semibold text-[var(--color-text-primary)]">
               {isAr ? 'أرشيف التقارير المحفوظة' : 'Persisted Reports Archive (SQLite)'}
             </span>
-            {liveSummary?.metrics && (
+            {liveSummary?.counts && (
               <span className="text-[11px] font-mono text-[var(--color-text-muted)]">
-                TX: {liveSummary.metrics.transactionsCount ?? '—'} · Docs: {liveSummary.metrics.documentsCount ?? '—'}
+                TX: {liveSummary.counts.transactionsCount ?? '—'} · Docs: {liveSummary.counts.documentsCount ?? '—'}
               </span>
             )}
           </div>

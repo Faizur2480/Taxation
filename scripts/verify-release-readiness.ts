@@ -9,7 +9,6 @@
  */
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -29,13 +28,20 @@ function exists(rel: string): boolean {
   return fs.existsSync(path.join(ROOT, rel));
 }
 
-function listTrackedFiles(): string[] {
-  try {
-    const out = execSync('git ls-files', { cwd: ROOT, encoding: 'utf8' });
-    return out.split('\n').map((l) => l.trim()).filter(Boolean);
-  } catch {
-    return [];
+function listWorkspaceFiles(dir = ROOT, relBase = ''): string[] {
+  const skipDirs = new Set(['node_modules', 'dist', '.git', '.next', '.cache', 'build', 'coverage', 'vault']);
+  const results: string[] = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (skipDirs.has(entry.name)) continue;
+    const rel = relBase ? path.join(relBase, entry.name) : entry.name;
+    const abs = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listWorkspaceFiles(abs, rel));
+    } else if (entry.isFile()) {
+      results.push(rel);
+    }
   }
+  return results;
 }
 
 console.log('\nProduction Release Readiness — Static Verification Gate\n');
@@ -92,7 +98,7 @@ if (exists(jwtMgrPath)) {
 // ---------------------------------------------------------------------------
 // 3. Secret hygiene: no private keys or provider credentials committed
 // ---------------------------------------------------------------------------
-const tracked = listTrackedFiles();
+const tracked = listWorkspaceFiles();
 const secretPatterns: Array<{ label: string; re: RegExp }> = [
   { label: 'PEM private key block', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
   { label: 'AWS access key id', re: /AKIA[0-9A-Z]{16}/ },
@@ -119,7 +125,11 @@ for (const file of scannable) {
     if (re.test(content)) violations.push(`${file} [${label}]`);
   }
 }
-check('No secrets or private keys committed in tracked files', violations.length === 0, violations.slice(0, 5).join('; ') || `${scannable.length} files scanned`);
+check(
+  'No secrets or private keys present in workspace files',
+  scannable.length > 0 && violations.length === 0,
+  violations.slice(0, 5).join('; ') || `${scannable.length} files scanned`
+);
 
 // ---------------------------------------------------------------------------
 // 4. Dependency hygiene: no floating/latest ranges in package.json
@@ -138,7 +148,7 @@ check('No floating or unbounded dependency ranges', floating.length === 0, float
 // ---------------------------------------------------------------------------
 // 5. Release documentation & operational artifacts
 // ---------------------------------------------------------------------------
-check('CI pipeline exists with typecheck, tests, audit and build', exists('.github/workflows/ci.yml') && read('.github/workflows/ci.yml').includes('npm audit') && read('.github/workflows/ci.yml').includes('npm ci'));
+check('CI pipeline exists with typecheck, tests, audit and build', exists('.github/workflows/ci.yml') && read('.github/workflows/ci.yml').includes('bun audit') && read('.github/workflows/ci.yml').includes('bun install --frozen-lockfile'));
 check('Production build entrypoint exists', exists('server.ts') && exists('vite.config.ts'));
 check('Database backup/restore script exists', exists('scripts/backup-restore-db.ts'));
 check('PostgreSQL RLS verification script exists', exists('scripts/verify-pg16-rls.sql'));

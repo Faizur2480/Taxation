@@ -582,6 +582,7 @@ export class SqlitePlatformStore {
       ['encrypted', 'INTEGER NOT NULL DEFAULT 0'],
       ['encryption_iv', 'TEXT'],
       ['encryption_tag', 'TEXT'],
+      ['malware_scan_status', "TEXT NOT NULL DEFAULT 'NOT_SCANNED'"],
     ];
     for (const [col, def] of docColumns) {
       if (!this.hasColumn('e2e_documents', col)) {
@@ -1787,7 +1788,8 @@ export class SqlitePlatformStore {
         sha256_hash TEXT NOT NULL,
         storage_key TEXT NOT NULL,
         ocr_status TEXT NOT NULL DEFAULT 'PENDING',
-        malware_status TEXT NOT NULL DEFAULT 'CLEAN',
+        malware_status TEXT NOT NULL DEFAULT 'NOT_SCANNED',
+        malware_scan_status TEXT NOT NULL DEFAULT 'NOT_SCANNED',
         uploaded_by TEXT NOT NULL REFERENCES e2e_users(id),
         created_at TEXT NOT NULL,
         UNIQUE(tenant_id, sha256_hash)
@@ -2132,35 +2134,106 @@ export class SqlitePlatformStore {
     return row?.value === 'true';
   }
 
-  public claimBootstrapPassword(password: string, options?: { sharedTestMode?: boolean }): void {
+  public claimBootstrapPassword(
+    password: string,
+    options?: { sharedTestMode?: boolean; allowSuperAdmin?: boolean }
+  ): { usersInitialized: number; scope: string } {
     if (this.isBootstrapClaimed()) {
       throw { statusCode: 409, code: 'BOOTSTRAP_ALREADY_CLAIMED', message: 'Workspace bootstrap password has already been initialized.' };
     }
     if (!password || password.length < 12) {
       throw { statusCode: 400, code: 'WEAK_PASSWORD', message: 'Password must be at least 12 characters long.' };
     }
-    const sharedTestMode = Boolean(options?.sharedTestMode) && process.env.NODE_ENV !== 'production';
+    const isProd = process.env.NODE_ENV === 'production';
+    const allowSuperAdmin = Boolean(options?.allowSuperAdmin);
+    const sharedTestMode = Boolean(options?.sharedTestMode) && !isProd;
+    let initializedCount = 0;
+    let scope = 'NON_PRIVILEGED_ONLY';
+
     this.runInTransaction(() => {
       if (this.isBootstrapClaimed()) {
         throw { statusCode: 409, code: 'BOOTSTRAP_ALREADY_CLAIMED', message: 'Workspace bootstrap password has already been initialized.' };
       }
-      // By default, bootstrap initializes ONLY the primary SUPER_ADMIN account (never Tenant B or other users).
-      // Automated multi-persona test harnesses in non-production must opt in explicitly via sharedTestMode.
-      const users = sharedTestMode
-        ? (this.db.prepare(`SELECT id FROM e2e_users WHERE password_hash IS NULL`).all() as Array<{ id: string }>)
-        : (this.db.prepare(`SELECT id FROM e2e_users WHERE id = 'u-superadmin' AND password_hash IS NULL`).all() as Array<{ id: string }>);
+      // Never reset existing users' passwords: only rows where password_hash IS NULL.
+      // Never assign/initialize u-superadmin unless allowSuperAdmin is explicitly enabled.
+      let users: Array<{ id: string }>;
+      if (sharedTestMode && allowSuperAdmin) {
+        users = this.db.prepare(`SELECT id FROM e2e_users WHERE password_hash IS NULL`).all() as Array<{ id: string }>;
+        scope = 'NON_PROD_SHARED_TEST';
+      } else if (sharedTestMode) {
+        users = this.db
+          .prepare(`SELECT id FROM e2e_users WHERE password_hash IS NULL AND id != 'u-superadmin'`)
+          .all() as Array<{ id: string }>;
+        scope = 'NON_PROD_SHARED_TEST_NO_SUPER_ADMIN';
+      } else if (allowSuperAdmin) {
+        users = this.db
+          .prepare(`SELECT id FROM e2e_users WHERE id = 'u-superadmin' AND password_hash IS NULL`)
+          .all() as Array<{ id: string }>;
+        scope = 'SUPER_ADMIN_ONLY';
+      } else {
+        throw {
+          statusCode: 403,
+          code: 'BOOTSTRAP_SUPER_ADMIN_PROHIBITED',
+          message: 'SUPER_ADMIN bootstrap provisioning requires BOOTSTRAP_ALLOW_SUPER_ADMIN=true.',
+        };
+      }
       const updOne = this.db.prepare(`UPDATE e2e_users SET password_hash = ? WHERE id = ? AND password_hash IS NULL`);
       for (const u of users) {
         updOne.run(hashPasswordScrypt(password), u.id);
       }
+      initializedCount = users.length;
       this.db.prepare(`INSERT OR REPLACE INTO e2e_meta (key, value, updated_at) VALUES ('bootstrap_claimed', 'true', ?)`).run(
         new Date().toISOString()
       );
-      this.appendAudit(SEEDED_TENANT_A, 'system', 'SUPER_ADMIN', 'BOOTSTRAP_CLAIMED', 'WORKSPACE', SEEDED_TENANT_A, {
-        usersInitialized: users.length,
-        scope: sharedTestMode ? 'NON_PROD_SHARED_TEST' : 'SUPER_ADMIN_ONLY',
+      this.appendAudit(SEEDED_TENANT_A, 'system', 'SYSTEM', 'BOOTSTRAP_CLAIMED', 'WORKSPACE', SEEDED_TENANT_A, {
+        usersInitialized: initializedCount,
+        scope,
+        allowSuperAdmin,
       });
     });
+
+    return { usersInitialized: initializedCount, scope };
+  }
+
+  /**
+   * Migration helper: re-encrypts legacy unencrypted vault documents when VAULT_ENCRYPTION_KEY is active.
+   * Safe and idempotent; returns counts without exposing plaintext contents.
+   */
+  public migrateUnencryptedVaultDocuments(): { migrated: number; skipped: number; failed: number } {
+    const key = this.getVaultKey();
+    if (!key) {
+      return { migrated: 0, skipped: 0, failed: 0 };
+    }
+    const rows = this.db
+      .prepare(`SELECT id, storage_key FROM e2e_documents WHERE encrypted = 0 OR encryption_iv IS NULL OR encryption_tag IS NULL`)
+      .all() as Array<{ id: string; storage_key: string }>;
+    let migrated = 0;
+    let skipped = 0;
+    let failed = 0;
+    const upd = this.db.prepare(
+      `UPDATE e2e_documents SET encrypted = 1, encryption_iv = ?, encryption_tag = ? WHERE id = ?`
+    );
+    for (const row of rows) {
+      try {
+        const cleanKey = row.storage_key.replace(/^\/+/, '');
+        const resolved = path.resolve(this.vaultBaseDir, cleanKey);
+        if (!resolved.startsWith(this.vaultBaseDir + path.sep) || !fs.existsSync(resolved)) {
+          skipped += 1;
+          continue;
+        }
+        const plaintext = fs.readFileSync(resolved);
+        const meta = this.saveVaultFile(row.storage_key, plaintext);
+        if (meta.encrypted && meta.iv && meta.tag) {
+          upd.run(meta.iv, meta.tag, row.id);
+          migrated += 1;
+        } else {
+          skipped += 1;
+        }
+      } catch {
+        failed += 1;
+      }
+    }
+    return { migrated, skipped, failed };
   }
 
   /**

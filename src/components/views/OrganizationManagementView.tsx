@@ -66,7 +66,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 }) => {
   const isAr = currentLang === 'ar';
   const {
-    authToken,
+    apiFetch,
     isAuthenticated,
     isSuperAdmin,
     workspace,
@@ -151,11 +151,10 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 
   const apiCall = useCallback(
     async (path: string, options: RequestInit = {}) => {
-      if (!authToken) throw new Error('Authentication required');
-      const res = await fetch(`/api/v1/e2e${path}`, {
+      if (!isAuthenticated) throw new Error('Authentication required');
+      const res = await apiFetch(`/api/v1/e2e${path}`, {
         ...options,
         headers: {
-          Authorization: `Bearer ${authToken}`,
           'Content-Type': 'application/json',
           ...(options.headers || {}),
         },
@@ -166,11 +165,11 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
       }
       return body?.data;
     },
-    [authToken]
+    [isAuthenticated, apiFetch]
   );
 
   const loadAll = useCallback(async () => {
-    if (!isAuthenticated || !authToken) return;
+    if (!isAuthenticated) return;
     setError(null);
     try {
       const [cur, cmps, ents, brs, depts] = await Promise.all([
@@ -221,7 +220,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
     } catch (e: any) {
       setError(e?.message || 'Failed to load organization workspace');
     }
-  }, [isAuthenticated, authToken, apiCall, refreshOrganizations, workspace.permissions, isSuperAdmin, entCompanyId, brEntityId, deptEntityId]);
+  }, [isAuthenticated, apiCall, refreshOrganizations, workspace.permissions, isSuperAdmin, entCompanyId, brEntityId, deptEntityId]);
 
   useEffect(() => {
     void loadAll();
@@ -447,7 +446,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 
               <div className="md:col-span-2 flex items-center justify-between pt-2 border-t border-[var(--color-border)]">
                 <div className="text-[11px] text-[var(--color-text-muted)] font-mono">
-                  Data Residency: {currentTenant.dataResidencyRegion} · Tier: {currentTenant.subscriptionTier}
+                  Configured Residency Preference: {currentTenant.dataResidencyRegion} (infra unverified) · Tier: {currentTenant.subscriptionTier}
                 </div>
                 {canEditOrg ? (
                   <Button type="submit" variant="primary" size="sm" disabled={busy === 'save-org'}>

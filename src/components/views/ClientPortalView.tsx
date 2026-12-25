@@ -82,9 +82,15 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
       apiFetch('/api/v1/e2e/practice/invoices').then((r) => (r.ok ? r.json() : null)).catch(() => null),
     ]).then(([docs, obl, inv]) => {
       if (!active) return;
-      if (Array.isArray(docs?.data)) setLiveDocs(docs.data);
-      if (Array.isArray(obl?.data)) setLiveObligations(obl.data);
-      if (Array.isArray(inv?.data)) setLiveInvoices(inv.data);
+      setLiveDocs(Array.isArray(docs?.data) ? docs.data : []);
+      setLiveObligations(Array.isArray(obl?.data) ? obl.data : []);
+      setLiveInvoices(
+        Array.isArray(inv?.data?.invoices)
+          ? inv.data.invoices
+          : Array.isArray(inv?.data)
+            ? inv.data
+            : []
+      );
     });
     return () => {
       active = false;
@@ -97,7 +103,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
 
     setRequestsList((prev) => [
       {
-        id: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
+        id: `REQ-2026-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 6) : String(Date.now()).slice(-6)).toUpperCase()}`,
         title: requestText,
         type: requestType,
         date: new Date().toISOString().split('T')[0],
@@ -112,9 +118,16 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
   const chartPalette = useMemo(() => getChartPalette(isDark), [isDark]);
 
   const clientStatusDonutOption = useMemo<echarts.EChartsOption>(() => {
-    const completed = requestsList.filter((r) => r.status.includes('COMPLETED')).length;
-    const review = requestsList.filter((r) => r.status.includes('REVIEW')).length;
-    const pending = Math.max(0, requestsList.length - completed - review);
+    const sourceItems = isAuthenticated
+      ? liveObligations.map((o) => ({ status: String(o.status || '').toUpperCase() }))
+      : requestsList;
+    const completed = sourceItems.filter((r) =>
+      r.status.includes('COMPLETED') || r.status === 'FILED' || r.status === 'PAID_SETTLED'
+    ).length;
+    const review = sourceItems.filter((r) =>
+      r.status.includes('REVIEW') || r.status === 'PREPARED'
+    ).length;
+    const pending = Math.max(0, sourceItems.length - completed - review);
     return {
       tooltip: { trigger: 'item', backgroundColor: chartPalette.tooltipBg, borderColor: chartPalette.tooltipBorder, borderWidth: 1, textStyle: { color: chartPalette.tooltipText, fontSize: 11.5 } },
       legend: { bottom: 0, icon: 'circle', itemWidth: 8, itemHeight: 8, textStyle: { color: chartPalette.axis, fontSize: 10.5 } },
@@ -131,7 +144,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
         ].filter((d) => d.value > 0),
       }],
     };
-  }, [requestsList, isDark, isArabic, chartPalette]);
+  }, [isAuthenticated, liveObligations, requestsList, isDark, isArabic, chartPalette]);
 
   const clientFilingsBarOption = useMemo<echarts.EChartsOption>(() => {
     const mods = client.taxTypes && client.taxTypes.length > 0 ? client.taxTypes : ['VAT', 'CIT', 'WHT'];
@@ -414,10 +427,12 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                     <td className="py-3 px-3 text-end">
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-[var(--color-accent-primary)] font-semibold text-[11px] cursor-pointer"
+                        disabled
+                        title={isArabic ? 'تصدير PDF عبر الخادم غير متاح في هذه النسخة' : 'Server-side PDF export is not wired in this build'}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)] font-semibold text-[11px] opacity-60 cursor-not-allowed"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>PDF</span>
+                        <span>{isArabic ? 'PDF غير متاح' : 'PDF N/A'}</span>
                       </button>
                     </td>
                   </tr>
@@ -465,10 +480,16 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                       ? 'عقود أو فواتير أو قوائم مالية مدققة.'
                       : 'Contracts, invoices, or audited statements.'}
                   </p>
-                  <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent-primary)] transition-colors cursor-pointer bg-[var(--color-surface)]">
+                  <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] bg-[var(--color-surface)] opacity-80">
                     <FileText className="w-8 h-8 mx-auto text-[var(--color-text-muted)] mb-2" />
-                    <div className="font-semibold text-[var(--color-text-primary)]">Drag & drop tax documents here</div>
-                    <div className="text-[10px] mt-1">PDF, XML (UBL 2.1), XLSX up to 50MB</div>
+                    <div className="font-semibold text-[var(--color-text-primary)]">
+                      {isArabic ? 'رفع الملفات غير متاح في بوابة المعاينة' : 'Direct upload unavailable in portal preview'}
+                    </div>
+                    <div className="text-[10px] mt-1">
+                      {isArabic
+                        ? 'استخدم صفحة معالجة المستندات لرفع الملفات الفعلية إلى الخزينة المشفرة.'
+                        : 'Use Document Intelligence while signed in to upload real files to the encrypted vault.'}
+                    </div>
                   </div>
                 </>
               )}
@@ -590,31 +611,39 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
           <Card
             title={isArabic ? 'سجل طلبات الاستشارة والخدمات' : 'Service Requests History & Engagement Status'}
           >
-            <div className="space-y-3">
-              {requestsList.map((req) => (
-                <div
-                  key={req.id}
-                  className="p-3.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-bold text-[var(--color-accent-primary)]">{req.id}</span>
-                      <span className="px-2 py-0.2 rounded text-[9px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
-                        {req.type}
-                      </span>
+            {isAuthenticated ? (
+              <div className="p-4 rounded-xl border border-dashed border-[var(--color-border)] text-center text-xs text-[var(--color-text-muted)]">
+                {isArabic
+                  ? 'لا توجد طلبات خدمة محفوظة في قاعدة البيانات لهذه الجلسة بعد.'
+                  : 'No persisted client service requests are recorded for this entity yet.'}
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {requestsList.map((req) => (
+                  <div
+                    key={req.id}
+                    className="p-3.5 rounded-xl bg-[var(--color-surface-elevated)] border border-[var(--color-border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-mono text-[11px] font-bold text-[var(--color-accent-primary)]">{req.id}</span>
+                        <span className="px-2 py-0.2 rounded text-[9px] font-mono bg-[var(--color-surface)] border border-[var(--color-border)]">
+                          {req.type}
+                        </span>
+                      </div>
+                      <div className="font-bold text-sm text-[var(--color-text-primary)] mt-0.5">{req.title}</div>
+                      <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">
+                        Assigned to: <strong className="text-[var(--color-text-primary)]">{req.assignedLead}</strong> • Date: {req.date}
+                      </div>
                     </div>
-                    <div className="font-bold text-sm text-[var(--color-text-primary)] mt-0.5">{req.title}</div>
-                    <div className="text-[11px] text-[var(--color-text-secondary)] mt-0.5">
-                      Assigned to: <strong className="text-[var(--color-text-primary)]">{req.assignedLead}</strong> • Date: {req.date}
-                    </div>
-                  </div>
 
-                  <span className="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)] border border-[var(--color-accent-primary)]/20 shrink-0 self-start sm:self-auto">
-                    {req.status.replace(/_/g, ' ')}
-                  </span>
-                </div>
-              ))}
-            </div>
+                    <span className="px-2.5 py-1 rounded-md text-[10px] font-mono font-bold bg-[var(--color-accent-primary)]/10 text-[var(--color-accent-primary)] border border-[var(--color-accent-primary)]/20 shrink-0 self-start sm:self-auto">
+                      {req.status.replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </Card>
         </div>
       )}

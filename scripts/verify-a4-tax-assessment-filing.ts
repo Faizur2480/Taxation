@@ -39,8 +39,10 @@ async function httpJson(
 async function main() {
   const prevNodeEnv = process.env.NODE_ENV;
   const prevBootstrap = process.env.BOOTSTRAP_SECRET;
+  const prevAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
   process.env.NODE_ENV = 'test';
   process.env.BOOTSTRAP_SECRET = 'isolated-a4-test-bootstrap-secret-2026';
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
 
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'gcc-a4-verify-'));
   const dbPath = path.join(tmpDir, 'a4-isolated.db');
@@ -230,7 +232,126 @@ async function main() {
       recFiling.status === 200 && recFiling.json?.data?.status === 'FILED' && recFiling.json?.data?.filingOutcome === 'ACCEPTED'
     );
 
-    // 6. Cross-tenant isolation check
+    // 5b. State-transition guards on FILED assessment + document evidence deletion block
+    const mutateFiledData = await httpJson(
+      `${base}/tax-assessments/${asmId}/collect-data`,
+      'POST',
+      { taxableAmount: 1, deductibleInputTax: 0, currency: 'AED' },
+      { Authorization: `Bearer ${prepToken}` }
+    );
+    const recalcFiled = await httpJson(
+      `${base}/tax-assessments/${asmId}/calculate`,
+      'POST',
+      {},
+      { Authorization: `Bearer ${prepToken}` }
+    );
+    const reviewFiled = await httpJson(
+      `${base}/tax-assessments/${asmId}/review`,
+      'POST',
+      { decision: 'IN_REVIEW' },
+      { Authorization: `Bearer ${revToken}` }
+    );
+    const evidenceFiled = await httpJson(
+      `${base}/tax-assessments/${asmId}/evidence`,
+      'POST',
+      { documentId: docId },
+      { Authorization: `Bearer ${prepToken}` }
+    );
+    record(
+      'filed_assessment_immutable_guards_409',
+      mutateFiledData.status === 409 &&
+        recalcFiled.status === 409 &&
+        reviewFiled.status === 409 &&
+        evidenceFiled.status === 409,
+      `collect=${mutateFiledData.status} calc=${recalcFiled.status} rev=${reviewFiled.status} ev=${evidenceFiled.status}`
+    );
+
+    const badPay = await httpJson(
+      `${base}/compliance/obligations/${oblId}/transition`,
+      'POST',
+      { status: 'PAID_RECONCILED', paymentReference: 'PAY-BAD', paymentAmount: -10 },
+      { Authorization: `Bearer ${revToken}` }
+    );
+    const okPay = await httpJson(
+      `${base}/compliance/obligations/${oblId}/transition`,
+      'POST',
+      { status: 'PAID_RECONCILED', paymentReference: 'FTA-PAY-2026-88421', paymentAmount: 38000 },
+      { Authorization: `Bearer ${revToken}` }
+    );
+    record(
+      'compliance_payment_tracking_validation',
+      badPay.status === 400 && okPay.status === 200 && okPay.json?.data?.status === 'PAID_RECONCILED',
+      `badPay=${badPay.status} okPay=${okPay.status}`
+    );
+
+    // Clear retention temporarily on isolated test record to verify assessment-evidence deletion guard directly
+    store.db.prepare(`UPDATE e2e_documents SET retention_until = NULL WHERE id = ?`).run(docId);
+    const delEvidenceDoc = await httpJson(`${base}/documents/${docId}`, 'DELETE', undefined, { Authorization: `Bearer ${prepToken}` });
+    record(
+      'document_linked_to_assessment_delete_blocked_409',
+      delEvidenceDoc.status === 409 && delEvidenceDoc.json?.error?.code === 'DOCUMENT_LINKED_TO_ASSESSMENT',
+      `status=${delEvidenceDoc.status} code=${delEvidenceDoc.json?.error?.code}`
+    );
+
+    // 6. Ethical wall enforcement inside same tenant (SA-restricted consultant vs AE assessment)
+    const saEntRes = await httpJson(
+      `${base}/entities`,
+      'POST',
+      { countryCode: 'SA', legalNameEn: 'Alpha SA Branch LLC', crNumber: 'CR-SA-A4-02' },
+      { Authorization: `Bearer ${revToken}` }
+    );
+    const saEntityId = saEntRes.json?.data?.id as string;
+    const saAsmRes = await httpJson(
+      `${base}/tax-assessments`,
+      'POST',
+      { legalEntityId: saEntityId, taxType: 'VAT', taxPeriod: '2026-Q3' },
+      { Authorization: `Bearer ${revToken}` }
+    );
+    const saAsmId = saAsmRes.json?.data?.id as string;
+
+    const uaeOnlyId = 'usr-uae-only-a4';
+    store.db
+      .prepare(`INSERT INTO e2e_users (id, email, full_name, password_hash, is_active, created_at) VALUES (?, ?, ?, ?, 1, ?)`)
+      .run(uaeOnlyId, 'uae-only@alpha-a4.test', 'UAE Scoped Reviewer', hashPasswordScrypt('UaePassword!2026'), now);
+    store.db
+      .prepare(`INSERT INTO e2e_memberships (id, tenant_id, user_id, role_code, is_active, created_at) VALUES (?, ?, ?, 'TAX_DIRECTOR', 1, ?)`)
+      .run('mem-uae-a4', tenantAId, uaeOnlyId, now);
+    store.db
+      .prepare(`INSERT INTO e2e_role_assignments (id, tenant_id, user_id, role_code, jurisdiction_code, scope_type, scope_id, status, starts_at, created_at) VALUES (?, ?, ?, 'TAX_DIRECTOR', 'AE', 'LEGAL_ENTITY', ?, 'ACTIVE', ?, ?)`)
+      .run('asg-uae-a4', tenantAId, uaeOnlyId, entityId, now, now);
+    const loginUae = await httpJson(`${base}/auth/login`, 'POST', {
+      email: 'uae-only@alpha-a4.test',
+      password: 'UaePassword!2026',
+    });
+    const uaeToken = loginUae.json?.data?.accessToken as string;
+
+    const uaeList = await httpJson(`${base}/tax-assessments`, 'GET', undefined, { Authorization: `Bearer ${uaeToken}` });
+    const uaeIds = (uaeList.json?.data?.assessments || []).map((x: any) => x.id);
+    const uaeCrossReview = await httpJson(
+      `${base}/tax-assessments/${saAsmId}/review`,
+      'POST',
+      { decision: 'IN_REVIEW' },
+      { Authorization: `Bearer ${uaeToken}` }
+    );
+    const badCurrAsm = await httpJson(
+      `${base}/tax-assessments`,
+      'POST',
+      { legalEntityId: entityId, taxType: 'VAT', taxPeriod: '2026-Q4' },
+      { Authorization: `Bearer ${prepToken}` }
+    );
+    const badCurrCollect = await httpJson(
+      `${base}/tax-assessments/${badCurrAsm.json?.data?.id}/collect-data`,
+      'POST',
+      { taxableAmount: 100, deductibleInputTax: 0, currency: 'ZZ' },
+      { Authorization: `Bearer ${prepToken}` }
+    );
+    record(
+      'ethical_wall_and_currency_validation_enforced',
+      !uaeIds.includes(saAsmId) && uaeIds.includes(asmId) && uaeCrossReview.status === 403 && badCurrCollect.status === 400,
+      `saVisible=${uaeIds.includes(saAsmId)} review=${uaeCrossReview.status} badCurr=${badCurrCollect.status}`
+    );
+
+    // 7. Cross-tenant isolation check
     const crossList = await httpJson(`${base}/tax-assessments`, 'GET', undefined, { Authorization: `Bearer ${tokenB}` });
     const crossCalc = await httpJson(`${base}/tax-assessments/${asmId}/calculate`, 'POST', {}, { Authorization: `Bearer ${tokenB}` });
     record(
@@ -244,6 +365,8 @@ async function main() {
     fs.rmSync(tmpDir, { recursive: true, force: true });
     process.env.NODE_ENV = prevNodeEnv;
     process.env.BOOTSTRAP_SECRET = prevBootstrap;
+    if (prevAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+    else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = prevAllowSuper;
   }
 
   const passed = results.filter((r) => r.passed).length;

@@ -23,7 +23,7 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   currentLang,
 }) => {
   const isArabic = currentLang === 'ar';
-  const { authToken, isAuthenticated, canPerform } = useWorkspace();
+  const { apiFetch, isAuthenticated, canPerform } = useWorkspace();
   const regService = RegulatoryMonitoringService.getInstance();
   const canManageReg = !isAuthenticated || canPerform('admin.tax_rules.manage');
   const canAssessReg = isAuthenticated && canPerform('tax.review');
@@ -38,15 +38,20 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   });
 
   useEffect(() => {
-    if (!isAuthenticated || !authToken) return;
+    if (!isAuthenticated) return;
     let active = true;
+    setActionError(null);
     const qs = selectedCountry && selectedCountry !== 'ALL' ? `?country=${encodeURIComponent(selectedCountry)}` : '';
-    fetch(`/api/v1/e2e/regulatory/sources${qs}`, {
-      headers: { Authorization: `Bearer ${authToken}` },
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => {
-        if (!active || !json?.success || !Array.isArray(json.data?.sources)) return;
+    apiFetch(`/api/v1/e2e/regulatory/sources${qs}`)
+      .then(async (res) => {
+        const json = await res.json().catch(() => null);
+        if (!active) return;
+        if (!res.ok || !json?.success || !Array.isArray(json.data?.sources)) {
+          setIsLiveApi(false);
+          setSources([]);
+          setActionError(json?.error?.message || (isArabic ? 'تعذر تحميل المصادر التنظيمية.' : 'Failed to load regulatory sources.'));
+          return;
+        }
         setIsLiveApi(true);
         const loaded = json.data.sources.map((s: any) => ({
           sourceId: s.sourceCode,
@@ -67,18 +72,21 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
           approvedBy: s.approvedBy || undefined,
           publishedAt: s.publishedAt || undefined,
         }));
+        setSources(loaded);
         if (loaded.length > 0) {
-          setSources(loaded);
           setSelectedSourceId(loaded[0].sourceId);
         }
       })
       .catch(() => {
-        if (active) setIsLiveApi(false);
+        if (!active) return;
+        setIsLiveApi(false);
+        setSources([]);
+        setActionError(isArabic ? 'خطأ في الاتصال بالخادم.' : 'Network error loading regulatory sources.');
       });
     return () => {
       active = false;
     };
-  }, [isAuthenticated, authToken, selectedCountry]);
+  }, [isAuthenticated, apiFetch, selectedCountry, isArabic]);
 
   const selectedSource = sources.find((s) => s.sourceId === selectedSourceId) || sources[0];
 
@@ -87,13 +95,13 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
   }, [selectedSourceId]);
 
   const handleAssess = async () => {
-    if (!isAuthenticated || !authToken) return;
+    if (!isAuthenticated || !selectedSource) return;
     setAssessBusy(true);
     setActionError(null);
     try {
-      const res = await fetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/assess`, {
+      const res = await apiFetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/assess`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({}),
       });
       const json = await res.json().catch(() => null);
@@ -116,17 +124,14 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
 
   const handleTransition = async (newStatus: RegulatoryReviewStatus) => {
     setActionError(null);
-    if (isAuthenticated && authToken) {
+    if (isAuthenticated && selectedSource) {
       try {
-        const res = await fetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/transition`, {
+        const res = await apiFetch(`/api/v1/e2e/regulatory/sources/${encodeURIComponent(selectedSource.sourceId)}/transition`, {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${authToken}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ targetStatus: newStatus }),
         });
-        const json = await res.json();
+        const json = await res.json().catch(() => null);
         if (!res.ok || !json?.success) {
           setActionError(json?.error?.message || 'Transition denied.');
           return;
@@ -190,7 +195,14 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
           {actionError}
         </div>
       )}
-
+      {!selectedSource ? (
+        <Card title={isArabic ? 'سجل المصادر التشريعية الرسمية' : 'Official Authority Gazette Registry'}>
+          <p className="text-xs text-[var(--color-text-muted)] py-6 text-center">
+            {isArabic ? 'لا توجد مصادر تنظيمية متاحة حالياً.' : 'No regulatory sources are currently available for this selection.'}
+          </p>
+        </Card>
+      ) : (
+      <>
       {/* 5-Stage Human-in-the-Loop Visual Stepper */}
       <Card title={isArabic ? 'مسار اعتماد التعديلات التشريعية' : 'Statutory Human-in-the-Loop Lifecycle Stages'}>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center text-xs pt-1">
@@ -296,15 +308,15 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
               <div className="grid grid-cols-2 sm:grid-cols-4 border border-[var(--color-border)] rounded-[var(--radius-large)] bg-[var(--color-surface)] divide-y sm:divide-y-0 sm:divide-x rtl:divide-x-reverse divide-[var(--color-border)] text-center">
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Affected rules</div>
-                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">{impact ? `${impact.ruleCount} Rules` : '3 Rules'}</div>
+                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">{impact ? `${impact.ruleCount} Rules` : isAuthenticated ? '—' : '3 Rules'}</div>
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Affected entities</div>
-                  <div className="text-sm font-semibold font-mono text-[var(--status-warning-fg)] mt-0.5">{impact ? `${impact.entityCount} Entities` : '4 Entities'}</div>
+                  <div className="text-sm font-semibold font-mono text-[var(--status-warning-fg)] mt-0.5">{impact ? `${impact.entityCount} Entities` : isAuthenticated ? '—' : '4 Entities'}</div>
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Open contracts</div>
-                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">2 Contracts</div>
+                  <div className="text-sm font-semibold font-mono text-[var(--color-accent-primary)] mt-0.5">{isAuthenticated ? '—' : '2 Contracts'}</div>
                 </div>
                 <div className="p-2.5">
                   <div className="text-[11px] text-[var(--color-text-muted)]">Reviewer</div>
@@ -368,6 +380,8 @@ export const RegulatoryEngineView: React.FC<RegulatoryEngineViewProps> = ({
           </Card>
         </div>
       </div>
+      </>
+      )}
     </div>
   );
 };

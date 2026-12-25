@@ -1,3 +1,10 @@
+/**
+ * @deprecated PREVIEW_ONLY — DEMONSTRATION DATA (P00-07)
+ * Contains synthetic/hardcoded tax exposure, compliance scores, obligations,
+ * approvals, trends, and drill-down records for restricted read-only preview ONLY.
+ * MUST NOT be rendered in signed-in authenticated production views.
+ * Signed-in views must consume persisted API endpoints (e.g. /api/v1/e2e/dashboard/summary).
+ */
 import { DeterministicTaxEngine } from '../../services/tax-engine/src/engine/DeterministicTaxEngine';
 import { CompanyEntityService } from '../../packages/company-entity/src/services/CompanyEntityService';
 import { LegalEntity } from '../../packages/company-entity/src/types';

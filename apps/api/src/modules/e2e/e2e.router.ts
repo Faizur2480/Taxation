@@ -32,6 +32,9 @@ import {
   readRefreshTokenCookie,
 } from '../../common/auth/refresh-cookie';
 import { createAuthRateLimiter } from '../../common/middleware/auth-rate-limit.middleware';
+import { buildSecurityCapabilities, isScenarioModelerEnabled } from '../security/securityCapabilities';
+import { FinancialSummaryService } from '../../services/FinancialSummaryService';
+import { TaxRuleGovernanceService } from '../../services/TaxRuleGovernanceService';
 
 interface E2EAuthUser {
   id: string;
@@ -205,7 +208,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     }
 
     const user = store.db
-      .prepare(`SELECT id, email, full_name, is_active FROM e2e_users WHERE id = ?`)
+      .prepare(`SELECT id, email, full_name, is_active, must_change_password FROM e2e_users WHERE id = ?`)
       .get(session.user_id) as any;
 
     if (!user || !user.is_active) {
@@ -222,6 +225,20 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     if (activeTenant.status === 'SUSPENDED' && role !== 'SUPER_ADMIN') {
       return res.status(403).json({ success: false, error: { code: 'TENANT_SUSPENDED', message: 'This organization is currently suspended.' } });
     }
+
+    // Enforce mandatory password rotation server-side before allowing general API access
+    const pwdChangeAllowedPaths = new Set(['/auth/me', '/auth/change-password', '/auth/logout', '/auth/logout-all']);
+    if (Boolean(user.must_change_password) && !pwdChangeAllowedPaths.has(req.path)) {
+      store.appendAudit(session.tenant_id, user.id, role, 'PASSWORD_CHANGE_REQUIRED_BLOCKED', 'ROUTE', req.path, {});
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'PASSWORD_CHANGE_REQUIRED',
+          message: 'Password change is required before accessing platform resources. Use POST /auth/change-password.',
+        },
+      });
+    }
+
     req.e2eUser = {
       id: user.id,
       email: user.email,
@@ -251,32 +268,74 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // =========================================================================
   // PUBLIC AUTH & FIRST-RUN BOOTSTRAP
   // =========================================================================
-  // Minimal public initialization status — never exposes secrets or commercial user credentials.
-  router.get('/auth/status', (_req, res) => {
-    const demoEnabled = isDemoLoginEnabled();
+  // Minimal public initialization status — never exposes accounts, roles, tenants, or secrets (P00-01).
+  router.get('/auth/status', (req: E2ERequest, res) => {
+    const auth = req.headers.authorization;
+    let authenticated = false;
+    let account: { id: string; email: string; role: string } | undefined;
+    if (auth && auth.startsWith('Bearer ')) {
+      const token = auth.slice(7).trim();
+      const payload = verifyRs256Jwt(token);
+      if (payload?.sub) {
+        const session = store.db
+          .prepare(`SELECT user_id, role_code, expires_at FROM e2e_sessions WHERE token_hash = ? AND is_revoked = 0`)
+          .get(sha256Hex(token)) as any;
+        if (session && session.expires_at >= new Date().toISOString()) {
+          authenticated = true;
+          account = { id: session.user_id, email: String(payload.email || ''), role: String(session.role_code || '') };
+        }
+      }
+    }
+    res.json({
+      success: true,
+      data: authenticated
+        ? {
+            authenticated: true,
+            account,
+            bootstrapClaimed: store.isBootstrapClaimed(),
+            bootstrapEnabled: Boolean(getConfiguredBootstrapSecret()),
+            demoLoginEnabled: isDemoLoginEnabled(),
+            scenarioModelerEnabled: isScenarioModelerEnabled(),
+          }
+        : {
+            authenticated: false,
+            bootstrapClaimed: store.isBootstrapClaimed(),
+            bootstrapEnabled: Boolean(getConfiguredBootstrapSecret()),
+            demoLoginEnabled: isDemoLoginEnabled(),
+            scenarioModelerEnabled: isScenarioModelerEnabled(),
+          },
+    });
+  });
+
+  // Public non-sensitive feature flags (fail-closed defaults)
+  router.get('/features', (_req, res) => {
     res.json({
       success: true,
       data: {
-        bootstrapClaimed: store.isBootstrapClaimed(),
-        bootstrapEnabled: Boolean(getConfiguredBootstrapSecret()),
-        persistenceEngine: 'SQLITE_ACID_WAL',
-        jwtAlgorithm: 'RS256',
-        passwordHash: 'SCRYPT_PER_USER_SALT',
-        geminiConfigured: Boolean(process.env.GEMINI_API_KEY && process.env.GEMINI_API_KEY.trim()),
-        demoLoginEnabled: demoEnabled,
+        scenarioModelerEnabled: isScenarioModelerEnabled(),
       },
     });
   });
 
   // One-time bootstrap strictly gated by server-side BOOTSTRAP_SECRET (>= 16 chars)
+  // In production, also requires ALLOW_BOOTSTRAP_IN_PROD=true.
+  // SUPER_ADMIN initialization requires BOOTSTRAP_ALLOW_SUPER_ADMIN=true.
   router.post('/auth/bootstrap', bootstrapRateLimit, (req, res) => {
     try {
+      const isProd = process.env.NODE_ENV === 'production';
+      if (isProd && process.env.ALLOW_BOOTSTRAP_IN_PROD?.trim().toLowerCase() !== 'true') {
+        throw {
+          statusCode: 403,
+          code: 'BOOTSTRAP_PROHIBITED_IN_PROD',
+          message: 'Workspace bootstrap is prohibited in production unless ALLOW_BOOTSTRAP_IN_PROD=true is explicitly set.',
+        };
+      }
       const configuredSecret = getConfiguredBootstrapSecret();
       if (!configuredSecret) {
         throw {
-          statusCode: 503,
+          statusCode: 403,
           code: 'BOOTSTRAP_DISABLED',
-          message: 'Workspace bootstrap is disabled until BOOTSTRAP_SECRET is configured on the server.',
+          message: 'Workspace bootstrap is disabled until a strong BOOTSTRAP_SECRET (>= 16 chars) is configured on the server.',
         };
       }
       if (store.isBootstrapClaimed()) {
@@ -298,16 +357,27 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         };
       }
 
+      const allowSuperAdmin = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN?.trim().toLowerCase() === 'true';
+      const requestedRole = String(req.body?.role || '').trim().toUpperCase();
+      if (requestedRole === 'SUPER_ADMIN' && !allowSuperAdmin) {
+        throw {
+          statusCode: 403,
+          code: 'BOOTSTRAP_SUPER_ADMIN_PROHIBITED',
+          message: 'SUPER_ADMIN provisioning via bootstrap is disabled without BOOTSTRAP_ALLOW_SUPER_ADMIN=true.',
+        };
+      }
+
       const password = String(req.body?.password || '');
       const sharedTestMode =
-        process.env.NODE_ENV !== 'production' &&
+        !isProd &&
         process.env.ALLOW_SHARED_TEST_BOOTSTRAP?.trim().toLowerCase() === 'true';
-      store.claimBootstrapPassword(password, { sharedTestMode });
+      const result = store.claimBootstrapPassword(password, { sharedTestMode, allowSuperAdmin });
       res.status(200).json({
         success: true,
         data: {
           claimed: true,
-          scope: sharedTestMode ? 'NON_PROD_SHARED_TEST' : 'SUPER_ADMIN_ONLY',
+          scope: result.scope,
+          usersInitialized: result.usersInitialized,
           message: 'Workspace initialized successfully.',
         },
       });
@@ -747,15 +817,6 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         }
       }
 
-      // DENY: Demo login must never grant SUPER_ADMIN privileges
-      if (mem.role_code === 'SUPER_ADMIN') {
-        throw {
-          statusCode: 403,
-          code: 'SUPER_ADMIN_DEMO_BLOCKED',
-          message: 'Demo login cannot authenticate SUPER_ADMIN accounts.',
-        };
-      }
-
       const role = mem.role_code as E2ERole;
       const accessToken = signRs256Jwt({
         sub: user.id,
@@ -797,8 +858,10 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             tenantId: mem.tenant_id,
             role,
             mfaEnabled: Boolean(user.mfa_enabled),
+            mustChangePassword: Boolean(user.must_change_password),
             permissions: ROLE_PERMISSIONS_MAP[role] || [],
           },
+          mustChangePassword: Boolean(user.must_change_password),
         },
       });
     } catch (err) {
@@ -989,6 +1052,20 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // Protected routes below
   router.use(requireE2EAuth);
 
+  // P00-08: Scenario Modeler is disabled by default for all roles including SUPER_ADMIN
+  router.use('/scenarios', (_req, res, next) => {
+    if (!isScenarioModelerEnabled()) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'SCENARIO_MODELER_DISABLED',
+          message: 'Scenario Modeler is disabled in this environment until explicitly approved and enabled via ENABLE_SCENARIO_MODELER=true.',
+        },
+      });
+    }
+    return next();
+  });
+
   router.post('/auth/logout', (req: E2ERequest, res) => {
     const u = req.e2eUser!;
     store.runInTransaction(() => {
@@ -1038,7 +1115,27 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           commercialRelationship: tenant.operating_model === 'CONSULTANCY' ? 'CONSULTANCY' : 'SAAS_SUBSCRIPTION',
         }
       : null;
-    res.json({ success: true, data: { user: { id: u.id, email: u.email, fullName: u.fullName, role: u.role, permissions: u.permissions }, tenant, assignments, memberships, entitlements } });
+    const userFlags = store.db
+      .prepare(`SELECT must_change_password, mfa_enabled FROM e2e_users WHERE id = ?`)
+      .get(u.id) as { must_change_password?: number; mfa_enabled?: number } | undefined;
+    res.json({
+      success: true,
+      data: {
+        user: {
+          id: u.id,
+          email: u.email,
+          fullName: u.fullName,
+          role: u.role,
+          mfaEnabled: Boolean(userFlags?.mfa_enabled),
+          mustChangePassword: Boolean(userFlags?.must_change_password),
+          permissions: u.permissions,
+        },
+        tenant,
+        assignments,
+        memberships,
+        entitlements,
+      },
+    });
   });
 
   router.post('/auth/mfa/enroll', (req: E2ERequest, res) => {
@@ -1146,7 +1243,11 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const tenantName = String(req.body?.tenantName || '').trim();
       const tenantType = String(req.body?.tenantType || 'ENTERPRISE_CLIENT');
       const region = String(req.body?.dataResidencyRegion || 'me-central-1');
-      const retentionYears = Math.max(5, Number(req.body?.retentionYears || 10));
+      const rawRetention = req.body?.retentionYears !== undefined ? Number(req.body.retentionYears) : 10;
+      if (!Number.isFinite(rawRetention) || !Number.isInteger(rawRetention) || rawRetention < 5 || rawRetention > 25) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'retentionYears must be an integer between 5 and 25.' };
+      }
+      const retentionYears = rawRetention;
       const adminEmail = String(req.body?.adminEmail || '').trim().toLowerCase();
       const adminName = String(req.body?.adminName || 'Client Admin').trim();
       const adminPassword = String(req.body?.adminPassword || '');
@@ -1158,30 +1259,43 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const dup = store.db.prepare(`SELECT id FROM e2e_tenants WHERE tenant_code = ?`).get(tenantCode);
       if (dup) throw { statusCode: 409, code: 'TENANT_CODE_EXISTS', message: `Tenant code '${tenantCode}' already exists.` };
 
-      const id = `tnt-${crypto.randomUUID()}`;
-      const now = new Date().toISOString();
-      store.db
-        .prepare(`INSERT INTO e2e_tenants (id, tenant_code, tenant_name, tenant_type, data_residency_region, retention_years, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`)
-        .run(id, tenantCode, tenantName, tenantType, region, retentionYears, now);
-
-      let adminUserId: string | null = null;
       if (adminEmail) {
-        if (adminPassword.length < 8) {
-          throw { statusCode: 400, code: 'WEAK_PASSWORD', message: 'adminPassword must be at least 8 characters.' };
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail)) {
+          throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'adminEmail must be a valid email address.' };
         }
-        adminUserId = `usr-${crypto.randomUUID()}`;
-        store.db
-          .prepare(`INSERT INTO e2e_users (id, email, full_name, password_hash, mfa_enabled, is_active, created_at) VALUES (?, ?, ?, ?, 0, 1, ?)`)
-          .run(adminUserId, adminEmail, adminName, hashPasswordScrypt(adminPassword), now);
-        store.db
-          .prepare(`INSERT INTO e2e_memberships (id, tenant_id, user_id, role_code, is_active, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 1, ?)`)
-          .run(`mem-${crypto.randomUUID()}`, id, adminUserId, now);
-        store.db
-          .prepare(`INSERT INTO e2e_role_assignments (id, tenant_id, user_id, role_code, jurisdiction_code, scope_type, status, starts_at, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 'ALL', 'ALL_TENANT', 'ACTIVE', ?, ?)`)
-          .run(`asg-${crypto.randomUUID()}`, id, adminUserId, now, now);
+        const dupUser = store.db.prepare(`SELECT id FROM e2e_users WHERE LOWER(email) = ?`).get(adminEmail);
+        if (dupUser) {
+          throw { statusCode: 409, code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this adminEmail already exists.' };
+        }
+        const pwPolicy = validatePasswordPolicy(adminPassword);
+        if (!pwPolicy.valid) {
+          throw { statusCode: 400, code: 'WEAK_PASSWORD', message: pwPolicy.errors.join(' ') };
+        }
       }
 
-      store.appendAudit(id, u.id, u.role, 'TENANT_CREATED', 'TENANT', id, { tenantCode, tenantName, retentionYears, adminUserId });
+      const id = `tnt-${crypto.randomUUID()}`;
+      const now = new Date().toISOString();
+      let adminUserId: string | null = null;
+      store.runInTransaction(() => {
+        store.db
+          .prepare(`INSERT INTO e2e_tenants (id, tenant_code, tenant_name, tenant_type, data_residency_region, retention_years, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 'ACTIVE', ?)`)
+          .run(id, tenantCode, tenantName, tenantType, region, retentionYears, now);
+
+        if (adminEmail) {
+          adminUserId = `usr-${crypto.randomUUID()}`;
+          store.db
+            .prepare(`INSERT INTO e2e_users (id, email, full_name, password_hash, mfa_enabled, is_active, created_at) VALUES (?, ?, ?, ?, 0, 1, ?)`)
+            .run(adminUserId, adminEmail, adminName, hashPasswordScrypt(adminPassword), now);
+          store.db
+            .prepare(`INSERT INTO e2e_memberships (id, tenant_id, user_id, role_code, is_active, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 1, ?)`)
+            .run(`mem-${crypto.randomUUID()}`, id, adminUserId, now);
+          store.db
+            .prepare(`INSERT INTO e2e_role_assignments (id, tenant_id, user_id, role_code, jurisdiction_code, scope_type, status, starts_at, created_at) VALUES (?, ?, ?, 'COMPANY_ADMIN', 'ALL', 'ALL_TENANT', 'ACTIVE', ?, ?)`)
+            .run(`asg-${crypto.randomUUID()}`, id, adminUserId, now, now);
+        }
+
+        store.appendAudit(id, u.id, u.role, 'TENANT_CREATED', 'TENANT', id, { tenantCode, tenantName, retentionYears, adminUserId });
+      });
       res.status(201).json({ success: true, data: { id, tenantCode, tenantName, dataResidencyRegion: region, retentionYears, adminUserId } });
     } catch (err) {
       handleError(res, err);
@@ -1216,6 +1330,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const nameAr = String(req.body?.nameAr || '').trim() || null;
       const baseCurrency = String(req.body?.baseCurrency || 'AED').toUpperCase();
       if (!companyCode || !nameEn) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'companyCode and nameEn are required.' };
+      if (!/^[A-Z]{3}$/.test(baseCurrency)) throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'baseCurrency must be a 3-letter ISO currency code.' };
 
       const id = `cmp-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
@@ -1254,11 +1369,17 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         }
       }
       const countryCode = String(req.body?.countryCode || 'AE').toUpperCase();
+      if (!['AE', 'SA', 'QA', 'BH', 'OM', 'KW'].includes(countryCode)) {
+        throw { statusCode: 400, code: 'INVALID_COUNTRY', message: 'countryCode must be one of AE, SA, QA, BH, OM, KW.' };
+      }
       const legalNameEn = String(req.body?.legalNameEn || '').trim();
       const crNumber = String(req.body?.crNumber || '').trim();
       const taxNumber = String(req.body?.taxNumber || '').trim() || null;
       const defaultCurrencyMap: Record<string, string> = { AE: 'AED', SA: 'SAR', QA: 'QAR', BH: 'BHD', OM: 'OMR', KW: 'KWD' };
       const baseCurrency = String(req.body?.baseCurrency || defaultCurrencyMap[countryCode] || 'AED').toUpperCase();
+      if (!/^[A-Z]{3}$/.test(baseCurrency)) {
+        throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'baseCurrency must be a 3-letter ISO currency code.' };
+      }
       const certStatus = countryCode === 'AE' || countryCode === 'SA' ? 'CERTIFIED_LAUNCH' : 'NON_CERTIFIED_SME_PENDING';
 
       if (!legalNameEn || !crNumber) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'legalNameEn and crNumber are required.' };
@@ -1302,56 +1423,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
     }
   });
 
-  // =========================================================================
-  // P00-03 — SECURITY CAPABILITY REGISTRY ENDPOINT
-  // =========================================================================
-  // Frontend reads authoritative security capability labels from this endpoint
-  // instead of trusting client-side assertions. Fail-closed: anything not
-  // explicitly verified is reported as DISABLED/UNCONFIGURED.
-  router.get('/security/capabilities', requirePerm('security.read'), (req: E2ERequest, res) => {
+  // Authoritative server-derived security capabilities (P00-03)
+  router.get('/security/capabilities', (req: E2ERequest, res) => {
     try {
       const u = req.e2eUser!;
-      const vaultKeyStatus = store.getVaultKeyStatus();
-      const requireVaultEncryption = store.isVaultEncryptionRequired();
-
-      const capabilities = {
-        vaultEncryptionAtRest: {
-          enabled: vaultKeyStatus === 'ENABLED',
-          label: vaultKeyStatus === 'ENABLED' ? 'AES-256-GCM encryption at rest enabled' : 'Vault encryption at rest not enabled',
-          status: vaultKeyStatus === 'ENABLED' ? 'ENABLED' : vaultKeyStatus === 'INVALID' ? 'INVALID_KEY' : 'UNCONFIGURED',
-          requiredInProduction: requireVaultEncryption,
-          configured: vaultKeyStatus !== 'UNCONFIGURED',
-        },
-        demoLogin: {
-          enabled: false,
-          label: 'Demo login is disabled by default; never grants SUPER_ADMIN',
-          status: 'DISABLED',
-          superAdminBlocked: true,
-        },
-        fieldLevelEncryption: {
-          enabled: vaultKeyStatus === 'ENABLED',
-          label: vaultKeyStatus === 'ENABLED' ? 'Field-level AES-256-GCM encryption active' : 'Field-level encryption unavailable',
-          status: vaultKeyStatus === 'ENABLED' ? 'ENABLED' : 'UNCONFIGURED',
-        },
-        auditIntegrity: {
-          enabled: true,
-          label: 'Tamper-evident SHA-256 hash-chained audit trail active',
-          status: 'ENABLED',
-        },
-        entityIsolation: {
-          enabled: true,
-          label: 'Cross-tenant and cross-entity ethical wall enforced',
-          status: 'ENABLED',
-        },
-        malwareScan: {
-          enabled: true,
-          label: 'Document malware scan performed on upload',
-          status: 'ENABLED',
-          note: 'Filename-based heuristic scan; not a substitute for production ClamAV integration.',
-        },
-      } as const;
-
-      res.json({ success: true, data: capabilities, tenantId: u.tenantId });
+      const payload = buildSecurityCapabilities(store, {
+        tenantId: u.tenantId,
+        userId: u.id,
+      });
+      res.json({ success: true, data: payload });
     } catch (err) {
       handleError(res, err);
     }
@@ -1362,7 +1442,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   // =========================================================================
   router.get('/documents', requirePerm('document.read'), (req: E2ERequest, res) => {
     const u = req.e2eUser!;
-    const rows = store.db.prepare(`SELECT id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes, sha256_hash, ocr_status, malware_status, encrypted, uploaded_by, created_at FROM e2e_documents WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
+    const rows = store.db.prepare(`SELECT id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes, sha256_hash, ocr_status, malware_status, malware_scan_status, encrypted, uploaded_by, created_at FROM e2e_documents WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
     const visible = rows.filter((d) => {
       try {
         store.assertEntityAccess(u.tenantId, u.id, d.legal_entity_id);
@@ -1434,9 +1514,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         .prepare(
           `INSERT INTO e2e_documents (
              id, tenant_id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes,
-             sha256_hash, storage_key, ocr_status, malware_status, uploaded_by, created_at,
+             sha256_hash, storage_key, ocr_status, malware_status, malware_scan_status, uploaded_by, created_at,
              version, retention_until, legal_hold, encrypted, encryption_iv, encryption_tag
-           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'VERIFIED_SIGNATURE', ?, ?, 1, ?, 0, ?, ?, ?)`
+           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'PENDING', 'SIGNATURE_VERIFIED', 'NOT_SCANNED', ?, ?, 1, ?, 0, ?, ?, ?)`
         )
         .run(
           id, u.tenantId, legalEntityId, documentType, fileName, mimeType, buffer.length,
@@ -1451,7 +1531,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         )
         .run(`docv-${crypto.randomUUID()}`, u.tenantId, id, fileName, sha256, storageKey, vaultMeta.encrypted ? 1 : 0, vaultMeta.iv, vaultMeta.tag, u.id, now);
 
-      store.appendAudit(u.tenantId, u.id, u.role, 'DOCUMENT_UPLOADED', 'DOCUMENT', id, { fileName, mimeType, size: buffer.length, sha256, encrypted: vaultMeta.encrypted, retentionUntil });
+      store.appendAudit(u.tenantId, u.id, u.role, 'DOCUMENT_UPLOADED', 'DOCUMENT', id, { fileName, mimeType, size: buffer.length, sha256, encrypted: vaultMeta.encrypted, malwareScanStatus: 'NOT_SCANNED', retentionUntil });
 
       res.status(201).json({
         success: true,
@@ -1464,6 +1544,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           fileSizeBytes: buffer.length,
           sha256Hash: sha256,
           ocrStatus: 'PENDING',
+          signatureStatus: 'SIGNATURE_VERIFIED',
+          malwareStatus: 'SIGNATURE_VERIFIED',
+          malwareScanStatus: 'NOT_SCANNED',
           encryptedAtRest: vaultMeta.encrypted,
           retentionUntil,
           version: 1,
@@ -1498,7 +1581,16 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   router.get('/invoices', requirePerm('invoice.read'), (req: E2ERequest, res) => {
     const u = req.e2eUser!;
     const rows = store.db.prepare(`SELECT * FROM e2e_invoices WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
-    res.json({ success: true, data: rows });
+    const visible = rows.filter((inv) => {
+      if (!inv.legal_entity_id) return true;
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, inv.legal_entity_id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
   });
 
   router.post('/documents/:id/ocr', requirePerm('invoice.create'), async (req: E2ERequest, res) => {
@@ -1728,7 +1820,10 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         throw { statusCode: 409, code: 'TRANSACTION_LOCKED', message: 'Cannot modify locked transaction.' };
       }
 
-      const direction = req.body?.direction || tx.direction;
+      const direction = String(req.body?.direction || tx.direction).toUpperCase();
+      if (direction !== 'INBOUND' && direction !== 'OUTBOUND') {
+        throw { statusCode: 400, code: 'INVALID_DIRECTION', message: 'direction must be INBOUND or OUTBOUND.' };
+      }
       const category = req.body?.category || tx.category;
       const taxTreatment = req.body?.taxTreatment || tx.tax_treatment;
       const expenseAccountCode = req.body?.expenseAccountCode || tx.expense_account_code;
@@ -1753,7 +1848,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   });
 
   // =========================================================================
-  // STEP 7 — DETERMINISTIC VAT & TAX CALCULATION (PUBLISHED RULES)
+  // STEP 7 — DETERMINISTIC VAT & TAX CALCULATION (VERSIONED RULE GOVERNANCE)
   // =========================================================================
   router.post('/transactions/:id/calculate-vat', requirePerm('tax.calculate'), (req: E2ERequest, res) => {
     try {
@@ -1762,65 +1857,40 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
       const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
 
-      const jCode = String(entity.country_code).toUpperCase();
-      const isCrossBorder = String(tx.counterparty_country).toUpperCase() !== jCode;
-      const isRcm = tx.tax_treatment === 'REVERSE_CHARGE' || (isCrossBorder && tx.direction === 'INBOUND' && (jCode === 'AE' || jCode === 'SA') && tx.tax_treatment !== 'EXEMPT' && tx.tax_treatment !== 'ZERO_RATED');
-
-      let vatRate = 0;
-      let rulePackVersion = 'GENERIC_NON_CERTIFIED';
-      let ruleId = `${jCode}-GENERIC-01`;
-      let citation = 'Pending licensed SME confirmation';
-      const certStatus = jCode === 'AE' || jCode === 'SA' ? 'CERTIFIED_LAUNCH' : 'NON_CERTIFIED_SME_PENDING';
-
-      if (jCode === 'AE') {
-        rulePackVersion = 'AE_FTA_v2026.2';
-        if (tx.tax_treatment === 'ZERO_RATED') {
-          vatRate = 0;
-          ruleId = 'AE-FTA-VAT-ZERO-01';
-          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 45';
-        } else if (tx.tax_treatment === 'EXEMPT' || tx.tax_treatment === 'OUT_OF_SCOPE') {
-          vatRate = 0;
-          ruleId = 'AE-FTA-VAT-EXEMPT-01';
-          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 46';
-        } else if (isRcm) {
-          vatRate = 5;
-          ruleId = 'AE-FTA-VAT-RCM-01';
-          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 48';
-        } else {
-          vatRate = 5;
-          ruleId = 'AE-FTA-VAT-STD-01';
-          citation = 'UAE Federal Decree-Law No. 8 of 2017, Art. 3';
-        }
-      } else if (jCode === 'SA') {
-        rulePackVersion = 'SA_ZATCA_v2026.1';
-        if (tx.tax_treatment === 'ZERO_RATED') {
-          vatRate = 0;
-          ruleId = 'SA-ZATCA-VAT-ZERO-01';
-          citation = 'KSA Unified VAT Implementing Regulations, Art. 32';
-        } else if (tx.tax_treatment === 'EXEMPT' || tx.tax_treatment === 'OUT_OF_SCOPE') {
-          vatRate = 0;
-          ruleId = 'SA-ZATCA-VAT-EXEMPT-01';
-          citation = 'KSA Unified VAT Implementing Regulations, Art. 29';
-        } else if (isRcm) {
-          vatRate = 15;
-          ruleId = 'SA-ZATCA-VAT-IMPORT-01';
-          citation = 'KSA Unified VAT Implementing Regulations, Art. 47';
-        } else {
-          vatRate = 15;
-          ruleId = 'SA-ZATCA-VAT-STD15-01';
-          citation = 'KSA Unified VAT Implementing Regulations, Art. 25';
-        }
-      } else if (jCode === 'BH') {
-        vatRate = 10;
-        rulePackVersion = 'BH_NBR_v2026.1';
-        ruleId = 'BH-NBR-VAT-STD10-01';
-        citation = 'Bahrain Decree-Law No. 48 of 2018';
-      } else if (jCode === 'OM') {
-        vatRate = 5;
-        rulePackVersion = 'OM_OTA_v2026.1';
-        ruleId = 'OM-OTA-VAT-STD05-01';
-        citation = 'Oman Royal Decree No. 121/2020';
+      if (tx.status === 'APPROVED' || tx.status === 'POSTED') {
+        throw { statusCode: 409, code: 'TRANSACTION_LOCKED', message: 'Cannot recalculate VAT on a locked/posted transaction.' };
       }
+      const jCode = String(entity.country_code).toUpperCase();
+      const asOfDate = String(req.body?.asOfDate || tx.transaction_date || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'asOfDate must be YYYY-MM-DD.' };
+      }
+      const isCrossBorder = String(tx.counterparty_country).toUpperCase() !== jCode;
+      const isRcm =
+        tx.tax_treatment === 'REVERSE_CHARGE' ||
+        (isCrossBorder &&
+          tx.direction === 'INBOUND' &&
+          (jCode === 'AE' || jCode === 'SA') &&
+          tx.tax_treatment !== 'EXEMPT' &&
+          tx.tax_treatment !== 'ZERO_RATED' &&
+          tx.tax_treatment !== 'OUT_OF_SCOPE');
+
+      const taxRules = new TaxRuleGovernanceService(store);
+      const resolvedVatRule = taxRules.resolveRule({
+        tenantId: u.tenantId,
+        jurisdiction: jCode,
+        taxType: 'VAT',
+        taxTreatment: tx.tax_treatment,
+        isReverseCharge: isRcm,
+        asOfDate,
+        taxpayerClassification: entity.is_qfzp ? 'QUALIFYING_FREE_ZONE_PERSON' : 'STANDARD_CORPORATE',
+      });
+
+      const vatRate = resolvedVatRule.rate;
+      const rulePackVersion = resolvedVatRule.rulePackVersion;
+      const ruleId = resolvedVatRule.ruleId;
+      const citation = resolvedVatRule.statutoryCitation;
+      const certStatus = resolvedVatRule.certificationStatus;
 
       // Exact integer minor-unit math (half-up rounding)
       const taxableMinor = Number(tx.net_minor);
@@ -1828,12 +1898,22 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const rcmOutputMinor = isRcm ? vatMinor : 0;
       const rcmInputMinor = isRcm ? vatMinor : 0;
 
-      // Cross-border KSA WHT
+      // Cross-border WHT via versioned rule governance
       let whtRate = 0;
-      if (jCode === 'SA' && isCrossBorder && tx.direction === 'INBOUND') {
-        if (tx.category === 'MANAGEMENT_FEES') whtRate = 20;
-        else if (tx.category === 'ROYALTIES_IP') whtRate = 15;
-        else if (tx.category === 'TECHNICAL_SERVICES') whtRate = 5;
+      let resolvedWhtRuleId: string | null = null;
+      if (isCrossBorder && tx.direction === 'INBOUND') {
+        const whtRule = taxRules.resolveRule({
+          tenantId: u.tenantId,
+          jurisdiction: jCode,
+          taxType: 'WHT',
+          category: tx.category,
+          asOfDate,
+          requireCertifiedInProd: false,
+        });
+        if (whtRule.id) {
+          whtRate = whtRule.rate;
+          resolvedWhtRuleId = whtRule.ruleId;
+        }
       }
       const whtMinor = Math.round((taxableMinor * Math.round(whtRate * 100)) / 10000);
 
@@ -1843,10 +1923,20 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const calcId = `calc-${crypto.randomUUID()}`;
       const breakdown = {
         jurisdiction: jCode,
+        asOfDate,
         rulePackVersion,
         ruleId,
+        ruleVersion: resolvedVatRule.version,
+        effectiveFrom: resolvedVatRule.effectiveFrom,
         statutoryCitation: citation,
+        officialSource: resolvedVatRule.officialSource,
         certificationStatus: certStatus,
+        adviserApprovalStatus: resolvedVatRule.adviserApprovalStatus,
+        productionReleased: resolvedVatRule.productionReleased,
+        taxpayerClassification: resolvedVatRule.taxpayerClassification,
+        formula: isRcm
+          ? 'vatMinor = round(taxableMinor * rateBps / 10000); rcmOutput = rcmInput = vatMinor; netPayable = taxableMinor - whtMinor'
+          : 'vatMinor = round(taxableMinor * rateBps / 10000); netPayable = taxableMinor + vatMinor - whtMinor',
         taxableBase: minorToDecimalString(taxableMinor, tx.currency),
         vatRate,
         vatAmount: minorToDecimalString(vatMinor, tx.currency),
@@ -1854,6 +1944,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         rcmOutputVat: minorToDecimalString(rcmOutputMinor, tx.currency),
         rcmInputVat: minorToDecimalString(rcmInputMinor, tx.currency),
         whtRate,
+        whtRuleId: resolvedWhtRuleId,
         whtAmount: minorToDecimalString(whtMinor, tx.currency),
         netPayableToSupplier: minorToDecimalString(netPayableMinor, tx.currency),
         currency: tx.currency,
@@ -1879,7 +1970,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
       store.db.prepare(`UPDATE e2e_transactions SET status = 'PRECHECKED', updated_at = ? WHERE id = ? AND tenant_id = ?`).run(now, tx.id, u.tenantId);
       store.linkEvidence(u.tenantId, tx.id, 'TRANSACTION', tx.id, 'TAX_CALCULATION', calcId, calcHash);
-      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_CALCULATION_EXECUTED', 'TAX_CALCULATION', calcId, { ruleId, rulePackVersion, vatAmount: breakdown.vatAmount, isRcm, whtAmount: breakdown.whtAmount, calcHash });
+      store.appendAudit(u.tenantId, u.id, u.role, 'TAX_CALCULATION_EXECUTED', 'TAX_CALCULATION', calcId, { ruleId, rulePackVersion, vatAmount: breakdown.vatAmount, isRcm, whtAmount: breakdown.whtAmount, calcHash, adviserApprovalStatus: resolvedVatRule.adviserApprovalStatus });
 
       res.status(201).json({ success: true, data: { id: calcId, calculationHash: calcHash, ...breakdown } });
     } catch (err) {
@@ -1908,6 +1999,24 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
       const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
 
+      // Prevent duplicate active journal entries for the same transaction unless explicitly allowed
+      if (!req.body?.allowMultiple) {
+        const existingJe = store.db
+          .prepare(
+            `SELECT id, entry_number, status FROM e2e_journal_entries
+             WHERE tenant_id = ? AND transaction_id = ? AND status IN ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'POSTED')
+             LIMIT 1`
+          )
+          .get(u.tenantId, tx.id) as any;
+        if (existingJe) {
+          throw {
+            statusCode: 409,
+            code: 'DUPLICATE_JOURNAL_ENTRY',
+            message: `Transaction already has an active journal entry (${existingJe.entry_number}, status=${existingJe.status}).`,
+          };
+        }
+      }
+
       if (tx.currency !== entity.base_currency && !req.body?.fxRate) {
         throw { statusCode: 400, code: 'MISSING_FX_RATE', message: `Transaction currency '${tx.currency}' differs from entity currency '${entity.base_currency}'. Explicit fxRate required.` };
       }
@@ -1924,7 +2033,7 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (fallbackPeriod.status !== 'OPEN') throw { statusCode: 409, code: 'PERIOD_CLOSED', message: `Accounting period '${fallbackPeriod.period_code}' is ${fallbackPeriod.status}.` };
 
       const calc = store.db
-        .prepare(`SELECT * FROM e2e_tax_calculations WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`)
+        .prepare(`SELECT * FROM e2e_tax_calculations WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 1`)
         .get(tx.id, u.tenantId) as any;
 
       const netMinor = Number(tx.net_minor);
@@ -1943,13 +2052,25 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const lines: Array<{ account: any; desc: string; debitMinor: number; creditMinor: number; taxCode: string }> = [];
 
       if (Array.isArray(req.body?.customLines) && req.body.customLines.length >= 2) {
-        for (const cl of req.body.customLines) {
+        for (let idx = 0; idx < req.body.customLines.length; idx++) {
+          const cl = req.body.customLines[idx];
           const acc = accLookup(String(cl.accountCode));
+          const debitMinor = decimalToMinor(cl.debit || 0, tx.currency);
+          const creditMinor = decimalToMinor(cl.credit || 0, tx.currency);
+          if (debitMinor < 0 || creditMinor < 0) {
+            throw { statusCode: 400, code: 'VALIDATION_ERROR', message: `Line ${idx + 1}: debit and credit cannot be negative.` };
+          }
+          if (debitMinor > 0 && creditMinor > 0) {
+            throw { statusCode: 400, code: 'DOUBLE_ENTRY_VIOLATION', message: `Line ${idx + 1}: a single journal line cannot carry both debit and credit.` };
+          }
+          if (debitMinor === 0 && creditMinor === 0) {
+            throw { statusCode: 400, code: 'DOUBLE_ENTRY_VIOLATION', message: `Line ${idx + 1}: debit or credit must be greater than zero.` };
+          }
           lines.push({
             account: acc,
             desc: String(cl.description || tx.reference),
-            debitMinor: decimalToMinor(cl.debit || 0, tx.currency),
-            creditMinor: decimalToMinor(cl.credit || 0, tx.currency),
+            debitMinor,
+            creditMinor,
             taxCode: String(cl.taxCode || tx.tax_treatment),
           });
         }
@@ -2167,6 +2288,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const risk = store.db.prepare(`SELECT * FROM e2e_tax_risks WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!risk) throw { statusCode: 404, code: 'RISK_NOT_FOUND', message: 'Risk not found.' };
       store.assertEntityAccess(u.tenantId, u.id, risk.legal_entity_id);
+      if (risk.status === 'RESOLVED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Risk is already RESOLVED.' };
+      }
       const note = String(req.body?.resolutionNote || '').trim();
       if (!note) throw { statusCode: 400, code: 'NOTES_REQUIRED', message: 'Resolution note is required.' };
       const now = new Date().toISOString();
@@ -2213,6 +2337,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       if (!tx) throw { statusCode: 404, code: 'TRANSACTION_NOT_FOUND', message: 'Transaction not found.' };
       store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
 
+      if (tx.status === 'POSTED') {
+        throw { statusCode: 409, code: 'ALREADY_POSTED', message: 'Posted transactions cannot be resubmitted for approval.' };
+      }
+      const existingPending = store.db
+        .prepare(`SELECT id FROM e2e_workflows WHERE transaction_id = ? AND tenant_id = ? AND status = 'PENDING_APPROVAL' LIMIT 1`)
+        .get(tx.id, u.tenantId) as { id: string } | undefined;
+      if (existingPending) {
+        throw { statusCode: 409, code: 'ALREADY_SUBMITTED', message: 'A pending approval workflow already exists for this transaction.' };
+      }
       const je = store.db.prepare(`SELECT * FROM e2e_journal_entries WHERE transaction_id = ? AND tenant_id = ? ORDER BY created_at DESC LIMIT 1`).get(tx.id, u.tenantId) as any;
       if (!je) throw { statusCode: 400, code: 'DRAFT_JE_REQUIRED', message: 'Create a balanced draft journal entry before submitting for approval.' };
 
@@ -2282,6 +2415,14 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             };
           }
         }
+        if (je) {
+          const totals = store.db
+            .prepare(`SELECT COALESCE(SUM(debit_minor), 0) AS dr, COALESCE(SUM(credit_minor), 0) AS cr FROM e2e_journal_lines WHERE journal_entry_id = ?`)
+            .get(je.id) as { dr: number; cr: number };
+          if (Number(totals.dr) <= 0 || Number(totals.dr) !== Number(totals.cr)) {
+            throw { statusCode: 409, code: 'UNBALANCED_JOURNAL', message: 'Cannot post an unbalanced or zero-value journal entry.' };
+          }
+        }
       }
 
       const now = new Date().toISOString();
@@ -2336,7 +2477,16 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
   router.get('/reports', requirePerm('report.read'), (req: E2ERequest, res) => {
     const u = req.e2eUser!;
     const rows = store.db.prepare(`SELECT * FROM e2e_reports WHERE tenant_id = ? ORDER BY created_at DESC`).all(u.tenantId) as any[];
-    res.json({ success: true, data: rows });
+    const visible = rows.filter((r) => {
+      if (!r.legal_entity_id) return true;
+      try {
+        store.assertEntityAccess(u.tenantId, u.id, r.legal_entity_id);
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    res.json({ success: true, data: visible });
   });
 
   router.post('/reports/generate', requirePerm('report.generate'), (req: E2ERequest, res) => {
@@ -2387,7 +2537,15 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           debit: minorToDecimalString(Number(r.debit_minor), cur),
           credit: minorToDecimalString(Number(r.credit_minor), cur),
         }));
-        summary = { currency: cur, isBalanced: true, totalDebit: minorToDecimalString(totalDr, cur), totalCredit: minorToDecimalString(totalCr, cur), rows };
+        summary = {
+          currency: cur,
+          postedLineCount: postedLines.length,
+          isBalanced: postedLines.length > 0 ? totalDr === totalCr : null,
+          status: postedLines.length > 0 ? (totalDr === totalCr ? 'BALANCED' : 'UNBALANCED') : 'NO_DATA',
+          totalDebit: minorToDecimalString(totalDr, cur),
+          totalCredit: minorToDecimalString(totalCr, cur),
+          rows,
+        };
         csvRows = [['Account Code', 'Account Name', 'Type', `Debit (${cur})`, `Credit (${cur})`].map(csvCell).join(',')];
         for (const row of rows) {
           csvRows.push([row.accountCode, row.accountName, row.accountType, row.debit, row.credit].map(csvCell).join(','));
@@ -2430,7 +2588,8 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           equity: minorToDecimalString(equity, cur),
           currentPeriodNetIncome: minorToDecimalString(netIncome, cur),
           liabilitiesAndEquity: minorToDecimalString(liabilities + eqTotal, cur),
-          isBalanced: assets === liabilities + eqTotal,
+          isBalanced: postedLines.length > 0 ? assets === liabilities + eqTotal : null,
+          status: postedLines.length > 0 ? (assets === liabilities + eqTotal ? 'BALANCED' : 'UNBALANCED') : 'NO_DATA',
         };
         csvRows = [
           ['Line', `Amount (${cur})`].map(csvCell).join(','),
@@ -2444,7 +2603,14 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             `SELECT tc.*, t.direction, t.tax_treatment
              FROM e2e_tax_calculations tc
              JOIN e2e_transactions t ON t.id = tc.transaction_id
-             WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'`
+             WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'
+               AND tc.id = (
+                 SELECT tc2.id
+                 FROM e2e_tax_calculations tc2
+                 WHERE tc2.tenant_id = tc.tenant_id AND tc2.transaction_id = tc.transaction_id
+                 ORDER BY tc2.created_at DESC, tc2.rowid DESC
+                 LIMIT 1
+               )`
           )
           .all(u.tenantId, legalEntityId) as any[];
 
@@ -2744,7 +2910,14 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
                       tc.vat_minor, tc.rcm_output_minor, tc.wht_minor
                FROM e2e_tax_calculations tc
                JOIN e2e_transactions t ON t.id = tc.transaction_id AND t.tenant_id = tc.tenant_id
-               WHERE tc.tenant_id = ? AND tc.legal_entity_id IN (${ph})`
+               WHERE tc.tenant_id = ? AND tc.legal_entity_id IN (${ph})
+                 AND tc.id = (
+                   SELECT tc2.id
+                   FROM e2e_tax_calculations tc2
+                   WHERE tc2.tenant_id = tc.tenant_id AND tc2.transaction_id = tc.transaction_id
+                   ORDER BY tc2.created_at DESC, tc2.rowid DESC
+                   LIMIT 1
+                 )`
             )
             .all(...scopeArgs) as any[];
 
@@ -2852,70 +3025,34 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
         }
       }
 
-      // Optional GL vs Tax Engine Reconciliation for selected entity (requires report.read)
+      // Authoritative GL vs Tax Engine Reconciliation delegated to FinancialSummaryService
+      const finSummarySvc = new FinancialSummaryService(store);
       let reconciliation: {
         legalEntityId: string;
         currency: string;
-        status: 'RECONCILED' | 'VARIANCE_DETECTED';
+        status: 'NO_DATA' | 'RECONCILED' | 'VARIANCE_DETECTED';
         glNetVat: string;
         taxEngineNetVat: string;
         vatVariance: string;
         whtVariance: string;
-        balanced: boolean;
+        balanced: boolean | null;
+        reconciled: boolean;
       } | null = null;
 
       const reconEntity = explicitEntity || (scopedEntities.length === 1 ? scopedEntities[0] : null);
       if (reconEntity && canReadReports) {
         const cur = String(reconEntity.base_currency || 'AED').toUpperCase();
-        const glTaxRows = store.db
-          .prepare(
-            `SELECT jl.account_code, SUM(jl.debit_minor) AS dr, SUM(jl.credit_minor) AS cr
-             FROM e2e_journal_lines jl
-             JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id AND je.tenant_id = jl.tenant_id
-             WHERE je.tenant_id = ? AND je.legal_entity_id = ? AND je.status = 'POSTED'
-               AND jl.account_code IN ('1200', '2100', '2150')
-             GROUP BY jl.account_code`
-          )
-          .all(u.tenantId, reconEntity.id) as any[];
-        const map: Record<string, { dr: number; cr: number }> = {};
-        for (const r of glTaxRows) map[r.account_code] = { dr: Number(r.dr || 0), cr: Number(r.cr || 0) };
-
-        const glInputVat = (map['1200']?.dr || 0) - (map['1200']?.cr || 0);
-        const glOutputVat = (map['2100']?.cr || 0) - (map['2100']?.dr || 0);
-        const glWhtPayable = (map['2150']?.cr || 0) - (map['2150']?.dr || 0);
-        const glNetVat = glOutputVat - glInputVat;
-
-        const calcSum = store.db
-          .prepare(
-            `SELECT
-               SUM(CASE WHEN t.direction = 'OUTBOUND' THEN tc.vat_minor ELSE 0 END) AS std_out,
-               SUM(tc.rcm_output_minor) AS rcm_out,
-               SUM(CASE WHEN t.direction = 'INBOUND' AND tc.is_reverse_charge = 0 THEN tc.vat_minor ELSE 0 END) AS dom_in,
-               SUM(tc.rcm_input_minor) AS rcm_in,
-               SUM(tc.wht_minor) AS wht_total
-             FROM e2e_tax_calculations tc
-             JOIN e2e_transactions t ON t.id = tc.transaction_id AND t.tenant_id = tc.tenant_id
-             WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'`
-          )
-          .get(u.tenantId, reconEntity.id) as any;
-
-        const calcOutVat = Number(calcSum?.std_out || 0) + Number(calcSum?.rcm_out || 0);
-        const calcInVat = Number(calcSum?.dom_in || 0) + Number(calcSum?.rcm_in || 0);
-        const calcNetVat = calcOutVat - calcInVat;
-        const calcWht = Number(calcSum?.wht_total || 0);
-        const vatVariance = glNetVat - calcNetVat;
-        const whtVariance = glWhtPayable - calcWht;
-        const balanced = vatVariance === 0 && whtVariance === 0;
-
+        const r = finSummarySvc.computeEntityReconciliation(u.tenantId, reconEntity.id, cur);
         reconciliation = {
-          legalEntityId: reconEntity.id,
-          currency: cur,
-          status: balanced ? 'RECONCILED' : 'VARIANCE_DETECTED',
-          glNetVat: minorToDecimalString(glNetVat, cur),
-          taxEngineNetVat: minorToDecimalString(calcNetVat, cur),
-          vatVariance: minorToDecimalString(vatVariance, cur),
-          whtVariance: minorToDecimalString(whtVariance, cur),
-          balanced,
+          legalEntityId: r.legalEntityId,
+          currency: r.currency,
+          status: r.status,
+          glNetVat: r.gl.netVatPosition,
+          taxEngineNetVat: r.taxEngine.netVatPosition,
+          vatVariance: r.variance.vatVariance,
+          whtVariance: r.variance.whtVariance,
+          balanced: r.balanced,
+          reconciled: r.reconciled,
         };
       }
 
@@ -2950,7 +3087,14 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       const activeClientsCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_clients WHERE tenant_id = ? AND lifecycle_stage != 'ARCHIVED'`).get(u.tenantId) as any)?.cnt ?? 0;
       const activeEngagementsCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_engagements WHERE tenant_id = ? AND status IN ('ACTIVE','IN_REVIEW')`).get(u.tenantId) as any)?.cnt ?? 0;
       const approvedMinutes = (store.db.prepare(`SELECT COALESCE(SUM(minutes), 0) AS mins FROM e2e_timesheets WHERE tenant_id = ? AND status = 'APPROVED'`).get(u.tenantId) as any)?.mins ?? 0;
+      const practiceByCurrencyRows = store.db
+        .prepare(
+          `SELECT currency_code, COALESCE(SUM(total_minor), 0) AS billed, COALESCE(SUM(paid_minor), 0) AS collected
+           FROM e2e_consultancy_invoices WHERE tenant_id = ? AND status != 'VOID' GROUP BY currency_code`
+        )
+        .all(u.tenantId) as Array<{ currency_code: string; billed: number; collected: number }>;
       const practiceFin = store.db.prepare(`SELECT COALESCE(SUM(total_minor), 0) AS billed, COALESCE(SUM(paid_minor), 0) AS collected FROM e2e_consultancy_invoices WHERE tenant_id = ? AND status != 'VOID'`).get(u.tenantId) as any;
+      const isSinglePracticeCurrency = practiceByCurrencyRows.length <= 1;
       const activeUsersCount = (store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_memberships WHERE tenant_id = ? AND is_active = 1`).get(u.tenantId) as any)?.cnt ?? 0;
       const tenantMeta = store.db.prepare(`SELECT operating_model, subscription_tier, status FROM e2e_tenants WHERE id = ?`).get(u.tenantId) as any;
 
@@ -2988,8 +3132,13 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
             activeClientsCount: Number(activeClientsCount),
             activeEngagementsCount: Number(activeEngagementsCount),
             approvedTimesheetHours: Number((Number(approvedMinutes) / 60).toFixed(2)),
-            practiceBilledMinor: Number(practiceFin?.billed || 0),
-            practiceCollectedMinor: Number(practiceFin?.collected || 0),
+            practiceBilledMinor: isSinglePracticeCurrency ? Number(practiceFin?.billed || 0) : null,
+            practiceCollectedMinor: isSinglePracticeCurrency ? Number(practiceFin?.collected || 0) : null,
+            practiceByCurrency: practiceByCurrencyRows.map((p) => ({
+              currency: p.currency_code,
+              billedMinor: Number(p.billed || 0),
+              collectedMinor: Number(p.collected || 0),
+            })),
           },
           tenantMetrics: {
             operatingModel: tenantMeta?.operating_model || 'SELF_SERVICE_CORPORATE',
@@ -3007,6 +3156,28 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
           unavailableMetrics,
         },
       });
+    } catch (err) {
+      handleError(res, err);
+    }
+  });
+
+  // =========================================================================
+  // UNIFIED AUTHORITATIVE FINANCIAL SUMMARY API (P01-02 Single Source of Truth)
+  // =========================================================================
+  router.get('/financial-summary', requireE2EAuth, (req: E2ERequest, res) => {
+    try {
+      const u = req.e2eUser!;
+      const finService = new FinancialSummaryService(store);
+      const summary = finService.getUnifiedSummary({
+        tenantId: u.tenantId,
+        userId: u.id,
+        permissions: u.permissions,
+        legalEntityId: typeof req.query.legalEntityId === 'string' ? req.query.legalEntityId : null,
+        periodId: typeof req.query.periodId === 'string' ? req.query.periodId : null,
+        periodCode: typeof req.query.periodCode === 'string' ? req.query.periodCode : null,
+        jurisdiction: typeof req.query.jurisdiction === 'string' ? req.query.jurisdiction : null,
+      });
+      res.json({ success: true, data: summary });
     } catch (err) {
       handleError(res, err);
     }

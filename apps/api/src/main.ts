@@ -36,6 +36,8 @@ import { correlationIdMiddleware } from './common/middleware/correlation-id.midd
 import { requestTraceMiddleware } from './common/middleware/request-trace.middleware';
 import { createAuthRateLimiter } from './common/middleware/auth-rate-limit.middleware';
 import { createE2ERouter } from './modules/e2e/e2e.router';
+import { buildSecurityCapabilities, isScenarioModelerEnabled } from './modules/security/securityCapabilities';
+import { SqlitePlatformStore } from './persistence/SqlitePlatformStore';
 
 export const API_V1_MODULES = [
   { name: 'Authentication', path: '/api/v1/auth', controller: AuthController },
@@ -170,6 +172,37 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   // Authenticated Auth Endpoints
   v1Router.get('/auth/me', AuthController.me);
   v1Router.post('/auth/mfa/enroll', AuthController.enrollMfa);
+
+  // Authoritative Security Capabilities Registry (P00-03 — auth required)
+  v1Router.get('/security/capabilities', (req: Request, res: Response) => {
+    const authCtx = (req as any).authContext || (req as any).user;
+    let store: SqlitePlatformStore | null = null;
+    try {
+      store = SqlitePlatformStore.getInstance();
+    } catch {
+      store = null;
+    }
+    const snapshot = buildSecurityCapabilities(store, {
+      tenantId: authCtx?.tenantId,
+      userId: authCtx?.userId || authCtx?.id,
+    });
+    res.json({ success: true, data: snapshot });
+  });
+
+  // Block Scenario Modeler routes unless explicitly enabled (P00-08)
+  v1Router.use('/scenarios', (_req: Request, res: Response, next: express.NextFunction) => {
+    if (!isScenarioModelerEnabled()) {
+      return res.status(403).json({
+        success: false,
+        error: {
+          code: 'SCENARIO_MODELER_DISABLED',
+          message: 'Scenario Modeler is unavailable pending tax-rule verification.',
+          statusCode: 403,
+        },
+      });
+    }
+    return next();
+  });
 
   // Workspaces (Section 37)
   v1Router.get('/workspaces', WorkspacesController.getCurrentWorkspace);

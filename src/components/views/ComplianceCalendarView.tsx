@@ -82,8 +82,13 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
           authorityName: o.jurisdiction,
           portalName: 'Authority Portal',
           filingReference: o.filing_reference || undefined,
-          estimatedLiabilityAmount: Number(o.estimated_liability_amount || 0),
-          currency: String(o.currency || 'AED'),
+          estimatedLiabilityAmount:
+            o.paymentAmountDecimal !== null && o.paymentAmountDecimal !== undefined && o.paymentAmountDecimal !== '' && Number.isFinite(Number(o.paymentAmountDecimal))
+              ? Number(o.paymentAmountDecimal)
+              : o.estimated_liability_amount !== null && o.estimated_liability_amount !== undefined && Number.isFinite(Number(o.estimated_liability_amount))
+                ? Number(o.estimated_liability_amount)
+                : null,
+          currency: typeof o.currency === 'string' && o.currency.trim() ? o.currency.trim().toUpperCase() : null,
         }));
         setLiveObligations(mapped);
       }
@@ -100,13 +105,24 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
   const summary = useMemo(() => {
     if (isAuthenticated) {
       const filtered = liveObligations.filter((o) => selectedCountry === 'ALL' || o.jurisdiction === selectedCountry);
+      const totalsByCurrency: Record<string, number> = {};
+      for (const o of filtered) {
+        if (o.estimatedLiabilityAmount === null || o.estimatedLiabilityAmount === undefined) continue;
+        if (!Number.isFinite(o.estimatedLiabilityAmount)) continue;
+        const code = (o.currency || '').trim().toUpperCase();
+        if (!code) continue;
+        totalsByCurrency[code] = (totalsByCurrency[code] || 0) + o.estimatedLiabilityAmount;
+      }
+      const currencies = Object.keys(totalsByCurrency);
+      const singleCurrency = currencies.length === 1 ? currencies[0] : null;
       return {
         totalObligations: filtered.length,
         filedCount: filtered.filter((o) => o.status === 'FILED').length,
         dueWithin7DaysCount: filtered.filter((o) => o.daysRemaining >= 0 && o.daysRemaining <= 7 && o.status !== 'FILED').length,
         overdueCount: filtered.filter((o) => o.status === 'OVERDUE').length,
-        totalEstimatedLiability: filtered.reduce((acc, o) => acc + (o.estimatedLiabilityAmount || 0), 0),
-        currency: filtered[0]?.currency || undefined,
+        totalEstimatedLiability: singleCurrency ? totalsByCurrency[singleCurrency] : null,
+        totalsByCurrency,
+        currency: singleCurrency,
         obligations: filtered,
       };
     }
@@ -116,8 +132,17 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
   }, [isAuthenticated, liveObligations, selectedCountry, activeFilingTask]);
 
   const mobileView = useMemo(() => {
+    if (isAuthenticated) {
+      const scoped = liveObligations.filter((o) => selectedCountry === 'ALL' || o.jurisdiction === selectedCountry);
+      return {
+        today: scoped.filter((o) => o.daysRemaining <= 0 && o.status !== 'FILED'),
+        thisWeek: scoped.filter((o) => o.daysRemaining <= 7 && o.status !== 'FILED'),
+        thisMonth: scoped.filter((o) => o.daysRemaining <= 30 && o.status !== 'FILED'),
+        upcoming: scoped.filter((o) => o.daysRemaining > 30 || o.status === 'FILED'),
+      };
+    }
     return complianceService.getMobileCalendarView(selectedCountry === 'ALL' ? 'ALL' : (selectedCountry as GCCJurisdiction));
-  }, [selectedCountry, activeFilingTask]);
+  }, [isAuthenticated, liveObligations, selectedCountry, activeFilingTask]);
 
   const displayedObligations = useMemo(() => {
     if (activeViewMode === 'MOBILE_TIMELINE') {
@@ -285,16 +310,40 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
 
         <div className="px-4 py-3.5">
           <div className="text-[11px] text-[var(--color-text-muted)] font-medium">{isArabic ? 'إقرارات متأخرة' : 'Overdue filings'}</div>
-          <div className="font-display text-lg font-semibold tabular-nums text-[var(--status-success-fg)] mt-1">{summary.overdueCount}</div>
-          <div className="text-[11px] text-[var(--status-success-fg)] mt-0.5">On-time record</div>
+          <div
+            className={`font-display text-lg font-semibold tabular-nums mt-1 ${
+              summary.overdueCount > 0 ? 'text-[var(--status-critical-fg)]' : 'text-[var(--color-text-primary)]'
+            }`}
+          >
+            {summary.overdueCount}
+          </div>
+          <div
+            className={`text-[11px] mt-0.5 ${
+              summary.overdueCount > 0 ? 'text-[var(--status-critical-fg)]' : 'text-[var(--color-text-muted)]'
+            }`}
+          >
+            {summary.overdueCount > 0
+              ? isArabic ? 'يتطلب إجراءً فورياً' : 'Immediate action required'
+              : isArabic ? 'لا توجد إقرارات متأخرة' : 'No overdue filings'}
+          </div>
         </div>
 
         <div className="px-4 py-3.5">
           <div className="text-[11px] text-[var(--color-text-muted)] font-medium">{isArabic ? 'الالتزام المالي المقدر' : 'Estimated tax due'}</div>
-          <div className="font-display text-lg font-semibold tabular-nums financial-isolate text-[var(--color-accent-primary)] mt-1">
-            {summary.totalEstimatedLiability != null ? summary.totalEstimatedLiability.toLocaleString() : '—'}
+          <div className="font-display text-sm font-semibold tabular-nums financial-isolate text-[var(--color-accent-primary)] mt-1">
+            {summary.totalEstimatedLiability !== null && summary.currency
+              ? `${summary.totalEstimatedLiability.toLocaleString()} ${summary.currency}`
+              : Object.keys(summary.totalsByCurrency || {}).length > 0
+                ? Object.entries(summary.totalsByCurrency)
+                    .map(([ccy, amt]) => `${amt.toLocaleString()} ${ccy}`)
+                    .join(' · ')
+                : '—'}
           </div>
-          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">Consolidated base</div>
+          <div className="text-[11px] text-[var(--color-text-muted)] mt-0.5">
+            {Object.keys(summary.totalsByCurrency || {}).length > 1
+              ? isArabic ? 'مجمّع حسب العملة (دون تحويل)' : 'Grouped by currency (no FX sum)'
+              : summary.currency || (isArabic ? 'غير محدد' : 'Not provided')}
+          </div>
         </div>
       </div>
 
@@ -368,25 +417,34 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
                   <span>•</span>
                   <span>Entity: <strong className="text-[var(--color-text-primary)]">{item.entityName}</strong></span>
                   <span>•</span>
-                  <span>Estimated: <strong className="text-[var(--color-accent-primary)]">{item.estimatedLiabilityAmount.toLocaleString()} {item.currency}</strong></span>
+                  <span>
+                    Estimated:{' '}
+                    <strong className="text-[var(--color-accent-primary)]">
+                      {item.estimatedLiabilityAmount === null || item.estimatedLiabilityAmount === undefined
+                        ? isArabic ? 'غير محدد' : 'Not provided'
+                        : `${item.estimatedLiabilityAmount.toLocaleString()}${item.currency ? ` ${item.currency}` : ''}`}
+                    </strong>
+                  </span>
                 </div>
 
                 {/* Reminder Intervals */}
-                <div className="flex items-center gap-1.5 pt-1">
-                  <span className="text-[10px] text-[var(--color-text-muted)] font-mono">Reminders:</span>
-                  {item.reminderMilestonesDays.map((d) => (
-                    <span
-                      key={d}
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                        item.daysRemaining <= d
-                          ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] font-semibold border border-[var(--status-warning-border)]'
-                          : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]'
-                      }`}
-                    >
-                      {d}d
-                    </span>
-                  ))}
-                </div>
+                {(item.reminderMilestonesDays || []).length > 0 && (
+                  <div className="flex items-center gap-1.5 pt-1">
+                    <span className="text-[10px] text-[var(--color-text-muted)] font-mono">Reminders:</span>
+                    {(item.reminderMilestonesDays || []).map((d) => (
+                      <span
+                        key={d}
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                          item.daysRemaining <= d
+                            ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] font-semibold border border-[var(--status-warning-border)]'
+                            : 'bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)]'
+                        }`}
+                      >
+                        {d}d
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Action Column */}
@@ -394,21 +452,37 @@ export const ComplianceCalendarView: React.FC<ComplianceCalendarViewProps> = ({
                 <div className="text-start lg:text-end">
                   <div className="text-[11px] text-[var(--color-text-muted)] font-medium">Statutory deadline</div>
                   <div className="font-mono font-semibold text-sm text-[var(--color-text-primary)]">{item.statutoryDeadline}</div>
-                  <div className="text-[11px] font-medium font-mono text-[var(--status-warning-fg)] mt-0.5">
-                    {item.daysRemaining > 0 ? `${item.daysRemaining} days remaining` : 'Due today'}
+                  <div
+                    className={`text-[11px] font-medium font-mono mt-0.5 ${
+                      item.status === 'FILED'
+                        ? 'text-[var(--status-success-fg)]'
+                        : item.daysRemaining < 0
+                          ? 'text-[var(--status-critical-fg)]'
+                          : 'text-[var(--status-warning-fg)]'
+                    }`}
+                  >
+                    {item.status === 'FILED'
+                      ? isArabic ? 'تم التقديم' : 'Filed'
+                      : item.daysRemaining < 0
+                        ? `Overdue by ${Math.abs(item.daysRemaining)} day${Math.abs(item.daysRemaining) === 1 ? '' : 's'}`
+                        : item.daysRemaining === 0
+                          ? isArabic ? 'مستحق اليوم' : 'Due today'
+                          : `${item.daysRemaining} days remaining`}
                   </div>
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <a
-                    href={item.authorityPortalUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="h-8 px-2.5 rounded-[var(--radius-standard)] border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] text-xs font-medium flex items-center gap-1 transition-colors"
-                  >
-                    <span>Portal</span>
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
+                  {item.authorityPortalUrl && (
+                    <a
+                      href={item.authorityPortalUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="h-8 px-2.5 rounded-[var(--radius-standard)] border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-[var(--color-text-secondary)] text-xs font-medium flex items-center gap-1 transition-colors"
+                    >
+                      <span>Portal</span>
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
 
                   {item.status === 'FILED' ? (
                     <StatusBadge

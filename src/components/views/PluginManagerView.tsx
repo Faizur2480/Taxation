@@ -73,7 +73,7 @@ interface PluginManagerViewProps {
 
 export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLang }) => {
   const isArabic = currentLang === 'ar';
-  const { authToken, isAuthenticated, workspace } = useWorkspace();
+  const { apiFetch, isAuthenticated, workspace } = useWorkspace();
   const canManage = isAuthenticated && (workspace.permissions.includes('integration.manage' as any) || workspace.role === 'SUPER_ADMIN' || workspace.role === 'TAX_DIRECTOR' || workspace.role === 'COMPANY_ADMIN');
 
   const [plugins, setPlugins] = useState<PluginItem[]>([]);
@@ -86,22 +86,14 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
   const [editingPlugin, setEditingPlugin] = useState<PluginItem | null>(null);
   const [configDraft, setConfigDraft] = useState<Record<string, string>>({});
 
-  const authHeaders = useCallback(
-    () => ({
-      'Content-Type': 'application/json',
-      ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
-    }),
-    [authToken]
-  );
-
   const loadData = useCallback(async () => {
-    if (!authToken) return;
+    if (!isAuthenticated) return;
     setLoading(true);
     setError(null);
     try {
       const [plugRes, logRes] = await Promise.all([
-        fetch('/api/v1/e2e/integrations/plugins', { headers: authHeaders() }),
-        fetch('/api/v1/e2e/integrations/sync-logs?limit=20', { headers: authHeaders() }),
+        apiFetch('/api/v1/e2e/integrations/plugins'),
+        apiFetch('/api/v1/e2e/integrations/sync-logs?limit=20'),
       ]);
       const plugBody = await plugRes.json().catch(() => null);
       const logBody = await logRes.json().catch(() => null);
@@ -117,7 +109,7 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     } finally {
       setLoading(false);
     }
-  }, [authToken, authHeaders, isArabic]);
+  }, [isAuthenticated, apiFetch, isArabic]);
 
   useEffect(() => {
     void loadData();
@@ -128,9 +120,9 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/install`, {
+      const res = await apiFetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/install`, {
         method: 'POST',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ config: {} }),
       });
       const body = await res.json().catch(() => null);
@@ -149,9 +141,9 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/status`, {
+      const res = await apiFetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/status`, {
         method: 'POST',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: target }),
       });
       const body = await res.json().catch(() => null);
@@ -175,9 +167,9 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     setNotice(null);
     try {
       const jurisdiction = plugin.supportedJurisdictions[0] || 'AE';
-      const res = await fetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/sync`, {
+      const res = await apiFetch(`/api/v1/e2e/integrations/plugins/${plugin.id}/sync`, {
         method: 'POST',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ jurisdiction }),
       });
       const body = await res.json().catch(() => null);
@@ -200,9 +192,8 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/v1/e2e/integrations/plugins/${plugin.id}`, {
+      const res = await apiFetch(`/api/v1/e2e/integrations/plugins/${plugin.id}`, {
         method: 'DELETE',
-        headers: authHeaders(),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) throw new Error(body?.error?.message || 'Uninstall failed.');
@@ -227,9 +218,9 @@ export const PluginManagerView: React.FC<PluginManagerViewProps> = ({ currentLan
     setError(null);
     setNotice(null);
     try {
-      const res = await fetch(`/api/v1/e2e/integrations/plugins/${editingPlugin.id}/config`, {
+      const res = await apiFetch(`/api/v1/e2e/integrations/plugins/${editingPlugin.id}/config`, {
         method: 'PATCH',
-        headers: authHeaders(),
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ config: configDraft }),
       });
       const body = await res.json().catch(() => null);

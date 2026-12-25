@@ -981,6 +981,7 @@ const PersistedTaxAssessmentBar: React.FC<{
     if (!selectedEntity?.id) return;
     setBusy(true);
     setMsg(null);
+    setErr(null);
     try {
       const createRes = await apiFetch('/api/v1/e2e/tax-assessments', {
         method: 'POST',
@@ -989,15 +990,20 @@ const PersistedTaxAssessmentBar: React.FC<{
       });
       const created = await createRes.json().catch(() => null);
       if (!createRes.ok || !created?.success) {
-        setMsg(created?.error?.message || 'Failed to create assessment.');
+        setErr(created?.error?.message || 'Failed to create assessment.');
         return;
       }
       const asmId = created.data.id;
-      await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/collect-data`, {
+      const collectRes = await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/collect-data`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ taxableAmount: Number(taxableAmount), deductibleInputTax: 0, currency }),
       });
+      const collectBody = await collectRes.json().catch(() => null);
+      if (!collectRes.ok || !collectBody?.success) {
+        setErr(collectBody?.error?.message || 'Failed to collect tax assessment input data.');
+        return;
+      }
       const calcRes = await apiFetch(`/api/v1/e2e/tax-assessments/${asmId}/calculate`, { method: 'POST' });
       const calcBody = await calcRes.json().catch(() => null);
       if (calcRes.ok && calcBody?.success) {
@@ -1005,6 +1011,8 @@ const PersistedTaxAssessmentBar: React.FC<{
           `Persisted ${taxType} assessment (${calcBody.data.ruleVersion}): Net Payable ${calcBody.data.calculationResult.netTaxPayableFormatted} ${currency}`
         );
         await loadAssessments();
+      } else {
+        setErr(calcBody?.error?.message || 'Failed to execute deterministic tax calculation.');
       }
     } finally {
       setBusy(false);

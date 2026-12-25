@@ -60,11 +60,19 @@ export async function runPhase00Tests() {
   const dbPath = path.join(tmpDir, 'platform.db');
   const vaultPath = path.join(tmpDir, 'vault');
 
-  // Set up environment
+  // Save and set up isolated test environment
+  const prevEnv = {
+    VAULT_ENCRYPTION_KEY: process.env.VAULT_ENCRYPTION_KEY,
+    BOOTSTRAP_SECRET: process.env.BOOTSTRAP_SECRET,
+    BOOTSTRAP_ALLOW_SUPER_ADMIN: process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN,
+    ENABLE_DEMO_LOGIN: process.env.ENABLE_DEMO_LOGIN,
+    NODE_ENV: process.env.NODE_ENV,
+  };
   const encryptionKey = crypto.randomBytes(32).toString('hex');
   const bootstrapSecret = `bs_${crypto.randomBytes(16).toString('hex')}`;
   process.env.VAULT_ENCRYPTION_KEY = encryptionKey;
   process.env.BOOTSTRAP_SECRET = bootstrapSecret;
+  process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
   process.env.ENABLE_DEMO_LOGIN = 'true';
   process.env.NODE_ENV = 'test';
 
@@ -94,26 +102,33 @@ export async function runPhase00Tests() {
       t2.status === 200 && typeof t2.json?.data?.demoLoginEnabled === 'boolean',
       `status=${t2.status}, demoLoginEnabled=${t2.json?.data?.demoLoginEnabled}`);
 
-    // T-03: /security/capabilities reports correct labels (protected endpoint; test with auth)
-    // bootstrap first to enable session creation
-    await api(baseUrl, 'POST', '/auth/bootstrap', {
-      body: { bootstrapSecret: 'test-bootstrap-secret', password: 'TestPassword123!' },
-      headers: { 'x-bootstrap-secret': 'test-bootstrap-secret' },
+    // T-03: /security/capabilities reports honest backend-authoritative capability states
+    const adminPass = `P00Admin!${crypto.randomBytes(6).toString('hex')}9`;
+    const bootResp = await api(baseUrl, 'POST', '/auth/bootstrap', {
+      body: { password: adminPass },
+      headers: { 'x-bootstrap-secret': bootstrapSecret },
     });
     const loginResp = await api(baseUrl, 'POST', '/auth/login', {
-      body: { email: 'admin@example.com', password: 'TestPassword123!' },
+      body: { email: 'superadmin@gccholdings.demo', password: adminPass },
     });
-    const authToken = loginResp.json?.data?.accessToken;
-    let t3Failed = false;
-    if (authToken) {
-      const t3 = await api(baseUrl, 'GET', '/security/capabilities', { token: authToken });
-      t3Failed = !(t3.status === 200 &&
-        t3.json?.data?.demoLogin?.superAdminBlocked === true &&
-        t3.json?.data?.entityIsolation?.status === 'ENABLED');
-    }
-    check('T-03', '/security/capabilities returns backend-authoritative security labels',
-      t3Failed === false,
-      `status=${t3Failed ? 'N/A' : 'checked'}`);
+    const authToken = loginResp.json?.data?.accessToken as string | undefined;
+    const t3 = authToken ? await api(baseUrl, 'GET', '/security/capabilities', { token: authToken }) : null;
+    const caps = t3?.json?.data?.capabilities;
+    const t3Ok =
+      bootResp.status === 200 &&
+      loginResp.status === 200 &&
+      Boolean(authToken) &&
+      t3?.status === 200 &&
+      caps?.encryption?.state === 'ACTIVE' &&
+      caps?.auditIntegrity?.state === 'ACTIVE' &&
+      caps?.malwareScanning?.state === 'UNAVAILABLE' &&
+      caps?.sso?.state === 'UNAVAILABLE';
+    check(
+      'T-03',
+      '/security/capabilities returns backend-authoritative security labels',
+      t3Ok,
+      `boot=${bootResp.status}, login=${loginResp.status}, caps=${t3?.status}, enc=${caps?.encryption?.state}, audit=${caps?.auditIntegrity?.state}`
+    );
 
     // T-12: SqlitePlatformStore.saveVaultFile fail-closes on missing key in PROD
     const origEnv = process.env.NODE_ENV;
@@ -151,20 +166,26 @@ export async function runPhase00Tests() {
       appSrc.includes("case 'scenarios':") && appSrc.includes("if (!isAuthenticated)"),
       'Failed to find scenarios route guard');
 
-    // T-09: ErrorBoundary implementation
+    // T-09: ErrorBoundary implementation (shell ErrorBoundary with resetKey={currentRoute})
     check('T-09', 'ErrorBoundary component handles route-level rendering failures',
-      appSrc.includes("<ErrorBoundary key={currentRoute}>") && fs.existsSync(path.join(process.cwd(), 'src/components/common/ErrorBoundary.tsx')),
+      appSrc.includes("<ErrorBoundary") &&
+        appSrc.includes("resetKey={currentRoute}") &&
+        fs.existsSync(path.join(process.cwd(), 'src/components/shell/ErrorBoundary.tsx')),
       'ErrorBoundary not found or not wired in App.tsx');
 
-    // T-05: ComplianceCalendarService dynamic currency (uses first item's currency)
-    check('T-05', 'ComplianceCalendarService uses dynamic currency from data',
-      calendarServiceSrc.includes("const currency = items.length > 0 ? items[0].currency : 'AED'"),
-      'Failed to find dynamic currency logic in service');
+    // T-05: ComplianceCalendarService groups multi-currency totals honestly without mixing currencies
+    check('T-05', 'ComplianceCalendarService groups multi-currency totals honestly',
+      calendarServiceSrc.includes("totalsByCurrency") &&
+        calendarServiceSrc.includes("const currency: string | null = currencies.length === 1 ? currencies[0] : null") &&
+        calendarServiceSrc.includes("const totalEstimatedLiability: number | null = currency ? totalsByCurrency[currency] : null"),
+      'Failed to find safe multi-currency grouping logic in service');
 
-    // T-04: ComplianceCalendarView calculates total liability dynamically from API data
-    check('T-04', 'ComplianceCalendarView calculates total liability dynamically from API data',
-      calendarViewSrc.includes(".reduce((acc, o) => acc + (o.estimatedLiabilityAmount || 0), 0)"),
-      'Failed to find dynamic liability summation logic');
+    // T-04: ComplianceCalendarView groups totals by currency without fake USD fallback
+    check('T-04', 'ComplianceCalendarView groups totals by currency without fake USD fallback',
+      calendarViewSrc.includes("totalsByCurrency") &&
+        calendarViewSrc.includes("estimatedLiabilityAmount === null") &&
+        !calendarViewSrc.includes("summary.currency || 'USD'"),
+      'Failed to find safe multi-currency liability logic in view');
 
     // T-10: isDemoLoginEnabled default false
     check('T-10', 'Demo login defaults to disabled (false) unless explicitly enabled via ENV',
@@ -176,8 +197,14 @@ export async function runPhase00Tests() {
   } catch (err: any) {
     console.error('Test runner failed:', err);
   } finally {
+    server.closeAllConnections?.();
     server.close();
-    // fs.rmSync(tmpDir, { recursive: true, force: true });
+    try { store.db.close(); } catch { /* already closed */ }
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+    for (const [k, v] of Object.entries(prevEnv)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
   }
 
   const passed = results.filter(r => r.ok).length;

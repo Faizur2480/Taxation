@@ -668,7 +668,11 @@ export function registerOrganizationRoutes(
       const defaultCurrency = req.body?.defaultCurrency !== undefined ? String(req.body.defaultCurrency).toUpperCase() : existing.default_currency;
       const timezone = req.body?.timezone !== undefined ? String(req.body.timezone).trim() : existing.timezone;
       const defaultLocale = req.body?.defaultLocale !== undefined ? String(req.body.defaultLocale).toLowerCase() : existing.default_locale;
-      const retentionYears = req.body?.retentionYears !== undefined ? Math.max(5, Math.min(25, Number(req.body.retentionYears))) : existing.retention_years;
+      const rawRetention = req.body?.retentionYears !== undefined ? Number(req.body.retentionYears) : existing.retention_years;
+      if (req.body?.retentionYears !== undefined && (!Number.isFinite(rawRetention) || !Number.isInteger(rawRetention) || rawRetention < 5 || rawRetention > 25)) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'retentionYears must be an integer between 5 and 25.' };
+      }
+      const retentionYears = Math.max(5, Math.min(25, rawRetention));
       const contactEmail = req.body?.contactEmail !== undefined ? String(req.body.contactEmail).trim().toLowerCase() || null : existing.contact_email;
       const website = req.body?.website !== undefined ? String(req.body.website).trim() || null : existing.website;
       const subscriptionTier = req.body?.subscriptionTier !== undefined && u.role === 'SUPER_ADMIN'
@@ -689,6 +693,9 @@ export function registerOrganizationRoutes(
       }
       if (!['en', 'ar'].includes(defaultLocale)) {
         throw { statusCode: 400, code: 'INVALID_LOCALE', message: 'defaultLocale must be en or ar.' };
+      }
+      if (contactEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail)) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'contactEmail must be a valid email address.' };
       }
       if (website && !/^https?:\/\//i.test(website)) {
         throw { statusCode: 400, code: 'INVALID_WEBSITE', message: 'website must start with http:// or https://.' };
@@ -1216,10 +1223,14 @@ export function registerOrganizationRoutes(
         store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
       }
       if (branchId) {
-        const br = store.db.prepare(`SELECT id FROM e2e_branches WHERE id = ? AND tenant_id = ?`).get(branchId, u.tenantId);
+        const br = store.db.prepare(`SELECT id, legal_entity_id FROM e2e_branches WHERE id = ? AND tenant_id = ?`).get(branchId, u.tenantId) as { id: string; legal_entity_id: string } | undefined;
         if (!br) {
           store.appendAudit(u.tenantId, u.id, u.role, 'CROSS_TENANT_BRANCH_BLOCKED', 'BRANCH', branchId, {});
           throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Branch does not belong to active organization.' };
+        }
+        store.assertEntityAccess(u.tenantId, u.id, br.legal_entity_id);
+        if (legalEntityId && br.legal_entity_id !== legalEntityId) {
+          throw { statusCode: 400, code: 'BRANCH_ENTITY_MISMATCH', message: 'Selected branch does not belong to the specified legal entity.' };
         }
       }
       if (headUserId) {
@@ -1367,6 +1378,12 @@ export function registerOrganizationRoutes(
       if (!VALID_SCOPE_TYPES.has(scopeType)) {
         throw { statusCode: 400, code: 'INVALID_SCOPE', message: 'Invalid scopeType.' };
       }
+      if (jurisdictionCode !== 'ALL' && !VALID_GCC_COUNTRIES.has(jurisdictionCode)) {
+        throw { statusCode: 400, code: 'INVALID_JURISDICTION', message: 'jurisdictionCode must be ALL or a valid GCC country code (AE, SA, QA, BH, OM, KW).' };
+      }
+      if ((scopeType === 'COMPANY' || scopeType === 'LEGAL_ENTITY') && !scopeId) {
+        throw { statusCode: 400, code: 'VALIDATION_ERROR', message: `scopeId is required when scopeType is ${scopeType}.` };
+      }
       if (scopeType === 'COMPANY' && scopeId) {
         const cmp = store.db.prepare(`SELECT id FROM e2e_companies WHERE id = ? AND tenant_id = ?`).get(scopeId, u.tenantId);
         if (!cmp) throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Target company does not belong to active organization.' };
@@ -1374,6 +1391,7 @@ export function registerOrganizationRoutes(
       if (scopeType === 'LEGAL_ENTITY' && scopeId) {
         const ent = store.db.prepare(`SELECT id FROM e2e_legal_entities WHERE id = ? AND tenant_id = ?`).get(scopeId, u.tenantId);
         if (!ent) throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Target legal entity does not belong to active organization.' };
+        store.assertEntityAccess(u.tenantId, u.id, scopeId);
       }
 
       const dupPending = store.db
@@ -1467,6 +1485,16 @@ export function registerOrganizationRoutes(
           statusCode: 403,
           code: 'INVITATION_EMAIL_MISMATCH',
           message: 'This invitation was issued to a different email address.',
+        };
+      }
+      const targetTenant = store.db
+        .prepare(`SELECT status FROM e2e_tenants WHERE id = ?`)
+        .get(invite.tenant_id) as { status: string } | undefined;
+      if (!targetTenant || targetTenant.status === 'SUSPENDED') {
+        throw {
+          statusCode: 403,
+          code: 'TENANT_SUSPENDED',
+          message: 'Cannot accept an invitation for a suspended organization.',
         };
       }
 

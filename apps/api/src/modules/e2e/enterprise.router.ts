@@ -19,6 +19,8 @@ import {
   PluginInstallStatus,
 } from '../../../../../packages/enterprise-integrations/src/index';
 import { GCCJurisdiction } from '../../../../../packages/types/src';
+import { FinancialSummaryService } from '../../services/FinancialSummaryService';
+import { TaxRuleGovernanceService } from '../../services/TaxRuleGovernanceService';
 
 export interface EnterpriseAuthUser {
   id: string;
@@ -114,6 +116,15 @@ export function registerEnterpriseRoutes(
       }
       if (!ruleId || !title || !officialSource || !statutoryCitation || !/^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'ruleId, title, officialSource, statutoryCitation, and effectiveFrom (YYYY-MM-DD) are required.' };
+      }
+      if (effectiveTo && !/^\d{4}-\d{2}-\d{2}$/.test(effectiveTo)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'effectiveTo must be YYYY-MM-DD.' };
+      }
+      if (effectiveTo && effectiveTo < effectiveFrom) {
+        throw { statusCode: 400, code: 'INVALID_DATE_RANGE', message: 'effectiveTo cannot be earlier than effectiveFrom.' };
+      }
+      if (reviewDate && !/^\d{4}-\d{2}-\d{2}$/.test(reviewDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'reviewDate must be YYYY-MM-DD.' };
       }
       if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
         throw { statusCode: 400, code: 'INVALID_RATE', message: 'rate must be between 0 and 100.' };
@@ -227,6 +238,12 @@ export function registerEnterpriseRoutes(
       if (!/^[A-Z]{3}$/.test(baseCurrency) || !/^[A-Z]{3}$/.test(quoteCurrency) || !/^\d+(\.\d+)?$/.test(rate) || Number(rate) <= 0) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'Valid ISO currencies and positive decimal rate are required.' };
       }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(effectiveDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'effectiveDate must be formatted as YYYY-MM-DD.' };
+      }
+      if (baseCurrency === quoteCurrency && Number(rate) !== 1) {
+        throw { statusCode: 400, code: 'INVALID_FX_RATE', message: 'Exchange rate for identical currencies must equal 1.' };
+      }
 
       const id = `fx-${crypto.randomUUID()}`;
       const now = new Date().toISOString();
@@ -263,45 +280,47 @@ export function registerEnterpriseRoutes(
       const { entity } = store.assertEntityAccess(u.tenantId, u.id, tx.legal_entity_id);
 
       const asOfDate = String(req.body?.asOfDate || tx.transaction_date).slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfDate)) {
+        throw { statusCode: 400, code: 'INVALID_DATE', message: 'asOfDate must be YYYY-MM-DD.' };
+      }
       const jCode = String(entity.country_code).toUpperCase();
       const isCrossBorder = String(tx.counterparty_country).toUpperCase() !== jCode;
       const isRcm = tx.tax_treatment === 'REVERSE_CHARGE' || (isCrossBorder && tx.direction === 'INBOUND' && (jCode === 'AE' || jCode === 'SA') && tx.tax_treatment !== 'EXEMPT' && tx.tax_treatment !== 'ZERO_RATED');
 
-      const vatRule = store.db
-        .prepare(
-          `SELECT * FROM e2e_tax_rules
-           WHERE (tenant_id IS NULL OR tenant_id = ?)
-             AND jurisdiction = ?
-             AND tax_type IN ('VAT', 'EXEMPTION')
-             AND approval_status = 'PUBLISHED'
-             AND effective_from <= ?
-             AND (effective_to IS NULL OR effective_to >= ?)
-           ORDER BY CASE WHEN tenant_id IS NOT NULL THEN 0 ELSE 1 END, effective_from DESC
-           LIMIT 1`
-        )
-        .get(u.tenantId, jCode, asOfDate, asOfDate) as any;
+      const ruleGov = new TaxRuleGovernanceService(store);
+      const vatRule = ruleGov.resolveRule({
+        tenantId: u.tenantId,
+        jurisdiction: jCode,
+        taxType: 'VAT',
+        taxTreatment: tx.tax_treatment,
+        category: tx.category,
+        isReverseCharge: isRcm,
+        asOfDate,
+        taxpayerClassification: req.body?.taxpayerClassification || 'STANDARD_CORPORATE',
+      });
 
       const vatRate = tx.tax_treatment === 'ZERO_RATED' || tx.tax_treatment === 'EXEMPT' || tx.tax_treatment === 'OUT_OF_SCOPE'
         ? 0
-        : Number(vatRule?.rate ?? 0);
+        : vatRule.rate;
 
       const taxableMinor = Number(tx.net_minor);
       const vatMinor = Math.round((taxableMinor * Math.round(vatRate * 100)) / 10000);
       const rcmOutputMinor = isRcm ? vatMinor : 0;
       const rcmInputMinor = isRcm ? vatMinor : 0;
 
-      let whtRate = 0;
-      if (isCrossBorder && tx.direction === 'INBOUND') {
-        if (jCode === 'SA') {
-          if (tx.category === 'MANAGEMENT_FEES') whtRate = 20;
-          else if (tx.category === 'ROYALTIES_IP') whtRate = 15;
-          else if (tx.category === 'TECHNICAL_SERVICES') whtRate = 5;
-        } else if (jCode === 'QA' || jCode === 'KW') {
-          whtRate = 5;
-        } else if (jCode === 'OM') {
-          whtRate = tx.category === 'ROYALTIES_IP' || tx.category === 'TECHNICAL_SERVICES' ? 10 : 0;
-        }
-      }
+      const whtRule = isCrossBorder && tx.direction === 'INBOUND'
+        ? ruleGov.resolveRule({
+            tenantId: u.tenantId,
+            jurisdiction: jCode,
+            taxType: 'WHT',
+            taxTreatment: tx.tax_treatment,
+            category: tx.category,
+            asOfDate,
+            taxpayerClassification: req.body?.taxpayerClassification || 'STANDARD_CORPORATE',
+            requireCertifiedInProd: false,
+          })
+        : null;
+      const whtRate = whtRule && whtRule.id ? whtRule.rate : 0;
       const whtMinor = Math.round((taxableMinor * Math.round(whtRate * 100)) / 10000);
       const netPayableMinor = isRcm ? taxableMinor - whtMinor : taxableMinor + vatMinor - whtMinor;
 
@@ -309,10 +328,21 @@ export function registerEnterpriseRoutes(
       const breakdown = {
         jurisdiction: jCode,
         asOfDate,
-        rulePackVersion: vatRule ? `${jCode}_${vatRule.version}` : 'UNCONFIGURED',
-        ruleId: vatRule?.rule_id || `${jCode}-NONE`,
-        statutoryCitation: vatRule?.statutory_citation || 'No published rule effective on requested date',
-        certificationStatus: vatRule?.certification_status || 'PENDING_LEGAL_SME_REVIEW',
+        rulePackVersion: vatRule.rulePackVersion,
+        ruleId: vatRule.ruleId,
+        ruleVersion: vatRule.version,
+        effectiveFrom: vatRule.effectiveFrom,
+        officialSource: vatRule.officialSource,
+        statutoryCitation: vatRule.statutoryCitation,
+        certificationStatus: vatRule.certificationStatus,
+        adviserApprovalStatus: vatRule.adviserApprovalStatus,
+        productionReleased: vatRule.productionReleased,
+        taxpayerClassification: vatRule.taxpayerClassification,
+        formula: isRcm
+          ? 'vat = round(net * vatRate / 100); rcmOutput = rcmInput = vat; netPayable = net - wht'
+          : 'vat = round(net * vatRate / 100); wht = round(net * whtRate / 100); netPayable = net + vat - wht',
+        whtRuleId: whtRule?.id ? whtRule.ruleId : null,
+        whtRuleVersion: whtRule?.id ? whtRule.version : null,
         taxableBase: minorToDecimalString(taxableMinor, tx.currency),
         vatRate,
         vatAmount: minorToDecimalString(vatMinor, tx.currency),
@@ -410,8 +440,19 @@ export function registerEnterpriseRoutes(
         throw { statusCode: 409, code: 'ONLY_POSTED_REVERSIBLE', message: `Only POSTED journal entries can be reversed (current: ${orig.status}).` };
       }
       const period = store.db.prepare(`SELECT * FROM e2e_accounting_periods WHERE id = ? AND tenant_id = ?`).get(orig.period_id, u.tenantId) as any;
-      if (!period || period.status === 'LOCKED') {
-        throw { statusCode: 409, code: 'PERIOD_LOCKED', message: 'Cannot post reversal entry in a LOCKED accounting period.' };
+      if (!period || period.status !== 'OPEN') {
+        throw {
+          statusCode: 409,
+          code: period?.status === 'CLOSED' ? 'PERIOD_CLOSED' : 'PERIOD_LOCKED',
+          message: `Cannot post reversal entry in a ${period?.status || 'MISSING'} accounting period.`,
+        };
+      }
+      if (orig.reversal_of_id) {
+        throw {
+          statusCode: 409,
+          code: 'CANNOT_REVERSE_REVERSAL',
+          message: 'A reversal journal entry cannot itself be reversed. Post a new adjusting entry instead.',
+        };
       }
 
       const reason = String(req.body?.reason || '').trim();
@@ -489,71 +530,17 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const { entity } = store.assertEntityAccess(u.tenantId, u.id, req.params.entityId);
       const cur = entity.base_currency;
-
-      const glTaxRows = store.db
-        .prepare(
-          `SELECT jl.account_code, SUM(jl.debit_minor) AS dr, SUM(jl.credit_minor) AS cr
-           FROM e2e_journal_lines jl
-           JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id
-           WHERE je.tenant_id = ? AND je.legal_entity_id = ? AND je.status = 'POSTED'
-             AND jl.account_code IN ('1200', '2100', '2150')
-           GROUP BY jl.account_code`
-        )
-        .all(u.tenantId, entity.id) as any[];
-
-      const map: Record<string, { dr: number; cr: number }> = {};
-      for (const r of glTaxRows) map[r.account_code] = { dr: Number(r.dr || 0), cr: Number(r.cr || 0) };
-
-      const glInputVat = (map['1200']?.dr || 0) - (map['1200']?.cr || 0);
-      const glOutputVat = (map['2100']?.cr || 0) - (map['2100']?.dr || 0);
-      const glWhtPayable = (map['2150']?.cr || 0) - (map['2150']?.dr || 0);
-      const glNetVat = glOutputVat - glInputVat;
-
-      const calcSum = store.db
-        .prepare(
-          `SELECT
-             SUM(CASE WHEN t.direction = 'OUTBOUND' THEN tc.vat_minor ELSE 0 END) AS std_out,
-             SUM(tc.rcm_output_minor) AS rcm_out,
-             SUM(CASE WHEN t.direction = 'INBOUND' AND tc.is_reverse_charge = 0 THEN tc.vat_minor ELSE 0 END) AS dom_in,
-             SUM(tc.rcm_input_minor) AS rcm_in,
-             SUM(tc.wht_minor) AS wht_total
-           FROM e2e_tax_calculations tc
-           JOIN e2e_transactions t ON t.id = tc.transaction_id
-           WHERE tc.tenant_id = ? AND tc.legal_entity_id = ? AND t.status = 'POSTED'`
-        )
-        .get(u.tenantId, entity.id) as any;
-
-      const calcOutVat = Number(calcSum?.std_out || 0) + Number(calcSum?.rcm_out || 0);
-      const calcInVat = Number(calcSum?.dom_in || 0) + Number(calcSum?.rcm_in || 0);
-      const calcNetVat = calcOutVat - calcInVat;
-      const calcWht = Number(calcSum?.wht_total || 0);
-
-      const vatVariance = glNetVat - calcNetVat;
-      const whtVariance = glWhtPayable - calcWht;
+      const periodId = req.query?.periodId ? String(req.query.periodId).trim() : null;
+      const recon = new FinancialSummaryService(store).computeEntityReconciliation(
+        u.tenantId,
+        entity.id,
+        cur,
+        periodId
+      );
 
       res.json({
         success: true,
-        data: {
-          legalEntityId: entity.id,
-          currency: cur,
-          gl: {
-            inputVatReceivable: minorToDecimalString(glInputVat, cur),
-            outputVatPayable: minorToDecimalString(glOutputVat, cur),
-            netVatPosition: minorToDecimalString(glNetVat, cur),
-            whtPayable: minorToDecimalString(glWhtPayable, cur),
-          },
-          taxEngine: {
-            inputVatRecoverable: minorToDecimalString(calcInVat, cur),
-            outputVatCalculated: minorToDecimalString(calcOutVat, cur),
-            netVatPosition: minorToDecimalString(calcNetVat, cur),
-            whtCalculated: minorToDecimalString(calcWht, cur),
-          },
-          variance: {
-            vatVariance: minorToDecimalString(vatVariance, cur),
-            whtVariance: minorToDecimalString(whtVariance, cur),
-            reconciled: vatVariance === 0 && whtVariance === 0,
-          },
-        },
+        data: recon,
       });
     } catch (err) {
       handleError(res, err);
@@ -569,6 +556,8 @@ export function registerEnterpriseRoutes(
       .prepare(`SELECT o.*, e.legal_name_en FROM e2e_compliance_obligations o JOIN e2e_legal_entities e ON e.id = o.legal_entity_id WHERE o.tenant_id = ? ORDER BY o.due_date ASC`)
       .all(u.tenantId) as any[];
     const today = new Date().toISOString().slice(0, 10);
+    const todayMs = Date.parse(`${today}T00:00:00Z`);
+    const closedStatuses = new Set(['FILED', 'ACCEPTED', 'PAID_RECONCILED', 'PAID_SETTLED', 'CANCELLED']);
     const visible = rows
       .filter((o) => {
         try {
@@ -579,12 +568,18 @@ export function registerEnterpriseRoutes(
         }
       })
       .map((o) => {
-        const daysUntilDue = Math.ceil((new Date(o.due_date).getTime() - new Date(today).getTime()) / 86_400_000);
-        const isClosed = o.status === 'FILED' || o.status === 'PAID_RECONCILED';
+        const dueStr = String(o.due_date || '').slice(0, 10);
+        const dueMs = Date.parse(`${dueStr}T00:00:00Z`);
+        const daysUntilDue = Number.isNaN(dueMs) ? 0 : Math.round((dueMs - todayMs) / 86_400_000);
+        const isClosed = closedStatuses.has(String(o.status || '').toUpperCase());
+        const isOverdue = !isClosed && daysUntilDue < 0;
+        const overdueDays = isOverdue ? Math.abs(daysUntilDue) : 0;
         return {
           ...o,
           daysUntilDue,
-          reminderLevel: isClosed ? 'NONE' : daysUntilDue < 0 ? 'OVERDUE' : daysUntilDue <= 14 ? 'URGENT' : daysUntilDue <= 30 ? 'UPCOMING' : 'NORMAL',
+          isOverdue,
+          overdueDays,
+          reminderLevel: isClosed ? 'NONE' : isOverdue ? 'OVERDUE' : daysUntilDue <= 14 ? 'URGENT' : daysUntilDue <= 30 ? 'UPCOMING' : 'NORMAL',
           paymentAmountDecimal: o.payment_amount_minor !== null && o.currency ? minorToDecimalString(Number(o.payment_amount_minor), o.currency) : null,
         };
       });
@@ -629,7 +624,25 @@ export function registerEnterpriseRoutes(
       store.assertEntityAccess(u.tenantId, u.id, obl.legal_entity_id);
 
       const targetStatus = String(req.body?.status || '').toUpperCase();
-      const allowed = new Set(['IN_PREPARATION', 'PENDING_APPROVAL', 'APPROVED', 'FILED', 'PAID_RECONCILED', 'ESCALATED', 'EXCEPTION']);
+      const allowed = new Set([
+        'DRAFT',
+        'PENDING_INFORMATION',
+        'PREPARED',
+        'UNDER_REVIEW',
+        'READY_FOR_SUBMISSION',
+        'SUBMITTED',
+        'ACCEPTED',
+        'REJECTED',
+        'PAID_SETTLED',
+        'CANCELLED',
+        'IN_PREPARATION',
+        'PENDING_APPROVAL',
+        'APPROVED',
+        'FILED',
+        'PAID_RECONCILED',
+        'ESCALATED',
+        'EXCEPTION',
+      ]);
       if (!allowed.has(targetStatus)) {
         throw { statusCode: 400, code: 'INVALID_STATUS', message: `Unsupported compliance status '${targetStatus}'.` };
       }
@@ -637,19 +650,54 @@ export function registerEnterpriseRoutes(
       if (targetStatus === 'APPROVED' && obl.created_by === u.id) {
         throw { statusCode: 403, code: 'SOD_VIOLATION', message: 'Segregation of Duties: creator cannot approve their own compliance filing.' };
       }
-      if (targetStatus === 'FILED' && !String(req.body?.filingReference || '').trim()) {
-        throw { statusCode: 400, code: 'FILING_REFERENCE_REQUIRED', message: 'filingReference is required when marking an obligation FILED.' };
+      if ((targetStatus === 'FILED' || targetStatus === 'SUBMITTED') && !String(req.body?.filingReference || '').trim()) {
+        throw { statusCode: 400, code: 'FILING_REFERENCE_REQUIRED', message: `filingReference is required when marking an obligation ${targetStatus}.` };
       }
       if (targetStatus === 'EXCEPTION' && !String(req.body?.exceptionNote || '').trim()) {
         throw { statusCode: 400, code: 'EXCEPTION_NOTE_REQUIRED', message: 'exceptionNote is required when logging a compliance exception.' };
       }
       let payMinor: number | null = obl.payment_amount_minor;
-      if (targetStatus === 'PAID_RECONCILED') {
+      if (targetStatus === 'PAID_RECONCILED' || targetStatus === 'PAID_SETTLED') {
         if (!String(req.body?.paymentReference || '').trim()) {
           throw { statusCode: 400, code: 'PAYMENT_REFERENCE_REQUIRED', message: 'paymentReference is required to reconcile payment.' };
         }
-        payMinor = decimalToMinor(req.body?.paymentAmount || 0, obl.currency || 'AED');
+        const rawPay = Number(req.body?.paymentAmount ?? 0);
+        if (!Number.isFinite(rawPay) || rawPay < 0) {
+          throw { statusCode: 400, code: 'INVALID_PAYMENT_AMOUNT', message: 'paymentAmount must be a non-negative finite number.' };
+        }
+        payMinor = decimalToMinor(rawPay, obl.currency || 'AED');
         if (payMinor < 0) throw { statusCode: 400, code: 'INVALID_PAYMENT_AMOUNT', message: 'paymentAmount cannot be negative.' };
+      }
+
+      // Strict obligation lifecycle state machine (blocks skipping approval/filing & reopening terminal states)
+      const currentStatus = String(obl.status || 'PENDING').toUpperCase();
+      const transitionMap: Record<string, string[]> = {
+        DRAFT: ['PENDING', 'PENDING_INFORMATION', 'IN_PREPARATION', 'PREPARED', 'CANCELLED'],
+        PENDING: ['PENDING_INFORMATION', 'IN_PREPARATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'APPROVED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        PENDING_INFORMATION: ['IN_PREPARATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        IN_PREPARATION: ['PENDING_INFORMATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'APPROVED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        PREPARED: ['PENDING_INFORMATION', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'APPROVED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        PENDING_APPROVAL: ['UNDER_REVIEW', 'APPROVED', 'READY_FOR_SUBMISSION', 'REJECTED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        UNDER_REVIEW: ['PENDING_INFORMATION', 'APPROVED', 'READY_FOR_SUBMISSION', 'REJECTED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        READY_FOR_SUBMISSION: ['SUBMITTED', 'FILED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        APPROVED: ['READY_FOR_SUBMISSION', 'SUBMITTED', 'FILED', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        SUBMITTED: ['ACCEPTED', 'FILED', 'REJECTED', 'ESCALATED', 'EXCEPTION'],
+        FILED: ['ACCEPTED', 'PAID_RECONCILED', 'PAID_SETTLED', 'REJECTED', 'ESCALATED', 'EXCEPTION'],
+        ACCEPTED: ['PAID_RECONCILED', 'PAID_SETTLED', 'ESCALATED', 'EXCEPTION'],
+        REJECTED: ['PENDING_INFORMATION', 'IN_PREPARATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'ESCALATED', 'EXCEPTION', 'CANCELLED'],
+        ESCALATED: ['PENDING_INFORMATION', 'IN_PREPARATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'APPROVED', 'FILED', 'PAID_RECONCILED', 'PAID_SETTLED', 'EXCEPTION', 'CANCELLED'],
+        EXCEPTION: ['PENDING_INFORMATION', 'IN_PREPARATION', 'PREPARED', 'PENDING_APPROVAL', 'UNDER_REVIEW', 'ESCALATED', 'CANCELLED'],
+        PAID_RECONCILED: [],
+        PAID_SETTLED: [],
+        CANCELLED: [],
+      };
+      const allowedNext = transitionMap[currentStatus] || [];
+      if (!allowedNext.includes(targetStatus)) {
+        throw {
+          statusCode: 409,
+          code: 'INVALID_STATUS_TRANSITION',
+          message: `Cannot transition compliance obligation from '${currentStatus}' to '${targetStatus}'.`,
+        };
       }
 
       const suppliedDocId = req.body?.evidenceDocumentId ? String(req.body.evidenceDocumentId).trim() : null;
@@ -749,25 +797,37 @@ export function registerEnterpriseRoutes(
   }
 
   router.get('/tax-assessments', requirePerm('tax.read'), (req: any, res: Response) => {
-    const u = req.e2eUser as EnterpriseAuthUser;
-    const legalEntityId = req.query.legalEntityId ? String(req.query.legalEntityId).trim() : null;
-    const engagementId = req.query.engagementId ? String(req.query.engagementId).trim() : null;
-    const rows = store.db
-      .prepare(
-        `SELECT a.*, e.legal_name_en AS entity_name, eng.engagement_number
-         FROM e2e_tax_assessments a
-         JOIN e2e_legal_entities e ON e.id = a.legal_entity_id
-         LEFT JOIN e2e_engagements eng ON eng.id = a.engagement_id AND eng.tenant_id = a.tenant_id
-         WHERE a.tenant_id = ?
-           AND (? IS NULL OR a.legal_entity_id = ?)
-           AND (? IS NULL OR a.engagement_id = ?)
-         ORDER BY a.updated_at DESC`
-      )
-      .all(u.tenantId, legalEntityId, legalEntityId, engagementId, engagementId) as any[];
+    try {
+      const u = req.e2eUser as EnterpriseAuthUser;
+      const legalEntityId = req.query.legalEntityId ? String(req.query.legalEntityId).trim() : null;
+      const engagementId = req.query.engagementId ? String(req.query.engagementId).trim() : null;
+      if (legalEntityId) {
+        store.assertEntityAccess(u.tenantId, u.id, legalEntityId);
+      }
+      const rawRows = store.db
+        .prepare(
+          `SELECT a.*, e.legal_name_en AS entity_name, eng.engagement_number
+           FROM e2e_tax_assessments a
+           JOIN e2e_legal_entities e ON e.id = a.legal_entity_id
+           LEFT JOIN e2e_engagements eng ON eng.id = a.engagement_id AND eng.tenant_id = a.tenant_id
+           WHERE a.tenant_id = ?
+             AND (? IS NULL OR a.legal_entity_id = ?)
+             AND (? IS NULL OR a.engagement_id = ?)
+           ORDER BY a.updated_at DESC`
+        )
+        .all(u.tenantId, legalEntityId, legalEntityId, engagementId, engagementId) as any[];
+      const rows = rawRows.filter((r) => {
+        try {
+          store.assertEntityAccess(u.tenantId, u.id, r.legal_entity_id);
+          return true;
+        } catch {
+          return false;
+        }
+      });
 
-    res.json({
-      success: true,
-      data: {
+      res.json({
+        success: true,
+        data: {
         assessments: rows.map((r) => ({
           id: r.id,
           engagementId: r.engagement_id,
@@ -796,7 +856,10 @@ export function registerEnterpriseRoutes(
           updatedAt: r.updated_at,
         })),
       },
-    });
+      });
+    } catch (err) {
+      handleError(res, err);
+    }
   });
 
   router.post('/tax-assessments', requirePerm('tax.calculate'), (req: any, res: Response) => {
@@ -843,13 +906,19 @@ export function registerEnterpriseRoutes(
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
       store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
+      if (['APPROVED', 'FILING_PREPARED', 'FILED'].includes(String(asm.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot modify tax input data while assessment is '${asm.status}'.` };
+      }
 
       const taxableAmount = Number(req.body?.taxableAmount ?? 0);
       const deductibleInputTax = Number(req.body?.deductibleInputTax ?? 0);
       if (!Number.isFinite(taxableAmount) || taxableAmount < 0 || !Number.isFinite(deductibleInputTax) || deductibleInputTax < 0) {
         throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'taxableAmount and deductibleInputTax must be non-negative numbers.' };
       }
-      const currency = String(req.body?.currency || 'AED').toUpperCase();
+      const currency = String(req.body?.currency || 'AED').trim().toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currency)) {
+        throw { statusCode: 400, code: 'INVALID_CURRENCY', message: 'currency must be a 3-letter ISO currency code.' };
+      }
       const snapshot = {
         taxableAmount,
         taxableAmountMinor: decimalToMinor(taxableAmount, currency),
@@ -877,25 +946,38 @@ export function registerEnterpriseRoutes(
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
       store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
+      if (['APPROVED', 'FILING_PREPARED', 'FILED'].includes(String(asm.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot recalculate assessment while status is '${asm.status}'.` };
+      }
 
       const snapshot = safeParseJson<any>(asm.input_snapshot_json, {});
       if (typeof snapshot.taxableAmountMinor !== 'number') {
         throw { statusCode: 409, code: 'DATA_REQUIRED', message: 'Collect tax data before executing calculation.' };
       }
 
+      const asOfDate = String(req.body?.asOfDate || snapshot.collectedAt || new Date().toISOString()).slice(0, 10);
       const spec = DETERMINISTIC_TAX_RATES[asm.country_code]?.[asm.tax_type];
-      if (!spec) throw { statusCode: 400, code: 'UNSUPPORTED_REGIME', message: `No deterministic rule for ${asm.country_code} ${asm.tax_type}.` };
+      const ruleGov = new TaxRuleGovernanceService(store);
+      const resolvedRule = ruleGov.resolveRule({
+        tenantId: u.tenantId,
+        jurisdiction: asm.country_code,
+        taxType: asm.tax_type,
+        asOfDate,
+        requireCertifiedInProd: true,
+      });
 
-      const publishedRule = store.db
-        .prepare(`SELECT rule_id, version, rate FROM e2e_tax_rules WHERE jurisdiction = ? AND tax_type = ? AND approval_status = 'PUBLISHED' AND (rule_id LIKE '%STD%' OR rate > 0) ORDER BY effective_from DESC LIMIT 1`)
-        .get(asm.country_code, asm.tax_type) as any;
+      if (!resolvedRule.id && !spec) {
+        throw { statusCode: 400, code: 'UNSUPPORTED_REGIME', message: `No deterministic rule for ${asm.country_code} ${asm.tax_type}.` };
+      }
 
-      const rateBps = publishedRule ? Math.round(Number(publishedRule.rate) * 100) : Math.round(spec.ratePct * 100);
-      const ruleVersion = publishedRule ? `${publishedRule.rule_id}@v${publishedRule.version}` : spec.ruleVersion;
+      const usingPublishedRule = Boolean(resolvedRule.id);
+      const ratePct = usingPublishedRule ? resolvedRule.rate : spec!.ratePct;
+      const rateBps = Math.round(ratePct * 100);
+      const ruleVersion = usingPublishedRule ? `${resolvedRule.ruleId}@v${resolvedRule.version}` : spec!.ruleVersion;
       const currency = snapshot.currency || 'AED';
 
       let taxableBaseMinor = Number(snapshot.taxableAmountMinor);
-      if (asm.tax_type === 'CIT' && spec.thresholdMinor) {
+      if (asm.tax_type === 'CIT' && spec?.thresholdMinor) {
         taxableBaseMinor = Math.max(0, taxableBaseMinor - spec.thresholdMinor);
       }
       const grossTaxMinor = Math.round((taxableBaseMinor * rateBps) / 10000);
@@ -913,6 +995,13 @@ export function registerEnterpriseRoutes(
         netTaxPayableMinor,
         netTaxPayableFormatted: minorToDecimalString(netTaxPayableMinor, currency),
         ruleVersion,
+        ruleId: resolvedRule.ruleId,
+        asOfDate,
+        officialSource: resolvedRule.officialSource,
+        statutoryCitation: resolvedRule.statutoryCitation,
+        certificationStatus: usingPublishedRule ? resolvedRule.certificationStatus : 'PENDING_LEGAL_SME_REVIEW',
+        adviserApprovalStatus: usingPublishedRule ? resolvedRule.adviserApprovalStatus : 'PENDING_ADVISER_APPROVAL',
+        productionReleased: usingPublishedRule ? resolvedRule.productionReleased : false,
         engineVersion: 'GCC-TAX-ENGINE-v1.0',
       };
       const now = new Date().toISOString();
@@ -936,14 +1025,19 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
+      if (String(asm.status || '').toUpperCase() === 'FILED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Cannot alter evidence documents on a FILED assessment.' };
+      }
 
       const documentId = String(req.body?.documentId || '').trim();
       if (!documentId) throw { statusCode: 400, code: 'VALIDATION_ERROR', message: 'documentId is required.' };
-      const doc = store.db.prepare(`SELECT id FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(documentId, u.tenantId);
+      const doc = store.db.prepare(`SELECT id, legal_entity_id FROM e2e_documents WHERE id = ? AND tenant_id = ?`).get(documentId, u.tenantId) as any;
       if (!doc) {
         store.appendAudit(u.tenantId, u.id, u.role, 'CROSS_TENANT_EVIDENCE_BLOCKED', 'DOCUMENT', documentId, { assessmentId: asm.id });
         throw { statusCode: 403, code: 'CROSS_TENANT_ACCESS_DENIED', message: 'Document does not belong to this tenant.' };
       }
+      store.assertEntityAccess(u.tenantId, u.id, doc.legal_entity_id);
 
       const docs = safeParseJson<string[]>(asm.evidence_document_ids_json, []);
       if (!docs.includes(documentId)) docs.push(documentId);
@@ -964,9 +1058,19 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
       const decision = String(req.body?.decision || 'IN_REVIEW').toUpperCase();
       if (!['IN_REVIEW', 'APPROVED', 'REJECTED'].includes(decision)) {
         throw { statusCode: 400, code: 'INVALID_DECISION', message: 'decision must be IN_REVIEW, APPROVED, or REJECTED.' };
+      }
+      if (['FILING_PREPARED', 'FILED'].includes(String(asm.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot review assessment after status is '${asm.status}'.` };
+      }
+      if (decision === 'IN_REVIEW' && asm.status !== 'CALCULATED') {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: 'Assessment must be CALCULATED before moving to IN_REVIEW.' };
+      }
+      if (decision === 'REJECTED' && !['CALCULATED', 'IN_REVIEW', 'APPROVED'].includes(String(asm.status || '').toUpperCase())) {
+        throw { statusCode: 409, code: 'INVALID_STATE', message: `Cannot reject assessment from status '${asm.status}'.` };
       }
       if (decision === 'APPROVED') {
         if (asm.status !== 'CALCULATED' && asm.status !== 'IN_REVIEW') {
@@ -1004,6 +1108,7 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
       if (asm.status !== 'APPROVED') {
         throw { statusCode: 409, code: 'APPROVAL_REQUIRED', message: 'Assessment must be APPROVED before preparing filing.' };
       }
@@ -1040,6 +1145,7 @@ export function registerEnterpriseRoutes(
       const u = req.e2eUser as EnterpriseAuthUser;
       const asm = store.db.prepare(`SELECT * FROM e2e_tax_assessments WHERE id = ? AND tenant_id = ?`).get(req.params.id, u.tenantId) as any;
       if (!asm) throw { statusCode: 404, code: 'ASSESSMENT_NOT_FOUND', message: 'Tax assessment not found.' };
+      store.assertEntityAccess(u.tenantId, u.id, asm.legal_entity_id);
       if (asm.status !== 'FILING_PREPARED') {
         throw { statusCode: 409, code: 'INVALID_STATE', message: 'Filing must be prepared before recording outcome.' };
       }
@@ -1199,6 +1305,17 @@ export function registerEnterpriseRoutes(
       const linkedTx = store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_transactions WHERE tenant_id = ? AND document_id = ?`).get(u.tenantId, doc.id) as { cnt: number };
       if (linkedTx.cnt > 0) {
         throw { statusCode: 409, code: 'DOCUMENT_LINKED_TO_LEDGER', message: 'Deletion blocked: document is referenced as tax evidence by a transaction.' };
+      }
+      const linkedObl = store.db.prepare(`SELECT COUNT(*) AS cnt FROM e2e_compliance_obligations WHERE tenant_id = ? AND evidence_document_id = ?`).get(u.tenantId, doc.id) as { cnt: number };
+      if (linkedObl.cnt > 0) {
+        throw { statusCode: 409, code: 'DOCUMENT_LINKED_TO_COMPLIANCE', message: 'Deletion blocked: document is attached as evidence to a compliance obligation.' };
+      }
+      const linkedAsmRows = store.db.prepare(`SELECT id, evidence_document_ids_json FROM e2e_tax_assessments WHERE tenant_id = ?`).all(u.tenantId) as Array<{ id: string; evidence_document_ids_json: string | null }>;
+      const usedInAsm = linkedAsmRows.some((r) => {
+        try { return (JSON.parse(r.evidence_document_ids_json || '[]') as string[]).includes(doc.id); } catch { return false; }
+      });
+      if (usedInAsm) {
+        throw { statusCode: 409, code: 'DOCUMENT_LINKED_TO_ASSESSMENT', message: 'Deletion blocked: document is attached as evidence to a tax assessment.' };
       }
       store.db.prepare(`DELETE FROM e2e_document_versions WHERE document_id = ? AND tenant_id = ?`).run(doc.id, u.tenantId);
       store.db.prepare(`DELETE FROM e2e_documents WHERE id = ? AND tenant_id = ?`).run(doc.id, u.tenantId);

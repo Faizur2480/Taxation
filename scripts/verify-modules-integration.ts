@@ -6,6 +6,7 @@ import express from 'express';
 import {
   SqlitePlatformStore,
   SEEDED_ENTITY_AE,
+  SEEDED_ENTITY_SA,
   SEEDED_TENANT_A,
   SEEDED_TENANT_B,
   generateTotpCode,
@@ -86,9 +87,9 @@ async function run() {
       'policy checks passed'
     );
 
-    // Bootstrap with sharedTestMode (explicit non-prod test harness)
+    // Bootstrap with sharedTestMode + allowSuperAdmin (explicit non-prod test harness)
     const initPw = `Init_${crypto.randomBytes(6).toString('hex')}!A1`;
-    store.claimBootstrapPassword(initPw, { sharedTestMode: true });
+    store.claimBootstrapPassword(initPw, { sharedTestMode: true, allowSuperAdmin: true });
 
     const adminLogin = await req('/auth/login', 'POST', { email: 'superadmin@gccholdings.demo', password: initPw });
     const dirLogin = await req('/auth/login', 'POST', { email: 'director@gccholdings.demo', password: initPw });
@@ -388,13 +389,18 @@ async function run() {
       `acct=${acctBefore}->${acctUnread}, adminSelf=${adminSelfBefore}->${adminSelfUnread}, adminTenant=${adminTenantBefore}->${adminTenantUnread}, acctTenant=${acctTenantDenied.status}, dirTenant=${dirTenantDenied.status}, badScope=${invalidScope.status}, tenantB=${tenantBUnread}, authzAuditDelta=${auditDenialsAfter - auditDenialsBefore}`
     );
 
-    // Module 9: Financial Summary + Cross-Tenant Block
+    // Module 9: Financial Summary + Cross-Tenant Block (honest NO_DATA / balanced=null on empty ledger)
     const finSum = await req(`/entities/${SEEDED_ENTITY_AE}/financial-summary`, 'GET', undefined, dirTok);
     const crossFinSum = await req(`/entities/${SEEDED_ENTITY_AE}/financial-summary`, 'GET', undefined, tenantBTok);
+    const finData = finSum.json?.data;
+    const honestBalanceState =
+      finData?.postedJournalCount > 0
+        ? finData?.status === 'OK' && finData?.balanced === true
+        : finData?.status === 'NO_DATA' && finData?.balanced === null;
     assertCheck(
-      '5. Financial AP/AR/VAT summary balanced & cross-tenant blocked (404)',
-      finSum.status === 200 && finSum.json?.data?.balanced === true && crossFinSum.status === 404,
-      `status=${finSum.status}, balanced=${finSum.json?.data?.balanced}, cross=${crossFinSum.status}`
+      '5. Financial AP/AR/VAT summary reports honest empty/balanced state & cross-tenant blocked (404)',
+      finSum.status === 200 && honestBalanceState && crossFinSum.status === 404,
+      `status=${finSum.status}, ledgerStatus=${finData?.status}, posted=${finData?.postedJournalCount}, balanced=${finData?.balanced}, cross=${crossFinSum.status}`
     );
 
     // Module 7: AI Logs RBAC
@@ -437,6 +443,131 @@ async function run() {
         (wfHist.json?.data?.auditEvents || []).length >= 2 &&
         crossWf.status === 404,
       `assign=${wfAssign.status}, esc=${wfEsc.status}, events=${wfHist.json?.data?.auditEvents?.length}, cross=${crossWf.status}`
+    );
+
+    // Verify ethical-wall isolation on global search, reports, invoices, and workflows
+    const saTxId = `tx-sa-ew-${crypto.randomUUID()}`;
+    const saWfId = `wf-sa-ew-${crypto.randomUUID()}`;
+    const saRptId = `rpt-sa-ew-${crypto.randomUUID()}`;
+    const saInvId = `inv-sa-ew-${crypto.randomUUID()}`;
+    store.db
+      .prepare(
+        `INSERT INTO e2e_transactions (
+          id, tenant_id, legal_entity_id, reference, transaction_date, direction,
+          counterparty_name, counterparty_country, category, tax_treatment, expense_account_code,
+          currency, net_minor, tax_minor, gross_minor, status, risk_level, created_by, created_at, updated_at
+        ) VALUES (?, ?, ?, 'SAWALL-991', '2026-12-01', 'AP', 'Riyadh Wall Vendor', 'SA', 'CONSULTING', 'STANDARD_VAT', '6100', 'SAR', 50000, 7500, 57500, 'DRAFT', 'LOW', 'u-accountant', ?, ?)`
+      )
+      .run(saTxId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, now, now);
+    store.db
+      .prepare(
+        `INSERT INTO e2e_workflows (id, tenant_id, legal_entity_id, transaction_id, submitted_by, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, 'u-accountant', 'PENDING_APPROVAL', ?, ?)`
+      )
+      .run(saWfId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, saTxId, now, now);
+    const saDocId = `doc-sa-ew-${crypto.randomUUID()}`;
+    store.db
+      .prepare(
+        `INSERT INTO e2e_reports (id, tenant_id, legal_entity_id, report_type, format, storage_key, sha256_hash, merkle_root, source_transaction_count, summary_json, generated_by, created_at)
+         VALUES (?, ?, ?, 'TRIAL_BALANCE', 'CSV', 'synthetic/sa-wall.csv', 'abc', 'def', 0, '{}', 'u-accountant', ?)`
+      )
+      .run(saRptId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, now);
+    store.db
+      .prepare(
+        `INSERT INTO e2e_documents (
+          id, tenant_id, legal_entity_id, document_type, file_name, mime_type, file_size_bytes,
+          sha256_hash, storage_key, ocr_status, malware_status, uploaded_by, created_at
+        ) VALUES (?, ?, ?, 'INVOICE', 'sa-wall.txt', 'text/plain', 10, ?, 'synthetic/sa-wall.txt', 'PENDING', 'CLEAN', 'u-accountant', ?)`
+      )
+      .run(saDocId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, sha256Hex('sa-wall-doc'), now);
+    store.db
+      .prepare(
+        `INSERT INTO e2e_invoices (
+          id, tenant_id, legal_entity_id, document_id, provider, model_id, supplier_name, supplier_country,
+          invoice_number, invoice_date, currency, net_minor, tax_minor, gross_minor,
+          field_confidences_json, min_confidence, arithmetic_valid, warnings_json, original_ocr_json, status, created_at
+        ) VALUES (?, ?, ?, ?, 'MANUAL', 'test', 'Riyadh Supplier', 'SA', 'SAWALL-INV-01', '2026-12-01', 'SAR', 10000, 1500, 11500, '{}', 1.0, 1, '[]', '{}', 'EXTRACTED', ?)`
+      )
+      .run(saInvId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, saDocId, now);
+
+    const aeConsTok = (await req('/auth/login', 'POST', { email: 'consultant.ae@advisory.demo', password: initPw })).json?.data?.accessToken as string;
+    const aeSearchSa = await req('/search?q=saudi', 'GET', undefined, aeConsTok);
+    const aeWfHist = await req(`/workflows/${saWfId}/history`, 'GET', undefined, aeConsTok);
+    const aeWfAssign = await req(`/workflows/${saWfId}/assign`, 'POST', { assignedToUserId: 'u-director' }, aeConsTok);
+    const aeWfEsc = await req(`/workflows/${saWfId}/escalate`, 'POST', { reason: 'Cross wall attempt' }, aeConsTok);
+    const aeRpts = await req('/reports', 'GET', undefined, aeConsTok);
+    const aeInvs = await req('/invoices', 'GET', undefined, aeConsTok);
+    const searchHasSa = (aeSearchSa.json?.data?.results || []).some((r: any) => r.kind === 'ENTITY' && r.id === SEEDED_ENTITY_SA);
+    const rptsHasSa = (aeRpts.json?.data || []).some((r: any) => r.id === saRptId);
+    const invsHasSa = (aeInvs.json?.data || []).some((i: any) => i.id === saInvId);
+    assertCheck(
+      '9. Ethical walls block SA records in search, reports, invoices & workflows for AE consultant',
+      Boolean(aeConsTok) &&
+        aeSearchSa.status === 200 &&
+        aeRpts.status === 200 &&
+        aeInvs.status === 200 &&
+        !searchHasSa &&
+        !rptsHasSa &&
+        !invsHasSa &&
+        aeWfHist.status === 403 &&
+        aeWfAssign.status === 403 &&
+        aeWfEsc.status === 403,
+      `tok=${Boolean(aeConsTok)} list=${aeSearchSa.status}/${aeRpts.status}/${aeInvs.status} searchSa=${searchHasSa} rptSa=${rptsHasSa} invSa=${invsHasSa} wf=${aeWfHist.status}/${aeWfAssign.status}/${aeWfEsc.status}`
+    );
+
+    // Input & terminal-state validation checks
+    store.db.prepare(`UPDATE e2e_workflows SET status = 'APPROVED' WHERE id = ?`).run(wfId);
+    const termAssign = await req(`/workflows/${wfId}/assign`, 'POST', { assignedToUserId: 'u-director' }, adminTok2);
+    const termEsc = await req(`/workflows/${wfId}/escalate`, 'POST', { reason: 'Late escalation' }, adminTok2);
+    const badRecip = await req('/notifications/dispatch', 'POST', { recipientUserId: 'nonexistent-user-xyz', titleEn: 'Test', messageEn: 'Test' }, adminTok2);
+    const badChan = await req('/notifications/dispatch', 'POST', { recipientUserId: 'ALL_TENANT', titleEn: 'Test', messageEn: 'Test', channels: ['CARRIER_PIGEON'] }, adminTok2);
+    const badVendorCur = await req('/finance/vendors', 'POST', { vendorCode: 'VND-BAD-CUR', vendorName: 'Bad Currency Co', currencyCode: 'ZZ' }, adminTok2);
+    const badBankCur = await req('/finance/bank-accounts', 'POST', { accountName: 'Main', bankName: 'ENBD', iban: 'AE070331234567890123456', currencyCode: '123' }, adminTok2);
+    const badFxDate = await req('/exchange-rates', 'POST', { baseCurrency: 'USD', quoteCurrency: 'AED', rate: '3.6725', effectiveDate: 'not-a-date' }, adminTok2);
+    const badFxSame = await req('/exchange-rates', 'POST', { baseCurrency: 'AED', quoteCurrency: 'AED', rate: '1.25', effectiveDate: '2026-12-01' }, adminTok2);
+    assertCheck(
+      '10. Input & terminal-state guards reject bad recipients, channels, currencies, FX dates & closed workflows',
+      termAssign.status === 409 &&
+        termEsc.status === 409 &&
+        badRecip.status === 400 &&
+        badChan.status === 400 &&
+        badVendorCur.status === 400 &&
+        badBankCur.status === 400 &&
+        badFxDate.status === 400 &&
+        badFxSame.status === 400,
+      `wf=${termAssign.status}/${termEsc.status} ntf=${badRecip.status}/${badChan.status} fin=${badVendorCur.status}/${badBankCur.status} fx=${badFxDate.status}/${badFxSame.status}`
+    );
+
+    // Check 11: Newly hardened org, RBAC, tax-rule, invoice/bill dueDate, entity & risk guards
+    const badRet = await req('/organizations/current', 'PATCH', { retentionYears: 'not-a-number' }, adminTok2);
+    const badOrgEmail = await req('/organizations/current', 'PATCH', { contactEmail: 'invalid-email' }, adminTok2);
+    const badInvJur = await req('/organizations/invitations', 'POST', { email: 'new@advisory.demo', roleCode: 'ACCOUNTANT', jurisdictionCode: 'ZZ' }, adminTok2);
+    const badInvScope = await req('/organizations/invitations', 'POST', { email: 'new2@advisory.demo', roleCode: 'ACCOUNTANT', scopeType: 'LEGAL_ENTITY' }, adminTok2);
+    const badRuleRange = await req('/tax-rules', 'POST', { ruleId: 'BAD-RNG', jurisdiction: 'AE', title: 'Bad range', officialSource: 'FTA', statutoryCitation: 'Art 1', effectiveFrom: '2026-12-01', effectiveTo: '2026-01-01', rate: 5 }, adminTok2);
+    const badEntCountry = await req('/entities', 'POST', { countryCode: 'ZZ', legalNameEn: 'Bad Jur Ltd', crNumber: 'CR-BAD-01' }, adminTok2);
+    const badRbacExp = await req('/rbac/assignments', 'POST', { userId: 'u-accountant', countryCode: 'AE', roleId: 'nonexistent', expiresAt: '2020-01-01T00:00:00Z' }, adminTok2);
+    const badRbacOvrUser = await req('/rbac/overrides', 'POST', { userId: 'usr-does-not-exist', overrideType: 'SOD_SELF_APPROVAL', reason: 'Valid override reason text for audit' }, adminTok2);
+    const badSubTier = await req(`/rbac/tenants/${SEEDED_TENANT_A}/subscriptions/vat`, 'PUT', { isSubscribed: true, tier: 'FREE_FOR_ALL' }, adminTok2);
+    const badBillDate = await req('/finance/bills', 'POST', { vendorId: 'nonexistent', billNumber: 'B-BAD', amount: 100, dueDate: '31/12/2026' }, adminTok2);
+    const badRiskId = `rsk-dbl-${crypto.randomUUID()}`;
+    store.db
+      .prepare(`INSERT INTO e2e_tax_risks (id, tenant_id, legal_entity_id, transaction_id, risk_category, severity, title, description, penalty_exposure_minor, currency, status, created_at) VALUES (?, ?, ?, ?, 'TRN_VALIDATION', 'LOW', 'Synthetic test risk', 'Test', 0, 'SAR', 'RESOLVED', ?)`)
+      .run(badRiskId, SEEDED_TENANT_A, SEEDED_ENTITY_SA, saTxId, now);
+    const dblResolve = await req(`/risks/${badRiskId}/resolve`, 'POST', { resolutionNote: 'Try again' }, adminTok2);
+    assertCheck(
+      '11. Hardened org, RBAC, tax-rule, entity, finance & risk state guards return 400/404/409',
+      badRet.status === 400 &&
+        badOrgEmail.status === 400 &&
+        badInvJur.status === 400 &&
+        badInvScope.status === 400 &&
+        badRuleRange.status === 400 &&
+        badEntCountry.status === 400 &&
+        (badRbacExp.status === 400 || badRbacExp.status === 404) &&
+        badRbacOvrUser.status === 404 &&
+        badSubTier.status === 400 &&
+        (badBillDate.status === 400 || badBillDate.status === 404) &&
+        dblResolve.status === 409,
+      `org=${badRet.status}/${badOrgEmail.status} inv=${badInvJur.status}/${badInvScope.status} rule=${badRuleRange.status} ent=${badEntCountry.status} rbac=${badRbacExp.status}/${badRbacOvrUser.status}/${badSubTier.status} bill=${badBillDate.status} risk=${dblResolve.status}`
     );
 
     // Verify per-tenant cryptographic audit hash chains intact

@@ -103,7 +103,11 @@ export async function runSegments15To24Tests() {
   // ----------------------------------------------------
   const complianceService = ComplianceCalendarService.getInstance();
   const summary = complianceService.getCalendarSummary({ jurisdiction: 'ALL' });
-  assert('Segment 21: Dynamic compliance obligations generated across GCC jurisdictions', summary.totalObligations >= 5 && summary.totalEstimatedLiability > 0);
+  const currencyTotals = Object.values(summary.totalsByCurrency || {});
+  assert(
+    'Segment 21: Dynamic compliance obligations grouped by currency without cross-currency USD sum',
+    summary.totalObligations >= 5 && currencyTotals.length > 1 && currencyTotals.every((v) => v > 0) && summary.totalEstimatedLiability === null
+  );
 
   const mobileCal = complianceService.getMobileCalendarView('ALL');
   assert('Segment 21: Mobile view partitioned into today, thisWeek, thisMonth, and upcoming', mobileCal.thisWeek.length > 0 || mobileCal.thisMonth.length > 0);

@@ -94,24 +94,38 @@ export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, o
   const isAr = currentLang === 'ar';
   const { isAuthenticated, apiFetch, canPerform } = useWorkspace();
   const canReadAudit = canPerform('audit.read');
+  const canReadWorkflows = canPerform('workflow.read');
   const [aiLogs, setAiLogs] = useState<any[] | null>(null);
+  const [pendingWfCount, setPendingWfCount] = useState<number | null>(null);
   const [filter, setFilter] = useState<'ALL' | 'PENDING_APPROVAL' | 'REVIEW_REQUIRED' | 'PROPOSED'>('ALL');
 
   useEffect(() => {
-    if (!isAuthenticated || !canReadAudit) return;
+    if (!isAuthenticated) return;
     let active = true;
-    void apiFetch('/api/v1/e2e/ai/logs?limit=25')
-      .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (active && res.ok && body?.success && Array.isArray(body.data?.logs)) {
-          setAiLogs(body.data.logs);
-        }
-      })
-      .catch(() => {});
+    if (canReadAudit) {
+      void apiFetch('/api/v1/e2e/ai/logs?limit=25')
+        .then(async (res) => {
+          const body = await res.json().catch(() => null);
+          if (active && res.ok && body?.success && Array.isArray(body.data?.logs)) {
+            setAiLogs(body.data.logs);
+          }
+        })
+        .catch(() => {});
+    }
+    if (canReadWorkflows) {
+      void apiFetch('/api/v1/e2e/workflows')
+        .then(async (res) => {
+          const body = await res.json().catch(() => null);
+          if (active && res.ok && body?.success && Array.isArray(body.data)) {
+            setPendingWfCount(body.data.filter((w: any) => w.status === 'PENDING_APPROVAL').length);
+          }
+        })
+        .catch(() => {});
+    }
     return () => {
       active = false;
     };
-  }, [isAuthenticated, canReadAudit, apiFetch]);
+  }, [isAuthenticated, canReadAudit, canReadWorkflows, apiFetch]);
 
   const visible = AI_EMPLOYEE_TRACES.filter((t) => filter === 'ALL' || t.executionStatus === filter);
 
@@ -137,25 +151,57 @@ export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, o
       />
 
       <MetricStrip
-        items={[
-          { label: isAr ? 'الموظفون المخصصون' : 'Assigned Assistants', value: AI_EMPLOYEE_TRACES.length },
-          {
-            label: isAr ? 'بانتظار الاعتماد' : 'Pending Human Approval',
-            value: AI_EMPLOYEE_TRACES.filter((t) => t.executionStatus === 'PENDING_APPROVAL').length,
-            tone: 'warning',
-          },
-          {
-            label: isAr ? 'يتطلب مراجعة' : 'Review Required',
-            value: AI_EMPLOYEE_TRACES.filter((t) => t.executionStatus === 'REVIEW_REQUIRED').length,
-            tone: 'brand',
-          },
-          {
-            label: isAr ? 'عمليات منفذة تلقائياً' : 'Autonomous Postings',
-            value: 0,
-            sublabel: isAr ? 'معطل بحكم السياسة' : 'Blocked by policy',
-            tone: 'positive',
-          },
-        ]}
+        items={
+          isAuthenticated
+            ? [
+                {
+                  label: isAr ? 'العمليات المسجلة' : 'Logged AI Operations',
+                  value: canReadAudit ? (aiLogs === null ? '—' : aiLogs.length) : isAr ? 'غير متاح' : 'Unavailable',
+                  sublabel: isAr ? 'أحدث 25 عملية' : 'Latest 25 persisted',
+                },
+                {
+                  label: isAr ? 'بانتظار الاعتماد البشري' : 'Pending Human Approval',
+                  value: canReadWorkflows ? (pendingWfCount === null ? '—' : pendingWfCount) : isAr ? 'غير متاح' : 'Unavailable',
+                  tone: (pendingWfCount || 0) > 0 ? 'warning' : 'positive',
+                },
+                {
+                  label: isAr ? 'عمليات تتطلب مراجعة' : 'Flagged for Review',
+                  value: canReadAudit
+                    ? aiLogs === null
+                      ? '—'
+                      : aiLogs.filter((l: any) => l.firewall_decision && l.firewall_decision !== 'ALLOW').length
+                    : isAr
+                      ? 'غير متاح'
+                      : 'Unavailable',
+                  tone: 'brand',
+                },
+                {
+                  label: isAr ? 'عمليات منفذة تلقائياً' : 'Autonomous Postings',
+                  value: 0,
+                  sublabel: isAr ? 'معطل بحكم السياسة' : 'Blocked by policy',
+                  tone: 'positive',
+                },
+              ]
+            : [
+                { label: isAr ? 'الموظفون المخصصون (معاينة)' : 'Preview Templates', value: AI_EMPLOYEE_TRACES.length },
+                {
+                  label: isAr ? 'بانتظار الاعتماد (معاينة)' : 'Preview Pending',
+                  value: AI_EMPLOYEE_TRACES.filter((t) => t.executionStatus === 'PENDING_APPROVAL').length,
+                  tone: 'warning',
+                },
+                {
+                  label: isAr ? 'يتطلب مراجعة (معاينة)' : 'Preview Review',
+                  value: AI_EMPLOYEE_TRACES.filter((t) => t.executionStatus === 'REVIEW_REQUIRED').length,
+                  tone: 'brand',
+                },
+                {
+                  label: isAr ? 'عمليات منفذة تلقائياً' : 'Autonomous Postings',
+                  value: 0,
+                  sublabel: isAr ? 'معطل بحكم السياسة' : 'Blocked by policy',
+                  tone: 'positive',
+                },
+              ]
+        }
       />
 
       {isAuthenticated && canReadAudit && (
@@ -207,6 +253,14 @@ export const AiEmployeesView: React.FC<AiEmployeesViewProps> = ({ currentLang, o
             </div>
           )}
         </Card>
+      )}
+
+      {isAuthenticated && (
+        <div className="text-[11px] font-medium text-[var(--color-text-muted)] px-1">
+          {isAr
+            ? 'قوالب إشراف مرجعية توضيحية (ليست صفوف عمل حية).'
+            : 'Illustrative supervision templates below (not live operational queues).'}
+        </div>
       )}
 
       <FilterBar

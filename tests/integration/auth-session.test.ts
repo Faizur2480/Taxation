@@ -67,6 +67,8 @@ export async function runAuthenticationSessionTests() {
   const origBoot = process.env.BOOTSTRAP_SECRET;
   const origDemoPw = process.env.DEMO_USER_PASSWORD;
   const origShared = process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+  const origAllowSuper = process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+  const origDemoLogin = process.env.ENABLE_DEMO_LOGIN;
   const origNodeEnv = process.env.NODE_ENV;
   const origVaultKey = process.env.VAULT_ENCRYPTION_KEY;
 
@@ -75,6 +77,8 @@ export async function runAuthenticationSessionTests() {
   process.env.VAULT_ENCRYPTION_KEY = crypto.randomBytes(32).toString('hex');
   delete process.env.DEMO_USER_PASSWORD;
   delete process.env.ALLOW_SHARED_TEST_BOOTSTRAP;
+  delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN;
+  delete process.env.ENABLE_DEMO_LOGIN;
 
   const store = new SqlitePlatformStore(path.join(tmpDir, 'auth.db'), path.join(tmpDir, 'vault'));
   const app = express();
@@ -91,10 +95,11 @@ export async function runAuthenticationSessionTests() {
 
     const statusBefore = await api(baseUrl, 'GET', '/auth/status');
     check(
-      'Auth status exposes bootstrap/demo flags without secrets',
+      'Auth status exposes minimal flags with default-off demo login and no secrets',
       statusBefore.status === 200 &&
+        statusBefore.json?.data?.authenticated === false &&
         statusBefore.json?.data?.bootstrapClaimed === false &&
-        statusBefore.json?.data?.demoLoginEnabled === true &&
+        statusBefore.json?.data?.demoLoginEnabled === false &&
         !JSON.stringify(statusBefore.json).includes(bootstrapSecret),
       `status=${statusBefore.status}`
     );
@@ -110,11 +115,18 @@ export async function runAuthenticationSessionTests() {
     });
     check('Bootstrap rejects invalid server secret', badBootstrap.status === 403 && badBootstrap.json?.error?.code === 'INVALID_BOOTSTRAP_SECRET', `status=${badBootstrap.status}`);
 
+    const unflaggedBootstrap = await api(baseUrl, 'POST', '/auth/bootstrap', {
+      headers: { 'x-bootstrap-secret': bootstrapSecret },
+      body: { password: bootstrapPassword },
+    });
+    check('Bootstrap rejects SUPER_ADMIN initialization without BOOTSTRAP_ALLOW_SUPER_ADMIN=true', unflaggedBootstrap.status === 403 && unflaggedBootstrap.json?.error?.code === 'BOOTSTRAP_SUPER_ADMIN_PROHIBITED', `status=${unflaggedBootstrap.status}`);
+
+    process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = 'true';
     const bootstrap = await api(baseUrl, 'POST', '/auth/bootstrap', {
       headers: { 'x-bootstrap-secret': bootstrapSecret },
       body: { password: bootstrapPassword },
     });
-    check('Bootstrap claims workspace with SUPER_ADMIN-only scope', bootstrap.status === 200 && bootstrap.json?.data?.claimed === true && bootstrap.json?.data?.scope === 'SUPER_ADMIN_ONLY', `status=${bootstrap.status}, scope=${bootstrap.json?.data?.scope}`);
+    check('Bootstrap claims workspace with SUPER_ADMIN-only scope when explicitly allowed', bootstrap.status === 200 && bootstrap.json?.data?.claimed === true && bootstrap.json?.data?.scope === 'SUPER_ADMIN_ONLY', `status=${bootstrap.status}, scope=${bootstrap.json?.data?.scope}`);
 
     const superLogin = await api(baseUrl, 'POST', '/auth/login', {
       body: { email: 'superadmin@gccholdings.demo', password: bootstrapPassword },
@@ -221,12 +233,23 @@ export async function runAuthenticationSessionTests() {
     });
     check('Valid TOTP code completes MFA login', mfaLogin.status === 200 && Boolean(mfaLogin.json?.data?.accessToken), `status=${mfaLogin.status}`);
 
+    const demoLoginBlockedByDefault = await api(baseUrl, 'POST', '/auth/demo-login', {
+      body: { demoAccountId: 'u-accountant' },
+    });
+    check('Demo login is disabled (403) by default without ENABLE_DEMO_LOGIN=true', demoLoginBlockedByDefault.status === 403, `status=${demoLoginBlockedByDefault.status}`);
+
+    process.env.ENABLE_DEMO_LOGIN = 'true';
+    const demoSuperBlocked = await api(baseUrl, 'POST', '/auth/demo-login', {
+      body: { demoAccountId: 'u-superadmin' },
+    });
+    check('Demo login strictly forbids SUPER_ADMIN even when ENABLE_DEMO_LOGIN=true', demoSuperBlocked.status === 403, `status=${demoSuperBlocked.status}`);
+
     const demoLogin = await api(baseUrl, 'POST', '/auth/demo-login', {
       body: { demoAccountId: 'u-accountant' },
     });
     const demoRefresh = demoLogin.json?.data?.refreshToken as string | undefined;
     check(
-      'Allowlisted synthetic demo persona can start an isolated demo session',
+      'Opt-in allowlisted non-privileged demo persona can start an isolated demo session',
       demoLogin.status === 200 && demoLogin.json?.data?.isDemoSession === true && demoLogin.json?.data?.user?.role === 'ACCOUNTANT',
       `status=${demoLogin.status}, role=${demoLogin.json?.data?.user?.role}`
     );
@@ -243,6 +266,8 @@ export async function runAuthenticationSessionTests() {
     if (origBoot === undefined) delete process.env.BOOTSTRAP_SECRET; else process.env.BOOTSTRAP_SECRET = origBoot;
     if (origDemoPw === undefined) delete process.env.DEMO_USER_PASSWORD; else process.env.DEMO_USER_PASSWORD = origDemoPw;
     if (origShared === undefined) delete process.env.ALLOW_SHARED_TEST_BOOTSTRAP; else process.env.ALLOW_SHARED_TEST_BOOTSTRAP = origShared;
+    if (origAllowSuper === undefined) delete process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN; else process.env.BOOTSTRAP_ALLOW_SUPER_ADMIN = origAllowSuper;
+    if (origDemoLogin === undefined) delete process.env.ENABLE_DEMO_LOGIN; else process.env.ENABLE_DEMO_LOGIN = origDemoLogin;
     if (origNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = origNodeEnv;
     if (origVaultKey === undefined) delete process.env.VAULT_ENCRYPTION_KEY; else process.env.VAULT_ENCRYPTION_KEY = origVaultKey;
   }

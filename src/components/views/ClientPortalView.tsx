@@ -97,7 +97,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
 
     setRequestsList((prev) => [
       {
-        id: `REQ-2026-${Math.floor(100 + Math.random() * 900)}`,
+        id: `REQ-2026-${(typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID().slice(0, 6) : String(Date.now()).slice(-6)).toUpperCase()}`,
         title: requestText,
         type: requestType,
         date: new Date().toISOString().split('T')[0],
@@ -414,10 +414,12 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                     <td className="py-3 px-3 text-end">
                       <button
                         type="button"
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] hover:bg-[var(--color-surface-elevated)] text-[var(--color-accent-primary)] font-semibold text-[11px] cursor-pointer"
+                        disabled
+                        title={isArabic ? 'تصدير PDF عبر الخادم غير متاح في هذه النسخة' : 'Server-side PDF export is not wired in this build'}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[var(--color-text-muted)] font-semibold text-[11px] opacity-60 cursor-not-allowed"
                       >
                         <Download className="w-3.5 h-3.5" />
-                        <span>PDF</span>
+                        <span>{isArabic ? 'PDF غير متاح' : 'PDF N/A'}</span>
                       </button>
                     </td>
                   </tr>
@@ -465,10 +467,16 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                       ? 'عقود أو فواتير أو قوائم مالية مدققة.'
                       : 'Contracts, invoices, or audited statements.'}
                   </p>
-                  <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] hover:border-[var(--color-accent-primary)] transition-colors cursor-pointer bg-[var(--color-surface)]">
+                  <div className="border-2 border-dashed border-[var(--color-border)] rounded-xl p-6 text-center text-xs text-[var(--color-text-muted)] bg-[var(--color-surface)] opacity-80">
                     <FileText className="w-8 h-8 mx-auto text-[var(--color-text-muted)] mb-2" />
-                    <div className="font-semibold text-[var(--color-text-primary)]">Drag & drop tax documents here</div>
-                    <div className="text-[10px] mt-1">PDF, XML (UBL 2.1), XLSX up to 50MB</div>
+                    <div className="font-semibold text-[var(--color-text-primary)]">
+                      {isArabic ? 'رفع الملفات غير متاح في بوابة المعاينة' : 'Direct upload unavailable in portal preview'}
+                    </div>
+                    <div className="text-[10px] mt-1">
+                      {isArabic
+                        ? 'استخدم صفحة معالجة المستندات لرفع الملفات الفعلية إلى الخزينة المشفرة.'
+                        : 'Use Document Intelligence while signed in to upload real files to the encrypted vault.'}
+                    </div>
                   </div>
                 </>
               )}

@@ -343,13 +343,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           <img
             src="/assets/gcc-skyline-landing.png"
             alt=""
-            className="w-full h-full max-h-[255px] object-contain object-bottom block mix-blend-lighten"
-            style={{
-              WebkitMaskImage:
-                'radial-gradient(ellipse 96% 92% at 50% 62%, #000 58%, rgba(0,0,0,0.72) 78%, transparent 99%)',
-              maskImage:
-                'radial-gradient(ellipse 96% 92% at 50% 62%, #000 58%, rgba(0,0,0,0.72) 78%, transparent 99%)',
-            }}
+            className="w-full h-full max-h-[255px] object-contain object-bottom block"
           />
         </div>
       </div>

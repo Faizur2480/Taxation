@@ -80,47 +80,62 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
   onNavigate,
 }) => {
   const isAr = currentLang === 'ar';
-  const { workspace, isAuthenticated, apiFetch, canPerform } = useWorkspace();
+  const { workspace, isAuthenticated, selectedEntity, apiFetch, canPerform } = useWorkspace();
   const reportingCurrency = workspace.reportingCurrency.isoCode || 'USD';
   const liveMode = isAuthenticated && canPerform('tax.read');
   const [liveObligations, setLiveObligations] = useState<any[] | null>(null);
+  const [liveSummary, setLiveSummary] = useState<any | null>(null);
 
   useEffect(() => {
     if (!liveMode) return;
     let active = true;
-    void apiFetch('/api/v1/e2e/compliance/obligations')
-      .then(async (res) => {
-        const body = await res.json().catch(() => null);
-        if (active && res.ok && body?.success && Array.isArray(body.data)) {
-          setLiveObligations(body.data);
+    const params = new URLSearchParams();
+    if (selectedEntity?.id) params.set('legalEntityId', selectedEntity.id);
+    if (selectedCountry && selectedCountry !== 'ALL') params.set('jurisdiction', selectedCountry);
+    const qs = params.toString();
+
+    void Promise.all([
+      apiFetch('/api/v1/e2e/compliance/obligations'),
+      apiFetch(`/api/v1/e2e/financial-summary${qs ? `?${qs}` : ''}`),
+    ])
+      .then(async ([obRes, sumRes]) => {
+        const obBody = await obRes.json().catch(() => null);
+        const sumBody = await sumRes.json().catch(() => null);
+        if (!active) return;
+        if (obRes.ok && obBody?.success && Array.isArray(obBody.data)) {
+          setLiveObligations(obBody.data);
+        }
+        if (sumRes.ok && sumBody?.success) {
+          setLiveSummary(sumBody.data);
         }
       })
       .catch(() => {});
     return () => {
       active = false;
     };
-  }, [liveMode, apiFetch]);
+  }, [liveMode, selectedEntity?.id, selectedCountry, apiFetch]);
 
   const filteredLive = useMemo(
     () =>
-      (liveObligations || []).filter(
-        (o) => selectedCountry === 'ALL' || String(o.jurisdiction || '').toUpperCase() === selectedCountry
-      ),
-    [liveObligations, selectedCountry]
+      (liveObligations || []).filter((o) => {
+        if (selectedEntity?.id && o.legal_entity_id !== selectedEntity.id) return false;
+        return selectedCountry === 'ALL' || String(o.jurisdiction || '').toUpperCase() === selectedCountry;
+      }),
+    [liveObligations, selectedEntity?.id, selectedCountry]
   );
 
-  const liveIsClosed = (s: string) => s === 'FILED' || s === 'PAID_RECONCILED';
+  const liveIsClosed = (s: string) =>
+    ['FILED', 'ACCEPTED', 'PAID_RECONCILED', 'PAID_SETTLED', 'CANCELLED'].includes(String(s || '').toUpperCase());
 
-  const data = useMemo(
-    () =>
-      new CommandCenterService().getCommandCenterData(
-        workspace.tenantId,
-        null,
-        selectedCountry,
-        reportingCurrency
-      ),
-    [workspace.tenantId, selectedCountry, reportingCurrency]
-  );
+  const data = useMemo(() => {
+    if (isAuthenticated) return null;
+    return new CommandCenterService().getCommandCenterData(
+      workspace.tenantId,
+      null,
+      selectedCountry,
+      reportingCurrency
+    );
+  }, [isAuthenticated, workspace.tenantId, selectedCountry, reportingCurrency]);
 
   return (
     <div className="space-y-5">
@@ -145,49 +160,89 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
 
       <MetricStrip
         items={
-          liveMode && liveObligations !== null
-            ? [
-                {
-                  label: isAr ? 'الالتزامات المفتوحة' : 'Open Obligations',
-                  value: filteredLive.filter((o) => !liveIsClosed(o.status)).length,
-                  tone: 'brand',
-                },
-                {
-                  label: isAr ? 'مستحقة خلال 7 أيام' : 'Due Within 7 Days',
-                  value: filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue >= 0 && o.daysUntilDue <= 7).length,
-                  tone: 'warning',
-                },
-                {
-                  label: isAr ? 'متأخرة' : 'Overdue',
-                  value: filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0).length,
-                  tone: filteredLive.some((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0) ? 'critical' : 'positive',
-                },
-                {
-                  label: isAr ? 'تم الإيداع' : 'Filed / Reconciled',
-                  value: filteredLive.filter((o) => liveIsClosed(o.status)).length,
-                  tone: 'positive',
-                },
-              ]
+          isAuthenticated
+            ? liveMode && (liveSummary?.obligations || liveObligations !== null)
+              ? [
+                  {
+                    label: isAr ? 'التعرض الضريبي' : 'Tax Exposure',
+                    value:
+                      liveSummary?.taxExposure?.status === 'OK' && liveSummary.taxExposure.amount !== null
+                        ? `${liveSummary.taxExposure.currency} ${liveSummary.taxExposure.amount}`
+                        : liveSummary?.taxExposure?.status === 'MULTI_CURRENCY'
+                          ? isAr
+                            ? 'متعدد العملات'
+                            : 'Multi-currency'
+                          : isAr
+                            ? 'لا توجد بيانات'
+                            : 'No data',
+                    tone: 'brand',
+                  },
+                  {
+                    label: isAr ? 'الالتزامات المفتوحة' : 'Open Obligations',
+                    value: liveSummary?.obligations?.open ?? filteredLive.filter((o) => !liveIsClosed(o.status)).length,
+                    tone: 'brand',
+                  },
+                  {
+                    label: isAr ? 'مستحقة خلال 7 أيام' : 'Due Within 7 Days',
+                    value:
+                      liveSummary?.obligations?.upcomingDue7Days ??
+                      filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue >= 0 && o.daysUntilDue <= 7).length,
+                    tone: 'warning',
+                  },
+                  {
+                    label: isAr ? 'متأخرة' : 'Overdue',
+                    value:
+                      liveSummary?.obligations?.overdue ??
+                      filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0).length,
+                    tone:
+                      (liveSummary?.obligations?.overdue ??
+                        filteredLive.filter((o) => !liveIsClosed(o.status) && o.daysUntilDue < 0).length) > 0
+                        ? 'critical'
+                        : 'positive',
+                  },
+                ]
+              : [
+                  {
+                    label: isAr ? 'الالتزامات المفتوحة' : 'Open Obligations',
+                    value: liveMode ? '—' : isAr ? 'غير متاح' : 'Unavailable',
+                    tone: 'brand',
+                  },
+                  {
+                    label: isAr ? 'مستحقة خلال 7 أيام' : 'Due Within 7 Days',
+                    value: liveMode ? '—' : isAr ? 'غير متاح' : 'Unavailable',
+                    tone: 'warning',
+                  },
+                  {
+                    label: isAr ? 'متأخرة' : 'Overdue',
+                    value: liveMode ? '—' : isAr ? 'غير متاح' : 'Unavailable',
+                    tone: 'brand',
+                  },
+                  {
+                    label: isAr ? 'تم الإيداع' : 'Filed / Reconciled',
+                    value: liveMode ? '—' : isAr ? 'غير متاح' : 'Unavailable',
+                    tone: 'positive',
+                  },
+                ]
             : [
                 {
-                  label: isAr ? 'إجمالي التعرض الضريبي' : 'Consolidated Tax Exposure',
-                  value: <CurrencyAmount amount={data.summary.totalTaxExposure} currency={reportingCurrency} decimals={0} />,
+                  label: isAr ? 'إجمالي التعرض الضريبي (معاينة)' : 'Preview Tax Exposure',
+                  value: <CurrencyAmount amount={data?.summary.totalTaxExposure ?? 0} currency={reportingCurrency} decimals={0} />,
                   tone: 'brand',
                 },
                 {
-                  label: isAr ? 'نسبة الامتثال' : 'Compliance Score',
-                  value: `${data.summary.complianceScorePct}%`,
+                  label: isAr ? 'نسبة الامتثال (معاينة)' : 'Preview Compliance Score',
+                  value: `${data?.summary.complianceScorePct ?? 0}%`,
                   tone: 'positive',
                 },
                 {
-                  label: isAr ? 'المواعيد القادمة' : 'Open Obligations',
-                  value: data.summary.upcomingDeadlinesCount,
-                  tone: data.summary.upcomingDeadlinesCount > 0 ? 'warning' : 'positive',
+                  label: isAr ? 'المواعيد القادمة (معاينة)' : 'Preview Open Obligations',
+                  value: data?.summary.upcomingDeadlinesCount ?? 0,
+                  tone: (data?.summary.upcomingDeadlinesCount ?? 0) > 0 ? 'warning' : 'positive',
                 },
                 {
-                  label: isAr ? 'مراجعات حرجة' : 'Critical Reviews',
-                  value: data.summary.criticalReviewCount,
-                  tone: data.summary.criticalReviewCount > 0 ? 'critical' : 'positive',
+                  label: isAr ? 'مراجعات حرجة (معاينة)' : 'Preview Critical Reviews',
+                  value: data?.summary.criticalReviewCount ?? 0,
+                  tone: (data?.summary.criticalReviewCount ?? 0) > 0 ? 'critical' : 'positive',
                 },
               ]
         }
@@ -233,7 +288,7 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
         padding="none"
       >
         <div className="overflow-x-auto">
-          {liveMode && liveObligations !== null ? (
+          {isAuthenticated ? (
             <table className="w-full text-xs text-start border-collapse">
               <thead>
                 <tr className="border-b border-[var(--color-border)] bg-[var(--color-surface-elevated)] text-[11px] font-semibold text-[var(--color-text-muted)]">
@@ -244,35 +299,48 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {filteredLive.length === 0 && (
+                {!liveMode ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 px-4 text-center text-[var(--color-text-muted)]">
+                      {isAr ? 'يتطلب عرض الالتزامات صلاحية القراءة الضريبية.' : 'Viewing obligations requires tax.read permission.'}
+                    </td>
+                  </tr>
+                ) : liveObligations === null ? (
+                  <tr>
+                    <td colSpan={4} className="py-6 px-4 text-center text-[var(--color-text-muted)]">
+                      {isAr ? 'جارٍ تحميل الالتزامات أو البيانات غير متوفرة حالياً.' : 'Loading persisted obligations or data is currently unavailable.'}
+                    </td>
+                  </tr>
+                ) : filteredLive.length === 0 ? (
                   <tr>
                     <td colSpan={4} className="py-6 px-4 text-center text-[var(--color-text-muted)]">
                       {isAr ? 'لا توجد التزامات مسجلة.' : 'No persisted obligations found.'}
                     </td>
                   </tr>
+                ) : (
+                  filteredLive.slice(0, 12).map((o) => (
+                    <tr key={o.id} className="hover:bg-[var(--color-surface-elevated)]/60">
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-[var(--color-text-primary)]">{o.obligation_name}</div>
+                        <div className="text-[11px] text-[var(--color-text-muted)]">
+                          {o.legal_name_en || o.legal_entity_id} · {o.tax_type}
+                          {o.period_code ? ` · ${o.period_code}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-4 font-mono">{o.jurisdiction}</td>
+                      <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap">
+                        {o.due_date} · {o.daysUntilDue < 0 ? `Overdue by ${Math.abs(o.daysUntilDue)}d` : `${o.daysUntilDue}d`}
+                      </td>
+                      <td className="py-2.5 px-4 text-end whitespace-nowrap">
+                        <StatusBadge
+                          size="compact"
+                          status={liveIsClosed(o.status) ? 'approved' : o.daysUntilDue < 0 ? 'overdue' : 'pending'}
+                          label={o.status}
+                        />
+                      </td>
+                    </tr>
+                  ))
                 )}
-                {filteredLive.slice(0, 12).map((o) => (
-                  <tr key={o.id} className="hover:bg-[var(--color-surface-elevated)]/60">
-                    <td className="py-2.5 px-4">
-                      <div className="font-medium text-[var(--color-text-primary)]">{o.obligation_name}</div>
-                      <div className="text-[11px] text-[var(--color-text-muted)]">
-                        {o.legal_name_en || o.legal_entity_id} · {o.tax_type}
-                        {o.period_code ? ` · ${o.period_code}` : ''}
-                      </div>
-                    </td>
-                    <td className="py-2.5 px-4 font-mono">{o.jurisdiction}</td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums whitespace-nowrap">
-                      {o.due_date} · {o.daysUntilDue}d
-                    </td>
-                    <td className="py-2.5 px-4 text-end whitespace-nowrap">
-                      <StatusBadge
-                        size="compact"
-                        status={liveIsClosed(o.status) ? 'approved' : o.daysUntilDue < 0 ? 'overdue' : 'pending'}
-                        label={o.status}
-                      />
-                    </td>
-                  </tr>
-                ))}
               </tbody>
             </table>
           ) : (
@@ -286,7 +354,7 @@ export const TaxWorkspaceHubView: React.FC<TaxWorkspaceHubViewProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--color-border)]">
-                {data.upcomingObligations.map((obl) => (
+                {(data?.upcomingObligations || []).map((obl) => (
                   <tr key={obl.id} className="hover:bg-[var(--color-surface-elevated)]/60">
                     <td className="py-2.5 px-4">
                       <div className="font-medium text-[var(--color-text-primary)]">

@@ -61,6 +61,7 @@ interface SidebarProps {
   selectedCountry?: GCCCountry | 'ALL';
   onSelectCountry?: (country: GCCCountry | 'ALL') => void;
   allowedJurisdictions?: (GCCCountry | 'ALL')[];
+  scenarioModelerEnabled?: boolean;
 }
 
 interface PrimaryNavDef {
@@ -243,6 +244,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   selectedCountry = 'ALL',
   onSelectCountry,
   allowedJurisdictions,
+  scenarioModelerEnabled = false,
 }) => {
   const isArabic = currentLang === 'ar';
   const {
@@ -689,6 +691,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <div id="sidebar-secondary-modules" className="mt-1 space-y-2.5">
                 {SECONDARY_GROUPS.map((group) => {
                   const visibleMods = group.modules.filter((mod) => {
+                    if (mod.id === 'scenarios' && !scenarioModelerEnabled) return false;
                     if (!isAuthenticated || !effectiveAccess) return true;
                     return canAccessRoute(mod.id);
                   });
@@ -734,6 +737,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {collapsed && (
           <div className="pt-3 mt-3 border-t border-white/10 space-y-1" aria-label={isArabic ? 'وحدات المنصة' : 'Platform Modules'}>
             {SECONDARY_MODULES.filter((mod) => {
+              if (mod.id === 'scenarios' && !scenarioModelerEnabled) return false;
               if (!isAuthenticated || !effectiveAccess) return true;
               return canAccessRoute(mod.id);
             }).map((mod) => {
@@ -823,15 +827,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <img
             src="/assets/gcc-skyline-gold.png"
             alt=""
-            className={`w-full block mix-blend-lighten ${
+            className={`w-full block ${
               collapsed ? 'h-full object-cover object-center' : 'h-auto object-cover object-bottom'
             }`}
-            style={{
-              WebkitMaskImage:
-                'radial-gradient(ellipse 92% 88% at 50% 56%, #000 50%, rgba(0,0,0,0.68) 72%, transparent 98%)',
-              maskImage:
-                'radial-gradient(ellipse 92% 88% at 50% 56%, #000 50%, rgba(0,0,0,0.68) 72%, transparent 98%)',
-            }}
           />
         </div>
       </div>

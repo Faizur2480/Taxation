@@ -168,28 +168,39 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 p-1 bg-[var(--color-surface-elevated)] rounded-md border border-[var(--color-border)] self-start md:self-auto">
-          <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] font-medium ps-1.5">OCR</span>
-          <button
-            onClick={() => setOcrProvider('AZURE_DOC_INTEL')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-              ocrProvider === 'AZURE_DOC_INTEL'
-                ? 'bg-[var(--color-accent-primary)] text-white'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
-            }`}
-          >
-            Azure Doc Intel
-          </button>
-          <button
-            onClick={() => setOcrProvider('AWS_TEXTRACT')}
-            className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-              ocrProvider === 'AWS_TEXTRACT'
-                ? 'bg-[var(--color-accent-primary)] text-white'
-                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
-            }`}
-          >
-            AWS Textract
-          </button>
+        <div className="flex flex-col items-end gap-1 self-start md:self-auto">
+          <div className="flex items-center gap-1.5 p-1 bg-[var(--color-surface-elevated)] rounded-md border border-[var(--color-border)] opacity-75">
+            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] font-medium ps-1.5">OCR</span>
+            <button
+              type="button"
+              onClick={() => setOcrProvider('AZURE_DOC_INTEL')}
+              title="External Azure OCR adapter is not wired to the backend in this build"
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                ocrProvider === 'AZURE_DOC_INTEL'
+                  ? 'bg-[var(--color-accent-primary)] text-white'
+                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              Azure Doc Intel
+            </button>
+            <button
+              type="button"
+              onClick={() => setOcrProvider('AWS_TEXTRACT')}
+              title="External AWS Textract adapter is not wired to the backend in this build"
+              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                ocrProvider === 'AWS_TEXTRACT'
+                  ? 'bg-[var(--color-accent-primary)] text-white'
+                  : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+              }`}
+            >
+              AWS Textract
+            </button>
+          </div>
+          <span className="text-[10px] text-[var(--color-text-muted)]">
+            {isArabic
+              ? 'خيار عرض فقط — المحول الخارجي غير متصل حالياً'
+              : 'Display selector only — external OCR switching unavailable'}
+          </span>
         </div>
       </div>
 
@@ -281,7 +292,7 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
                 <div className="p-3.5 rounded-[var(--radius-standard)] bg-[var(--color-surface-elevated)] border border-[var(--color-accent-primary)]/30 flex items-center gap-3">
                   <RefreshCw className="w-4 h-4 text-[var(--color-accent-primary)] animate-spin" />
                   <span className="font-mono text-xs text-[var(--color-accent-primary)]">
-                    Running anti-malware scan, {ocrProvider} OCR, and field extraction...
+                    Computing SHA-256 hash and running configured sandbox field extraction...
                   </span>
                 </div>
               )}

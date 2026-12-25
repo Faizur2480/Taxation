@@ -34,7 +34,6 @@ import {
   DrillDownRecord,
 } from '../../services/commandCenterService';
 import { AccountingEngine } from '../../../packages/accounting-core/src';
-import { DEMO_TENANT } from '../../../packages/database/src/seed/demoData';
 import { OrganizationTenant, AppRoute } from '../../types/navigation';
 import { LegalEntity } from '../../../packages/company-entity/src/types';
 import { Language } from '../../i18n/translations';
@@ -128,12 +127,12 @@ interface LiveDashboardSummary {
   reconciliation: {
     legalEntityId: string;
     currency: string;
-    status: 'RECONCILED' | 'VARIANCE_DETECTED';
+    status: 'NO_DATA' | 'RECONCILED' | 'VARIANCE_DETECTED';
     glNetVat: string;
     taxEngineNetVat: string;
     vatVariance: string;
     whtVariance: string;
-    balanced: boolean;
+    balanced: boolean | null;
   } | null;
   priorityActions: Array<{
     id: string;
@@ -301,13 +300,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     void loadLiveSummary();
   }, [isAuthenticated, selectedEntity?.id, selectedCountry, workspace.tenantId, reloadSeq, loadLiveSummary]);
 
-  // Preview-only drill-down catalog
+  // Preview-only drill-down catalog (NEVER instantiated/queried for signed-in users)
   const service = useMemo(() => new CommandCenterService(), []);
   const drillData = useMemo(() => {
-    if (!isRestrictedPreview) return null;
-    const orgId = currentOrg?.id || DEMO_TENANT.id;
+    if (isAuthenticated || !isRestrictedPreview) return null;
+    const orgId = currentOrg?.id || '';
+    if (!orgId) return null;
     return service.getCommandCenterData(orgId, selectedEntity?.id, selectedCountry, 'AED');
-  }, [isRestrictedPreview, service, currentOrg?.id, selectedEntity?.id, selectedCountry]);
+  }, [isAuthenticated, isRestrictedPreview, service, currentOrg?.id, selectedEntity?.id, selectedCountry]);
   const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
   const [activeDrillDownRecord, setActiveDrillDownRecord] = useState<DrillDownRecord | null>(null);
   const [activeMetricLabel, setActiveMetricLabel] = useState('Tax Exposure');
@@ -387,190 +387,124 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   useEffect(() => {
     let active = true;
+    const mapCapState = (state: string): { status: ControlCheckState['status']; badgeEn: string; badgeAr: string } => {
+      if (state === 'ACTIVE') return { status: 'healthy', badgeEn: 'Active', badgeAr: 'نشط' };
+      if (state === 'CONFIGURED') return { status: 'warning', badgeEn: 'Configured', badgeAr: 'مهيأ (غير متحقق)' };
+      if (state === 'UNVERIFIED') return { status: 'unverified', badgeEn: 'Unverified', badgeAr: 'غير مؤكد' };
+      return { status: 'warning', badgeEn: 'Unavailable', badgeAr: 'غير متاح' };
+    };
+
     const verifyControls = async () => {
-      let vaultState: ControlCheckState = {
-        id: 'vault',
-        labelEn: 'Document Vault Encrypted',
-        labelAr: 'خزينة المستندات مشفرة',
-        status: 'unverified',
-        badgeEn: 'Unverified',
-        badgeAr: 'غير مؤكد',
-        detailEn: 'Unable to reach /readiness probe.',
-        detailAr: 'تعذر الوصول لنقطة فحص الجاهزية.',
-      };
-
-      let mfaState: ControlCheckState = {
-        id: 'mfa',
-        labelEn: 'Identity & Auth Posture',
-        labelAr: 'إعدادات المصادقة',
-        status: 'warning',
-        badgeEn: 'Not Verified',
-        badgeAr: 'غير مؤكد',
-        detailEn: 'Requires authenticated session.',
-        detailAr: 'يتطلب جلسة موثقة.',
-      };
-
-      try {
-        const readyRes = await fetch('/readiness');
-        const readyBody = await readyRes.json().catch(() => null);
-        const encStatus = String(readyBody?.checks?.vaultEncryptionAtRest || '');
-        if (encStatus === 'AES_256_GCM_ENABLED') {
-          vaultState = {
-            ...vaultState,
-            status: 'healthy',
-            badgeEn: 'Healthy',
-            badgeAr: 'سليم',
-            detailEn: 'AES-256-GCM encryption key verified via /readiness.',
-            detailAr: 'تم التحقق من تشفير AES-256-GCM عبر الخادم.',
-          };
-        } else if (encStatus.includes('UNCONFIGURED')) {
-          vaultState = {
-            ...vaultState,
-            status: 'warning',
-            badgeEn: 'Key Missing',
-            badgeAr: 'مفتاح غير مهيأ',
-            detailEn: 'VAULT_ENCRYPTION_KEY is not configured in this environment.',
-            detailAr: 'متغير VAULT_ENCRYPTION_KEY غير مهيأ في هذه البيئة.',
-          };
-        } else if (encStatus.includes('INVALID')) {
-          vaultState = {
-            ...vaultState,
-            status: 'warning',
-            badgeEn: 'Invalid Key',
-            badgeAr: 'مفتاح غير صالح',
-            detailEn: 'VAULT_ENCRYPTION_KEY failed validation check.',
-            detailAr: 'فشل التحقق من صحة مفتاح تشفير الخزينة.',
-          };
+      if (isAuthenticated) {
+        try {
+          const capRes = await apiFetch('/api/v1/e2e/security/capabilities');
+          const capBody = await capRes.json().catch(() => null);
+          const caps = capBody?.data?.capabilities;
+          if (capRes.ok && capBody?.success && caps) {
+            const entries: ControlCheckState[] = [
+              caps.sso,
+              caps.encryption,
+              caps.malwareScanning,
+              caps.auditIntegrity,
+              caps.mfa,
+              caps.dataResidency,
+            ]
+              .filter(Boolean)
+              .map((c: any) => {
+                const mapped = mapCapState(String(c.state || 'UNAVAILABLE'));
+                return {
+                  id: String(c.id),
+                  labelEn: String(c.label),
+                  labelAr: String(c.label),
+                  status: mapped.status,
+                  badgeEn: mapped.badgeEn,
+                  badgeAr: mapped.badgeAr,
+                  detailEn: String(c.detail || ''),
+                  detailAr: String(c.detail || ''),
+                };
+              });
+            if (active) setControlHealth(entries);
+            return;
+          }
+        } catch {
+          // Fall through to honest unverified state
         }
-
-        const oidcMode = String(readyBody?.checks?.oidcSso || '');
-        if (isAuthenticated) {
-          mfaState = {
-            ...mfaState,
-            status: oidcMode && oidcMode !== 'LOCAL_NATIVE_ONLY' ? 'healthy' : 'warning',
-            badgeEn: oidcMode && oidcMode !== 'LOCAL_NATIVE_ONLY' ? 'SSO Active' : 'Local Auth',
-            badgeAr: oidcMode && oidcMode !== 'LOCAL_NATIVE_ONLY' ? 'نشط' : 'محلي',
-            detailEn: `Authenticated via RS256. Identity mode: ${oidcMode || 'LOCAL'}.`,
-            detailAr: 'تم التحقق عبر RS256.',
-          };
+        if (active) {
+          setControlHealth([
+            {
+              id: 'capabilities',
+              labelEn: 'Security Capabilities Registry',
+              labelAr: 'سجل قدرات الأمان',
+              status: 'unverified',
+              badgeEn: 'Unavailable',
+              badgeAr: 'غير متاح',
+              detailEn: 'Unable to reach /api/v1/e2e/security/capabilities.',
+              detailAr: 'تعذر الوصول إلى سجل قدرات الأمان.',
+            },
+          ]);
         }
-      } catch {
-        // Leave unverified
+        return;
       }
 
-      // Segregation of Duties / Ledger Reconciliation
-      let sodState: ControlCheckState = {
-        id: 'sod',
-        labelEn: 'GL & Tax Reconciliation',
-        labelAr: 'مطابقة الأستاذ العام والضرائب',
-        status: 'unverified',
-        badgeEn: 'Unavailable',
-        badgeAr: 'غير متاح',
-        detailEn: 'Select an authorized entity with report permission to verify.',
-        detailAr: 'اختر كياناً مصرحاً به للتحقق من المطابقة.',
-      };
-
-      if (isAuthenticated) {
-        if (liveSummary?.reconciliation) {
-          const recon = liveSummary.reconciliation;
-          sodState = {
-            ...sodState,
-            status: recon.balanced ? 'healthy' : 'warning',
-            badgeEn: recon.balanced ? 'Reconciled' : 'Variance',
-            badgeAr: recon.balanced ? 'متطابق' : 'فرق',
-            detailEn: recon.balanced
-              ? `GL matches Tax Engine (${recon.currency} 0.00 variance).`
-              : `VAT variance: ${recon.currency} ${recon.vatVariance}, WHT variance: ${recon.currency} ${recon.whtVariance}.`,
-            detailAr: recon.balanced
-              ? 'الأستاذ العام مطابق لمحرك الضرائب.'
-              : 'تم رصد فرق بين الأستاذ العام ومحرك الضرائب.',
-          };
-        }
-      } else if (isRestrictedPreview) {
+      // Preview mode only: clearly marked unverified controls (never claim active SSO/malware/audit)
+      const previewEntries: ControlCheckState[] = [
+        {
+          id: 'sso',
+          labelEn: 'Enterprise SSO (OIDC)',
+          labelAr: 'تسجيل الدخول الموحد',
+          status: 'unverified',
+          badgeEn: 'Sign In Required',
+          badgeAr: 'يتطلب الدخول',
+          detailEn: 'Sign in to inspect authoritative backend capability status.',
+          detailAr: 'سجل الدخول لعرض الحالة الموثقة من الخادم.',
+        },
+        {
+          id: 'encryption',
+          labelEn: 'Encryption at Rest (AES-256-GCM)',
+          labelAr: 'تشفير البيانات المخزنة',
+          status: 'unverified',
+          badgeEn: 'Sign In Required',
+          badgeAr: 'يتطلب الدخول',
+          detailEn: 'Sign in to inspect verified encryption round-trip status.',
+          detailAr: 'سجل الدخول للتحقق من حالة التشفير.',
+        },
+        {
+          id: 'malwareScanning',
+          labelEn: 'Malware Scanning',
+          labelAr: 'فحص البرمجيات الخبيثة',
+          status: 'warning',
+          badgeEn: 'Unavailable',
+          badgeAr: 'غير متاح',
+          detailEn: 'No live malware scanner is integrated in this environment.',
+          detailAr: 'لا يوجد محرك فحص فيروسات نشط في هذه البيئة.',
+        },
+      ];
+      if (isRestrictedPreview && currentOrg?.id) {
         try {
           const engine = AccountingEngine.getInstance();
-          const tb = engine.getTrialBalance(DEMO_TENANT.id, { currency: 'AED' });
-          sodState = {
-            ...sodState,
+          const tb = engine.getTrialBalance(currentOrg.id, { currency: 'AED' });
+          previewEntries.push({
+            id: 'sod',
+            labelEn: 'Preview Trial Balance',
+            labelAr: 'ميزان المراجعة (معاينة)',
             status: tb.isBalanced ? 'healthy' : 'warning',
             badgeEn: tb.isBalanced ? 'Preview Balanced' : 'Variance',
             badgeAr: tb.isBalanced ? 'متوازن (معاينة)' : 'فرق',
             detailEn: 'Synthetic preview trial balance check only.',
             detailAr: 'فحص ميزان المراجعة التجريبي في وضع المعاينة فقط.',
-          };
+          });
         } catch {
-          // keep unverified
+          // keep omitted
         }
       }
-
-      // Cryptographic Audit Chain
-      let auditState: ControlCheckState = {
-        id: 'audit',
-        labelEn: 'Audit Chain Verified',
-        labelAr: 'سلسلة التدقيق موثقة',
-        status: 'unverified',
-        badgeEn: isAuthenticated ? 'Unavailable' : 'Sign In Required',
-        badgeAr: isAuthenticated ? 'غير متاح' : 'يتطلب الدخول',
-        detailEn: isAuthenticated
-          ? 'Audit verification requires audit.read permission.'
-          : 'Sign in with verified credentials to verify SHA-256 audit chain.',
-        detailAr: isAuthenticated
-          ? 'يتطلب التحقق صلاحية قراءة التدقيق.'
-          : 'سجّل الدخول لتشغيل التحقق الحي من سلسلة التدقيق.',
-      };
-
-      if (isAuthenticated && liveSummary?.auditIntegrity) {
-        const ai = liveSummary.auditIntegrity;
-        auditState = {
-          ...auditState,
-          status: ai.valid ? 'healthy' : 'warning',
-          badgeEn: ai.valid ? 'Healthy' : 'Tamper Alert',
-          badgeAr: ai.valid ? 'سليم' : 'تنبيه سلامة',
-          detailEn: ai.valid
-            ? `Hash chain intact (${ai.checkedEvents} events verified).`
-            : `Hash chain mismatch detected at entry ${ai.brokenAtId ?? 'unknown'}.`,
-          detailAr: ai.valid
-            ? 'سلسلة التجزئة سليمة وموثقة.'
-            : 'تم رصد خلل في سلسلة التدقيق.',
-        };
-      } else if (isAuthenticated && authToken && !liveSummary && !summaryLoading) {
-        try {
-          const auditRes = await apiFetch('/api/v1/e2e/audit/verify');
-          const auditBody = await auditRes.json().catch(() => null);
-          if (auditRes.ok && auditBody?.data?.valid === true) {
-            auditState = {
-              ...auditState,
-              status: 'healthy',
-              badgeEn: 'Healthy',
-              badgeAr: 'سليم',
-              detailEn: `Hash chain intact (${auditBody.data.checkedEvents ?? 0} entries checked).`,
-              detailAr: 'سلسلة التجزئة سليمة وموثقة.',
-            };
-          } else if (auditRes.ok && auditBody?.data?.valid === false) {
-            auditState = {
-              ...auditState,
-              status: 'warning',
-              badgeEn: 'Tamper Alert',
-              badgeAr: 'تنبيه سلامة',
-              detailEn: 'Audit hash chain verification reported a mismatch.',
-              detailAr: 'تم رصد خلل في سلسلة التدقيق.',
-            };
-          }
-        } catch {
-          // keep unavailable
-        }
-      }
-
-      if (active) {
-        setControlHealth([mfaState, sodState, auditState, vaultState]);
-      }
+      if (active) setControlHealth(previewEntries);
     };
 
     void verifyControls();
     return () => {
       active = false;
     };
-  }, [isAuthenticated, isRestrictedPreview, authToken, apiFetch, liveSummary, summaryLoading]);
+  }, [isAuthenticated, isRestrictedPreview, currentOrg?.id, authToken, apiFetch, liveSummary, summaryLoading]);
 
   // Empty chart slice for unauthenticated mode
   const chartSlice = useMemo(() => {
@@ -701,7 +635,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         : primaryExposure
           ? `${primaryExposure.currency} ${primaryExposure.total}`
           : liveSummary
-            ? `${selectedEntity?.functionalCurrency || 'AED'} 0.00`
+            ? isArabic
+              ? 'لا توجد بيانات'
+              : 'No data'
             : '—'
     : '—';
 
@@ -717,8 +653,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : ''
           }`
         : isArabic
-          ? 'لا توجد احتسابات محفوظة'
-          : '0 calculated exposures'
+          ? 'لا توجد احتسابات محفوظة بعد'
+          : 'No saved calculations yet'
     : isArabic
       ? 'سجل الدخول للمشاهدة'
       : 'Sign in to view';
@@ -753,13 +689,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     ? summaryLoading
       ? '—'
       : liveSummary?.reconciliation
-        ? liveSummary.reconciliation.balanced
+        ? liveSummary.reconciliation.status === 'NO_DATA' || liveSummary.reconciliation.balanced === null
           ? isArabic
-            ? 'متطابق'
-            : 'Balanced'
-          : isArabic
-            ? 'فرق'
-            : 'Variance'
+            ? 'لا توجد بيانات'
+            : 'No data'
+          : liveSummary.reconciliation.balanced
+            ? isArabic
+              ? 'متطابق'
+              : 'Balanced'
+            : isArabic
+              ? 'فرق'
+              : 'Variance'
         : isArabic
           ? 'غير متاح'
           : 'Unavailable'
@@ -767,7 +707,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const kpiReconSub = isAuthenticated
     ? liveSummary?.reconciliation
-      ? `${liveSummary.reconciliation.currency} ${liveSummary.reconciliation.vatVariance} ${isArabic ? 'فرق الضريبة' : 'VAT var'}`
+      ? liveSummary.reconciliation.status === 'NO_DATA' || liveSummary.reconciliation.balanced === null
+        ? isArabic
+          ? 'لا توجد قيود مرحلة بعد'
+          : 'No posted journals yet'
+        : `${liveSummary.reconciliation.currency} ${liveSummary.reconciliation.vatVariance} ${isArabic ? 'فرق الضريبة' : 'VAT var'}`
       : !selectedEntity
         ? isArabic
           ? 'اختر كياناً قانونياً'
@@ -905,6 +849,17 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               : isArabic
                 ? 'رؤى فورية. امتثال متكامل. ثقة أكبر.'
                 : 'Real-time insights. Complete compliance. Greater confidence.'}
+            {isAuthenticated && liveSummary?.generatedAt && (
+              <span className="ms-2 font-mono text-[11px] text-[var(--color-text-muted)]">
+                · {financialPeriod ? `${financialPeriod} · ` : ''}
+                {isArabic ? 'تم التحديث:' : 'As of'} {liveSummary.generatedAt.slice(0, 19).replace('T', ' ')}Z
+                {Date.now() - Date.parse(liveSummary.generatedAt) > 15 * 60_000
+                  ? isArabic
+                    ? ' (بيانات قديمة)'
+                    : ' (Stale)'
+                  : ''}
+              </span>
+            )}
           </p>
         </div>
 

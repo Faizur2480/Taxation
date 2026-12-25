@@ -447,7 +447,7 @@ export const OrganizationManagementView: React.FC<OrganizationManagementViewProp
 
               <div className="md:col-span-2 flex items-center justify-between pt-2 border-t border-[var(--color-border)]">
                 <div className="text-[11px] text-[var(--color-text-muted)] font-mono">
-                  Data Residency: {currentTenant.dataResidencyRegion} · Tier: {currentTenant.subscriptionTier}
+                  Configured Residency Preference: {currentTenant.dataResidencyRegion} (infra unverified) · Tier: {currentTenant.subscriptionTier}
                 </div>
                 {canEditOrg ? (
                   <Button type="submit" variant="primary" size="sm" disabled={busy === 'save-org'}>

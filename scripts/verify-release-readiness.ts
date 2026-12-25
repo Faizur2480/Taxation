@@ -138,7 +138,7 @@ check('No floating or unbounded dependency ranges', floating.length === 0, float
 // ---------------------------------------------------------------------------
 // 5. Release documentation & operational artifacts
 // ---------------------------------------------------------------------------
-check('CI pipeline exists with typecheck, tests, audit and build', exists('.github/workflows/ci.yml') && read('.github/workflows/ci.yml').includes('npm audit') && read('.github/workflows/ci.yml').includes('npm ci'));
+check('CI pipeline exists with typecheck, tests, audit and build', exists('.github/workflows/ci.yml') && read('.github/workflows/ci.yml').includes('bun audit') && read('.github/workflows/ci.yml').includes('bun install --frozen-lockfile'));
 check('Production build entrypoint exists', exists('server.ts') && exists('vite.config.ts'));
 check('Database backup/restore script exists', exists('scripts/backup-restore-db.ts'));
 check('PostgreSQL RLS verification script exists', exists('scripts/verify-pg16-rls.sql'));

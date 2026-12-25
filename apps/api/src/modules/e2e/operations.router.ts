@@ -7,6 +7,7 @@ import {
   sha256Hex,
 } from '../../persistence/SqlitePlatformStore';
 import type { EnterpriseAuthUser } from './enterprise.router';
+import { FinancialSummaryService } from '../../services/FinancialSummaryService';
 
 const VALID_GCC_COUNTRIES = new Set(['AE', 'SA', 'QA', 'BH', 'OM', 'KW']);
 const CLIENT_LIFECYCLE_STAGES = new Set(['PROSPECT', 'ONBOARDING', 'ACTIVE', 'REVIEW', 'OFFBOARDED', 'ARCHIVED']);
@@ -1714,39 +1715,13 @@ export function registerOperationsRoutes(
       if (!entity) throw { statusCode: 404, code: 'ENTITY_NOT_FOUND', message: 'Legal entity not found.' };
       store.assertEntityAccess(u.tenantId, u.id, entity.id);
       const cur = entity.base_currency || 'AED';
-
-      const rows = store.db
-        .prepare(
-          `SELECT a.code, a.name_en, a.account_type,
-                  COALESCE(SUM(jl.debit_minor), 0) AS debit_minor,
-                  COALESCE(SUM(jl.credit_minor), 0) AS credit_minor
-           FROM e2e_accounts a
-           LEFT JOIN e2e_journal_lines jl ON jl.account_id = a.id AND jl.tenant_id = a.tenant_id
-           LEFT JOIN e2e_journal_entries je ON je.id = jl.journal_entry_id AND je.status = 'POSTED'
-           WHERE a.tenant_id = ? AND a.legal_entity_id = ?
-           GROUP BY a.id, a.code, a.name_en, a.account_type
-           ORDER BY a.code ASC`
-        )
-        .all(u.tenantId, entity.id) as any[];
-
-      let totalDebit = 0;
-      let totalCredit = 0;
-      let arMinor = 0;
-      let apMinor = 0;
-      let inputVatMinor = 0;
-      let outputVatMinor = 0;
-      let whtPayableMinor = 0;
-      for (const r of rows) {
-        const d = Number(r.debit_minor || 0);
-        const c = Number(r.credit_minor || 0);
-        totalDebit += d;
-        totalCredit += c;
-        if (r.code === '1100') arMinor = d - c;
-        if (r.code === '1200') inputVatMinor = d - c;
-        if (r.code === '2000') apMinor = c - d;
-        if (r.code === '2100') outputVatMinor = c - d;
-        if (r.code === '2150') whtPayableMinor = c - d;
-      }
+      const periodId = req.query?.periodId ? String(req.query.periodId).trim() : null;
+      const summary = new FinancialSummaryService(store).computeEntityLedgerSummary(
+        u.tenantId,
+        entity.id,
+        cur,
+        periodId
+      );
 
       res.json({
         success: true,
@@ -1754,22 +1729,20 @@ export function registerOperationsRoutes(
           entityId: entity.id,
           legalNameEn: entity.legal_name_en,
           currency: cur,
-          balanced: totalDebit === totalCredit,
-          totalDebits: minorToDecimalString(totalDebit, cur),
-          totalCredits: minorToDecimalString(totalCredit, cur),
-          accountsReceivable: minorToDecimalString(arMinor, cur),
-          accountsPayable: minorToDecimalString(apMinor, cur),
-          inputVatRecoverable: minorToDecimalString(inputVatMinor, cur),
-          outputVatPayable: minorToDecimalString(outputVatMinor, cur),
-          netVatPayable: minorToDecimalString(outputVatMinor - inputVatMinor, cur),
-          whtPayable: minorToDecimalString(whtPayableMinor, cur),
-          accountLines: rows.map((r) => ({
-            code: r.code,
-            nameEn: r.name_en,
-            accountType: r.account_type,
-            debit: minorToDecimalString(Number(r.debit_minor || 0), cur),
-            credit: minorToDecimalString(Number(r.credit_minor || 0), cur),
-          })),
+          status: summary.status,
+          balanced: summary.balanced,
+          postedJournalCount: summary.postedJournalCount,
+          unpostedJournalCount: summary.unpostedJournalCount,
+          reversedJournalCount: summary.reversedJournalCount,
+          totalDebits: summary.postedDebits,
+          totalCredits: summary.postedCredits,
+          accountsReceivable: summary.accountsReceivable,
+          accountsPayable: summary.accountsPayable,
+          inputVatRecoverable: summary.inputVatRecoverable,
+          outputVatPayable: summary.outputVatPayable,
+          netVatPayable: summary.netVatPayable,
+          whtPayable: summary.whtPayable,
+          accountLines: summary.accountLines,
         },
       });
     } catch (err) {

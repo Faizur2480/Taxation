@@ -1,16 +1,16 @@
 # Production Static Web Frontend Dockerfile (Vite SPA + Nginx)
-FROM node:22-alpine AS builder
+FROM oven/bun:1.4.5-alpine AS builder
 WORKDIR /app
 
-COPY package.json package-lock.json ./
+COPY package.json bun.lock ./
 COPY packages/ ./packages/
 COPY services/ ./services/
 COPY src/ ./src/
 COPY public/ ./public/
 COPY index.html tsconfig.json vite.config.ts ./
 
-RUN npm ci --no-audit --no-fund
-RUN npm run build
+RUN bun install --frozen-lockfile
+RUN bun run build
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS runner
 COPY --from=builder /app/dist /usr/share/nginx/html

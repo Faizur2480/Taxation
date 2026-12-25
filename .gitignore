@@ -1,0 +1,25 @@
+node_modules/
+build/
+dist/
+coverage/
+
+# Generated test output — never commit execution artifacts
+test-results/
+artifacts/playwright/
+.DS_Store
+*.log
+.env*
+!.env.example
+
+# Runtime SQLite databases, WAL/SHM sidecars, and local backups
+*.db
+*.db-wal
+*.db-shm
+*.db-journal
+/123
+/123-wal
+/123-shm
+/123-journal
+/data/backups/
+/data/vault/
+/vault/

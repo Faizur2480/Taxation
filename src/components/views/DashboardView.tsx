@@ -1,0 +1,1529 @@
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import {
+  Scale,
+  CheckCircle2,
+  Calendar,
+  TrendingUp,
+  MapPin,
+  Zap,
+  ShieldCheck,
+  AlertTriangle,
+  Lock,
+  Plus,
+  ArrowRight,
+  ArrowUp,
+  BarChart3,
+  ArrowUpDown,
+  X,
+  ExternalLink,
+  Search,
+  RefreshCw,
+  FlaskConical,
+  Building2,
+} from 'lucide-react';
+import { EChartsWrapper } from '../charts/EChartsWrapper';
+import { MetricDrillDownModal } from '../drilldown/MetricDrillDownModal';
+import { Sparkline } from '../dashboard/Sparkline';
+import { CreateTaxTaskModal, NewTaxTaskInput } from '../dashboard/CreateTaxTaskModal';
+import { CountryFlagIcon, CountryDisplay } from '../country';
+import { LiveAnalyticsBand, LiveRangeFilter } from '../dashboard/LiveAnalyticsBand';
+import { DrawerPanel } from '../ui';
+import { COLOR_TOKENS } from '../../../packages/design-system/src/tokens/colors';
+import {
+  CommandCenterService,
+  DrillDownRecord,
+} from '../../services/commandCenterService';
+import { AccountingEngine } from '../../../packages/accounting-core/src';
+import { OrganizationTenant, AppRoute } from '../../types/navigation';
+import { LegalEntity } from '../../../packages/company-entity/src/types';
+import { Language } from '../../i18n/translations';
+import { useTheme } from '../../../packages/design-system/src/context/ThemeContext';
+import { useWorkspace } from '../../context/WorkspaceContext';
+import { GCCCountry } from '../../types/architecture';
+import * as echarts from 'echarts';
+
+interface DashboardViewProps {
+  currentOrg: OrganizationTenant | null;
+  selectedEntity: LegalEntity | null;
+  selectedCountry?: GCCCountry | 'ALL';
+  onSelectCountry?: (country: GCCCountry | 'ALL') => void;
+  onNavigate: (route: AppRoute) => void;
+  currentLang: Language;
+}
+
+type TrendRange = '6M' | '12M' | 'YTD' | 'FY';
+type ActionFilter = 'ALL' | 'PENDING' | 'HIGH_PRIORITY';
+type ActionSortKey = 'dueDate' | 'entity' | 'status';
+
+interface PriorityActionRecord {
+  id: string;
+  actionEn: string;
+  actionAr: string;
+  entityEn: string;
+  entityAr: string;
+  jurisdiction: GCCCountry | 'ALL';
+  dueDate: string;
+  dueDateDisplayEn: string;
+  dueDateDisplayAr: string;
+  ownerName: string;
+  ownerInitials: string;
+  avatarBg: string;
+  accentColor: string;
+  status: 'PENDING' | 'HIGH_PRIORITY';
+  targetRoute: AppRoute;
+  summaryEn: string;
+  summaryAr: string;
+}
+
+interface ControlCheckState {
+  id: string;
+  labelEn: string;
+  labelAr: string;
+  status: 'healthy' | 'warning' | 'unverified';
+  badgeEn: string;
+  badgeAr: string;
+  detailEn: string;
+  detailAr: string;
+}
+
+interface LiveDashboardSummary {
+  generatedAt: string;
+  source: string;
+  tenantId: string;
+  jurisdictionFilter: string;
+  entityCount: number;
+  scopedEntityCount: number;
+  selectedEntity: {
+    id: string;
+    legalNameEn: string;
+    countryCode: string;
+    baseCurrency: string;
+    certificationStatus: string;
+  } | null;
+  transactionsCount: number | null;
+  postedTransactionsCount: number | null;
+  documentsCount: number | null;
+  pendingApprovalsCount: number | null;
+  dueIn7DaysCount: number | null;
+  openObligationsCount: number | null;
+  overdueObligationsCount: number | null;
+  openRisksCount: number | null;
+  taxExposureByCurrency: Array<{
+    currency: string;
+    vat: string;
+    wht: string;
+    total: string;
+    calculationCount: number;
+    postedCalculationCount: number;
+  }>;
+  jurisdictionBreakdown: Array<{
+    countryCode: string;
+    currency: string;
+    entityCount: number;
+    transactionCount: number;
+    openObligations: number;
+    taxExposure: string;
+  }>;
+  reconciliation: {
+    legalEntityId: string;
+    currency: string;
+    status: 'NO_DATA' | 'RECONCILED' | 'VARIANCE_DETECTED';
+    glNetVat: string;
+    taxEngineNetVat: string;
+    vatVariance: string;
+    whtVariance: string;
+    balanced: boolean | null;
+  } | null;
+  priorityActions: Array<{
+    id: string;
+    kind: 'APPROVAL' | 'OBLIGATION';
+    jurisdiction: string;
+    entityId: string;
+    entityName: string;
+    title: string;
+    status: string;
+    dueDate: string | null;
+    priority: 'CRITICAL' | 'HIGH' | 'MEDIUM';
+    routeTarget: string;
+  }>;
+  auditIntegrity: {
+    valid: boolean;
+    checkedEvents: number;
+    brokenAtId: string | null;
+  } | null;
+  unavailableMetrics: string[];
+}
+
+function getJurisdictionColors(
+  chartTokens: typeof COLOR_TOKENS.charts.light | typeof COLOR_TOKENS.charts.dark
+): Record<string, string> {
+  return {
+    AE: chartTokens.primary,
+    SA: chartTokens.secondary,
+    QA: chartTokens.green,
+    BH: chartTokens.purple,
+    OM: chartTokens.blue,
+    KW: chartTokens.neutral,
+  };
+}
+
+const JURISDICTION_NAME: Record<string, { en: string; ar: string }> = {
+  AE: { en: 'UAE', ar: 'الإمارات' },
+  SA: { en: 'KSA', ar: 'السعودية' },
+  QA: { en: 'Qatar', ar: 'قطر' },
+  BH: { en: 'Bahrain', ar: 'البحرين' },
+  OM: { en: 'Oman', ar: 'عُمان' },
+  KW: { en: 'Kuwait', ar: 'الكويت' },
+};
+
+
+function formatDisplayDate(isoDate: string): { en: string; ar: string } {
+  const parsed = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(parsed.getTime())) {
+    return { en: isoDate, ar: isoDate };
+  }
+  return {
+    en: parsed.toLocaleDateString('en-US', {
+      month: 'short',
+      day: '2-digit',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+    ar: parsed.toLocaleDateString('ar-AE', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+      timeZone: 'UTC',
+    }),
+  };
+}
+
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'FC';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export const DashboardView: React.FC<DashboardViewProps> = ({
+  currentOrg,
+  selectedEntity,
+  selectedCountry = 'ALL',
+  onSelectCountry,
+  onNavigate,
+  currentLang,
+}) => {
+  const isArabic = currentLang === 'ar';
+  const { isDark } = useTheme();
+  const {
+    workspace,
+    currentPersona,
+    authToken,
+    isAuthenticated,
+    isRestrictedPreview,
+    isDemoSession,
+    financialPeriod,
+    apiFetch,
+    entities,
+    entitiesLoading,
+    entitiesError,
+    refreshEntities,
+  } = useWorkspace();
+
+  const [trendRange, setTrendRange] = useState<TrendRange>('12M');
+  const [liveRange, setLiveRange] = useState<LiveRangeFilter>('ALL');
+  const [actionFilter, setActionFilter] = useState<ActionFilter>('ALL');
+  const [actionSearch, setActionSearch] = useState<string>('');
+  const [sortKey, setSortKey] = useState<ActionSortKey>('dueDate');
+  const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [previewActions, setPreviewActions] = useState<PriorityActionRecord[]>([]);
+  const [selectedAction, setSelectedAction] = useState<PriorityActionRecord | null>(null);
+  const [isCreateTaskModalOpen, setIsCreateTaskModalOpen] = useState(false);
+
+  // Authoritative persisted backend state (used whenever isAuthenticated === true)
+  const [liveSummary, setLiveSummary] = useState<LiveDashboardSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState<boolean>(false);
+  const [summaryError, setSummaryError] = useState<string | null>(null);
+  const [reloadSeq, setReloadSeq] = useState<number>(0);
+
+  const loadLiveSummary = useCallback(async () => {
+    if (!isAuthenticated) {
+      setLiveSummary(null);
+      setSummaryError(null);
+      setSummaryLoading(false);
+      return;
+    }
+
+    setSummaryLoading(true);
+    setSummaryError(null);
+    try {
+      const params = new URLSearchParams();
+      if (selectedEntity?.id) {
+        params.set('legalEntityId', selectedEntity.id);
+      }
+      if (selectedCountry && selectedCountry !== 'ALL') {
+        params.set('jurisdiction', selectedCountry);
+      }
+      const query = params.toString();
+      const res = await apiFetch(`/api/v1/e2e/dashboard/summary${query ? `?${query}` : ''}`);
+      const body = await res.json().catch(() => null);
+      if (!res.ok || !body?.success || !body?.data) {
+        setLiveSummary(null);
+        setSummaryError(
+          body?.error?.message ||
+            (isArabic
+              ? 'تعذر تحميل مؤشرات لوحة القيادة من الخادم.'
+              : 'Unable to load dashboard metrics from the server.')
+        );
+        return;
+      }
+      setLiveSummary(body.data as LiveDashboardSummary);
+    } catch {
+      setLiveSummary(null);
+      setSummaryError(
+        isArabic
+          ? 'حدث خطأ في الشبكة أثناء تحميل البيانات.'
+          : 'Network error while loading persisted dashboard metrics.'
+      );
+    } finally {
+      setSummaryLoading(false);
+    }
+  }, [isAuthenticated, selectedEntity?.id, selectedCountry, apiFetch, isArabic]);
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setLiveSummary(null);
+      setSummaryError(null);
+      setSummaryLoading(false);
+      return;
+    }
+    void loadLiveSummary();
+  }, [isAuthenticated, selectedEntity?.id, selectedCountry, workspace.tenantId, reloadSeq, loadLiveSummary]);
+
+  // Preview-only drill-down catalog (NEVER instantiated/queried for signed-in users)
+  const service = useMemo(() => new CommandCenterService(), []);
+  const drillData = useMemo(() => {
+    if (isAuthenticated || !isRestrictedPreview) return null;
+    const orgId = currentOrg?.id || '';
+    if (!orgId) return null;
+    return service.getCommandCenterData(orgId, selectedEntity?.id, selectedCountry, 'AED');
+  }, [isAuthenticated, isRestrictedPreview, service, currentOrg?.id, selectedEntity?.id, selectedCountry]);
+  const [isDrillDownOpen, setIsDrillDownOpen] = useState(false);
+  const [activeDrillDownRecord, setActiveDrillDownRecord] = useState<DrillDownRecord | null>(null);
+  const [activeMetricLabel, setActiveMetricLabel] = useState('Tax Exposure');
+
+  const handleCreateTask = (input: NewTaxTaskInput) => {
+    const ownerName = currentPersona?.nameEn?.trim() || 'Preview User';
+    const dates = formatDisplayDate(input.dueDate);
+    const titleLower = input.title.toLowerCase();
+    const targetRoute: AppRoute = titleLower.includes('vat')
+      ? 'tax-vat'
+      : titleLower.includes('cit') || titleLower.includes('corporate')
+        ? 'tax-cit'
+        : titleLower.includes('wht') || titleLower.includes('withholding')
+          ? 'tax-wht'
+          : 'compliance';
+
+    const newRecord: PriorityActionRecord = {
+      id: `ACT-${Date.now()}`,
+      actionEn: input.title,
+      actionAr: input.title,
+      entityEn: input.entity,
+      entityAr: input.entity,
+      jurisdiction: input.jurisdiction,
+      dueDate: input.dueDate,
+      dueDateDisplayEn: dates.en,
+      dueDateDisplayAr: dates.ar,
+      ownerName,
+      ownerInitials: getInitials(ownerName),
+      avatarBg: 'var(--sidebar-bg)',
+      accentColor: input.priority === 'HIGH_PRIORITY' ? 'var(--color-error)' : 'var(--color-warning)',
+      status: input.priority,
+      targetRoute,
+      summaryEn: input.description || `Created in read-only preview session for ${input.entity} (${input.jurisdiction}).`,
+      summaryAr: input.description || `تم الإنشاء ضمن جلسة المعاينة للكيان ${input.entity} (${input.jurisdiction}).`,
+    };
+    setPreviewActions((prev) => [newRecord, ...prev]);
+  };
+
+  // Convert live backend priority actions into table records
+  const liveActionRecords = useMemo<PriorityActionRecord[]>(() => {
+    if (!liveSummary) return [];
+    return liveSummary.priorityActions.map((item) => {
+      const hasDue = Boolean(item.dueDate);
+      const formatted = hasDue ? formatDisplayDate(item.dueDate!) : { en: 'No due date', ar: 'بدون تاريخ استحقاق' };
+      const isHigh = item.priority === 'CRITICAL' || item.priority === 'HIGH';
+      const jur = (['AE', 'SA', 'QA', 'BH', 'OM', 'KW'].includes(item.jurisdiction)
+        ? item.jurisdiction
+        : 'ALL') as GCCCountry | 'ALL';
+      return {
+        id: item.id,
+        actionEn: item.title,
+        actionAr: item.title,
+        entityEn: item.entityName,
+        entityAr: item.entityName,
+        jurisdiction: jur,
+        dueDate: item.dueDate || '9999-12-31',
+        dueDateDisplayEn: formatted.en,
+        dueDateDisplayAr: formatted.ar,
+        ownerName: item.kind === 'APPROVAL' ? 'Workflow Queue' : 'Compliance',
+        ownerInitials: item.kind === 'APPROVAL' ? 'WF' : 'CM',
+        avatarBg: item.kind === 'APPROVAL' ? 'var(--sidebar-bg)' : 'var(--brand-sage-dark)',
+        accentColor: isHigh ? 'var(--color-error)' : 'var(--color-warning)',
+        status: isHigh ? 'HIGH_PRIORITY' : 'PENDING',
+        targetRoute: (item.routeTarget as AppRoute) || 'live-workflow',
+        summaryEn: `Persisted ${item.kind.toLowerCase()} record (${item.status}) for ${item.entityName}.`,
+        summaryAr: `سجل محفوظ في قاعدة البيانات (${item.status}) للكيان ${item.entityName}.`,
+      };
+    });
+  }, [liveSummary]);
+
+  const activeActions = isAuthenticated ? liveActionRecords : previewActions;
+
+  const addedPreviewActions = previewActions;
+
+  // Real Control Health verification
+  const [controlHealth, setControlHealth] = useState<ControlCheckState[]>([]);
+
+  useEffect(() => {
+    let active = true;
+    const mapCapState = (state: string): { status: ControlCheckState['status']; badgeEn: string; badgeAr: string } => {
+      if (state === 'ACTIVE') return { status: 'healthy', badgeEn: 'Active', badgeAr: 'نشط' };
+      if (state === 'CONFIGURED') return { status: 'warning', badgeEn: 'Configured', badgeAr: 'مهيأ (غير متحقق)' };
+      if (state === 'UNVERIFIED') return { status: 'unverified', badgeEn: 'Unverified', badgeAr: 'غير مؤكد' };
+      return { status: 'warning', badgeEn: 'Unavailable', badgeAr: 'غير متاح' };
+    };
+
+    const verifyControls = async () => {
+      if (isAuthenticated) {
+        try {
+          const capRes = await apiFetch('/api/v1/e2e/security/capabilities');
+          const capBody = await capRes.json().catch(() => null);
+          const caps = capBody?.data?.capabilities;
+          if (capRes.ok && capBody?.success && caps) {
+            const entries: ControlCheckState[] = [
+              caps.sso,
+              caps.encryption,
+              caps.malwareScanning,
+              caps.auditIntegrity,
+              caps.mfa,
+              caps.dataResidency,
+            ]
+              .filter(Boolean)
+              .map((c: any) => {
+                const mapped = mapCapState(String(c.state || 'UNAVAILABLE'));
+                return {
+                  id: String(c.id),
+                  labelEn: String(c.label),
+                  labelAr: String(c.label),
+                  status: mapped.status,
+                  badgeEn: mapped.badgeEn,
+                  badgeAr: mapped.badgeAr,
+                  detailEn: String(c.detail || ''),
+                  detailAr: String(c.detail || ''),
+                };
+              });
+            if (active) setControlHealth(entries);
+            return;
+          }
+        } catch {
+          // Fall through to honest unverified state
+        }
+        if (active) {
+          setControlHealth([
+            {
+              id: 'capabilities',
+              labelEn: 'Security Capabilities Registry',
+              labelAr: 'سجل قدرات الأمان',
+              status: 'unverified',
+              badgeEn: 'Unavailable',
+              badgeAr: 'غير متاح',
+              detailEn: 'Unable to reach /api/v1/e2e/security/capabilities.',
+              detailAr: 'تعذر الوصول إلى سجل قدرات الأمان.',
+            },
+          ]);
+        }
+        return;
+      }
+
+      // Preview mode only: clearly marked unverified controls (never claim active SSO/malware/audit)
+      const previewEntries: ControlCheckState[] = [
+        {
+          id: 'sso',
+          labelEn: 'Enterprise SSO (OIDC)',
+          labelAr: 'تسجيل الدخول الموحد',
+          status: 'unverified',
+          badgeEn: 'Sign In Required',
+          badgeAr: 'يتطلب الدخول',
+          detailEn: 'Sign in to inspect authoritative backend capability status.',
+          detailAr: 'سجل الدخول لعرض الحالة الموثقة من الخادم.',
+        },
+        {
+          id: 'encryption',
+          labelEn: 'Encryption at Rest (AES-256-GCM)',
+          labelAr: 'تشفير البيانات المخزنة',
+          status: 'unverified',
+          badgeEn: 'Sign In Required',
+          badgeAr: 'يتطلب الدخول',
+          detailEn: 'Sign in to inspect verified encryption round-trip status.',
+          detailAr: 'سجل الدخول للتحقق من حالة التشفير.',
+        },
+        {
+          id: 'malwareScanning',
+          labelEn: 'Malware Scanning',
+          labelAr: 'فحص البرمجيات الخبيثة',
+          status: 'warning',
+          badgeEn: 'Unavailable',
+          badgeAr: 'غير متاح',
+          detailEn: 'No live malware scanner is integrated in this environment.',
+          detailAr: 'لا يوجد محرك فحص فيروسات نشط في هذه البيئة.',
+        },
+      ];
+      if (isRestrictedPreview && currentOrg?.id) {
+        try {
+          const engine = AccountingEngine.getInstance();
+          const tb = engine.getTrialBalance(currentOrg.id, { currency: 'AED' });
+          previewEntries.push({
+            id: 'sod',
+            labelEn: 'Preview Trial Balance',
+            labelAr: 'ميزان المراجعة (معاينة)',
+            status: tb.isBalanced ? 'healthy' : 'warning',
+            badgeEn: tb.isBalanced ? 'Preview Balanced' : 'Variance',
+            badgeAr: tb.isBalanced ? 'متوازن (معاينة)' : 'فرق',
+            detailEn: 'Synthetic preview trial balance check only.',
+            detailAr: 'فحص ميزان المراجعة التجريبي في وضع المعاينة فقط.',
+          });
+        } catch {
+          // keep omitted
+        }
+      }
+      if (active) setControlHealth(previewEntries);
+    };
+
+    void verifyControls();
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, isRestrictedPreview, currentOrg?.id, authToken, apiFetch, liveSummary, summaryLoading]);
+
+  // Empty chart slice for unauthenticated mode
+  const chartSlice = useMemo(() => {
+    return {
+      months: [],
+      cit: [],
+      vat: [],
+      wht: [],
+      zakat: [],
+    };
+  }, []);
+
+  const chartTokens = isDark ? COLOR_TOKENS.charts.dark : COLOR_TOKENS.charts.light;
+  const paletteTokens = isDark ? COLOR_TOKENS.palette.dark : COLOR_TOKENS.palette.light;
+  const jurisdictionColors = useMemo(() => getJurisdictionColors(chartTokens), [chartTokens]);
+
+  const taxExposureTrendOption: echarts.EChartsOption = useMemo(() => {
+    const axisColor = chartTokens.axis;
+    const gridColor = chartTokens.grid;
+    const axisLineColor = chartTokens.axisLine;
+
+    return {
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: chartTokens.tooltipBg,
+        borderColor: chartTokens.tooltipBorder,
+        borderWidth: 1,
+        textStyle: { color: chartTokens.tooltipText, fontSize: 12 },
+      },
+      legend: {
+        top: 0,
+        left: 'center',
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8,
+        itemGap: 20,
+        textStyle: { color: axisColor, fontSize: 12, fontWeight: 500 },
+      },
+      grid: { left: 16, right: 16, top: 38, bottom: 12, containLabel: true },
+      xAxis: {
+        type: 'category',
+        boundaryGap: false,
+        data: chartSlice.months,
+        axisLine: { lineStyle: { color: axisLineColor } },
+        axisTick: { show: false },
+        axisLabel: { color: axisColor, fontSize: 10.5, lineHeight: 14, margin: 10 },
+      },
+      yAxis: {
+        type: 'value',
+        min: 0,
+        max: 20,
+        interval: 5,
+        name: isArabic ? 'درهم (مليون)' : 'AED (Millions)',
+        nameLocation: 'middle',
+        nameGap: 36,
+        nameTextStyle: { color: axisColor, fontSize: 11, fontWeight: 500 },
+        axisLabel: { color: axisColor, fontSize: 11 },
+        axisLine: { show: false },
+        axisTick: { show: false },
+        splitLine: { lineStyle: { color: gridColor, type: 'solid' } },
+      },
+      series: [
+        { name: 'CIT', type: 'line', data: chartSlice.cit, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.primary }, lineStyle: { width: 2.25, color: chartTokens.primary } },
+        { name: 'VAT', type: 'line', data: chartSlice.vat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.secondary }, lineStyle: { width: 2.25, color: chartTokens.secondary } },
+        { name: 'WHT', type: 'line', data: chartSlice.wht, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.green }, lineStyle: { width: 2.25, color: chartTokens.green } },
+        { name: 'Zakat', type: 'line', data: chartSlice.zakat, smooth: true, symbol: 'circle', symbolSize: 6.5, itemStyle: { color: chartTokens.purple }, lineStyle: { width: 2.25, color: chartTokens.purple } },
+      ],
+    };
+  }, [chartSlice, chartTokens, isArabic]);
+
+  // Filter & sort Priority Actions table
+  const visibleActions = useMemo(() => {
+    let list = [...activeActions];
+    if (!isAuthenticated && selectedCountry && selectedCountry !== 'ALL') {
+      list = list.filter((a) => a.jurisdiction === selectedCountry || a.jurisdiction === 'ALL');
+    }
+    if (actionFilter !== 'ALL') {
+      list = list.filter((a) => a.status === actionFilter);
+    }
+    const query = actionSearch.trim().toLowerCase();
+    if (query) {
+      list = list.filter(
+        (a) =>
+          a.actionEn.toLowerCase().includes(query) ||
+          a.actionAr.toLowerCase().includes(query) ||
+          a.entityEn.toLowerCase().includes(query) ||
+          a.entityAr.toLowerCase().includes(query) ||
+          a.ownerName.toLowerCase().includes(query)
+      );
+    }
+    list.sort((a, b) => {
+      const dir = sortAsc ? 1 : -1;
+      if (sortKey === 'dueDate') return a.dueDate.localeCompare(b.dueDate) * dir;
+      if (sortKey === 'entity') return a.entityEn.localeCompare(b.entityEn) * dir;
+      return a.status.localeCompare(b.status) * dir;
+    });
+    return list;
+  }, [activeActions, isAuthenticated, selectedCountry, actionFilter, actionSearch, sortKey, sortAsc]);
+
+  const toggleSort = (key: ActionSortKey) => {
+    if (sortKey === key) setSortAsc((p) => !p);
+    else {
+      setSortKey(key);
+      setSortAsc(true);
+    }
+  };
+
+  const openDrillDown = (recordId: string, label: string) => {
+    if (!isRestrictedPreview || !drillData) {
+      onNavigate('live-workflow');
+      return;
+    }
+    const rec = drillData.drillDownCatalog.find((r) => r.id === recordId) || drillData.drillDownCatalog[0];
+    setActiveDrillDownRecord(rec);
+    setActiveMetricLabel(label);
+    setIsDrillDownOpen(true);
+  };
+
+  // KPI display values (STRICTLY distinguishing Unavailable vs Zero vs Real Value)
+  const primaryExposure = liveSummary?.taxExposureByCurrency?.[0] || null;
+  const kpiTaxExposureValue = isAuthenticated
+    ? summaryLoading
+      ? '—'
+      : liveSummary?.unavailableMetrics.includes('taxExposureByCurrency')
+        ? isArabic
+          ? 'غير متاح'
+          : 'Unavailable'
+        : primaryExposure
+          ? `${primaryExposure.currency} ${primaryExposure.total}`
+          : liveSummary
+            ? isArabic
+              ? 'لا توجد بيانات'
+              : 'No data'
+            : '—'
+    : '—';
+
+  const kpiTaxExposureSub = isAuthenticated
+    ? liveSummary?.unavailableMetrics.includes('taxExposureByCurrency')
+      ? isArabic
+        ? 'يتطلب صلاحية القراءة'
+        : 'Permission required'
+      : primaryExposure
+        ? `${primaryExposure.calculationCount} ${isArabic ? 'احتساب ضريبي' : 'tax calc(s)'}${
+            (liveSummary?.taxExposureByCurrency.length || 0) > 1
+              ? ` · +${(liveSummary!.taxExposureByCurrency.length - 1)} ${isArabic ? 'عملة' : 'currency'}`
+              : ''
+          }`
+        : isArabic
+          ? 'لا توجد احتسابات محفوظة بعد'
+          : 'No saved calculations yet'
+    : isArabic
+      ? 'سجل الدخول للمشاهدة'
+      : 'Sign in to view';
+
+  const kpiPendingValue = isAuthenticated
+    ? summaryLoading
+      ? '—'
+      : liveSummary?.pendingApprovalsCount === null || liveSummary?.pendingApprovalsCount === undefined
+        ? isArabic
+          ? 'غير متاح'
+          : 'Unavailable'
+        : String(liveSummary.pendingApprovalsCount).padStart(2, '0')
+    : String(addedPreviewActions.length).padStart(2, '0');
+
+  const kpiDueSoonValue = isAuthenticated
+    ? summaryLoading
+      ? '—'
+      : liveSummary?.dueIn7DaysCount === null || liveSummary?.dueIn7DaysCount === undefined
+        ? isArabic
+          ? 'غير متاح'
+          : 'Unavailable'
+        : String(liveSummary.dueIn7DaysCount).padStart(2, '0')
+    : String(addedPreviewActions.filter((a) => {
+        const refMs = new Date().getTime(); // Use current time instead of hardcoded date
+        const dueMs = new Date(`${a.dueDate}T00:00:00Z`).getTime();
+        if (Number.isNaN(dueMs)) return false;
+        const diffDays = (dueMs - refMs) / 86400000;
+        return diffDays >= 0 && diffDays <= 7;
+      }).length).padStart(2, '0');
+
+  const kpiReconValue = isAuthenticated
+    ? summaryLoading
+      ? '—'
+      : liveSummary?.reconciliation
+        ? liveSummary.reconciliation.status === 'NO_DATA' || liveSummary.reconciliation.balanced === null
+          ? isArabic
+            ? 'لا توجد بيانات'
+            : 'No data'
+          : liveSummary.reconciliation.balanced
+            ? isArabic
+              ? 'متطابق'
+              : 'Balanced'
+            : isArabic
+              ? 'فرق'
+              : 'Variance'
+        : isArabic
+          ? 'غير متاح'
+          : 'Unavailable'
+    : '—';
+
+  const kpiReconSub = isAuthenticated
+    ? liveSummary?.reconciliation
+      ? liveSummary.reconciliation.status === 'NO_DATA' || liveSummary.reconciliation.balanced === null
+        ? isArabic
+          ? 'لا توجد قيود مرحلة بعد'
+          : 'No posted journals yet'
+        : `${liveSummary.reconciliation.currency} ${liveSummary.reconciliation.vatVariance} ${isArabic ? 'فرق الضريبة' : 'VAT var'}`
+      : !selectedEntity
+        ? isArabic
+          ? 'اختر كياناً قانونياً'
+          : 'Select an entity'
+        : isArabic
+          ? 'يتطلب صلاحية التقارير'
+          : 'Requires report access'
+    : isArabic
+      ? 'سجل الدخول للمشاهدة'
+      : 'Sign in to view';
+
+  const maxLiveExposure = useMemo(() => {
+    const vals = (liveSummary?.jurisdictionBreakdown || []).map((j) => Number(j.taxExposure) || 0);
+    return Math.max(1, ...vals);
+  }, [liveSummary]);
+
+  return (
+    <div className="space-y-5">
+      {/* Explicit Demo Session / Restricted Preview Banner */}
+      {isAuthenticated && isDemoSession && (
+        <div
+          data-testid="dashboard-demo-banner"
+          className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]"
+        >
+          <div className="flex items-center gap-2">
+            <FlaskConical className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {isArabic
+                ? 'جلسة تجريبية موثقة: البيانات المعروضة تُقرأ مباشرة من قاعدة SQLite التجريبية المعزولة.'
+                : 'Authenticated Demo Session: metrics below are read from the isolated synthetic demo tenant in SQLite.'}
+            </span>
+          </div>
+          <span className="font-mono text-[11px] uppercase">{workspace.role}</span>
+        </div>
+      )}
+
+      {isRestrictedPreview && (
+        <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]">
+          <div className="flex items-center gap-2">
+            <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>
+              {isArabic
+                ? 'وضع المعاينة للعرض فقط: الأرقام المعروضة بيانات مرجعية افتراضية ولا تمثل حسابات حية.'
+                : 'Read-Only Preview Mode: headline figures, trend chart, and jurisdiction bars use synthetic reference data.'}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Error / Retry Banner for live API */}
+      {isAuthenticated && summaryError && (
+        <div
+          role="alert"
+          className="rounded-xl border border-[var(--status-critical-border)] bg-[var(--status-critical-bg)] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-[var(--status-critical-fg)]"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{summaryError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setReloadSeq((n) => n + 1)}
+            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md border border-[var(--status-critical-border)] bg-[var(--surface)] text-[var(--status-critical-fg)] font-medium hover:opacity-90 cursor-pointer"
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            <span>{isArabic ? 'إعادة المحاولة' : 'Retry'}</span>
+          </button>
+        </div>
+      )}
+
+      {/* Entity Loading / Error / Zero-Entity States in Authenticated Mode */}
+      {isAuthenticated && entitiesError && (
+        <div className="rounded-xl border border-[var(--status-warning-border)] bg-[var(--status-warning-bg)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--status-warning-fg)]">
+          <span>{entitiesError}</span>
+          <button
+            type="button"
+            onClick={() => void refreshEntities()}
+            className="inline-flex items-center gap-1 text-xs font-semibold underline cursor-pointer"
+          >
+            {isArabic ? 'إعادة تحميل الكيانات' : 'Reload entities'}
+          </button>
+        </div>
+      )}
+
+      {isAuthenticated && !entitiesLoading && !entitiesError && entities.length === 0 && (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <Building2 className="w-5 h-5 text-[var(--accent)] shrink-0" aria-hidden="true" />
+            <div>
+              <div className="text-sm font-semibold text-[var(--color-text-primary)]">
+                {isArabic ? 'لا توجد كيانات قانونية مخصصة لهذا الحساب' : 'No legal entities provisioned for this account'}
+              </div>
+              <div className="text-xs text-[var(--color-text-secondary)]">
+                {isArabic
+                  ? 'أضف كياناً قانونياً من إدارة المؤسسة أو سير العمل المباشر لبدء العمليات المالية والضريبية.'
+                  : 'Create or assign a legal entity in Organization Management or Live Workflow to populate entity-scoped metrics.'}
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('companies')}
+            className="h-9 px-3.5 rounded-lg bg-[var(--primary)] text-[var(--primary-foreground)] text-xs font-semibold hover:bg-[var(--primary-hover)] cursor-pointer"
+          >
+            {isArabic ? 'إدارة المؤسسة' : 'Manage Organizations'}
+          </button>
+        </div>
+      )}
+
+      {/* Heading Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div className="space-y-1">
+          <nav
+            aria-label={isArabic ? 'مسار التنقل' : 'Breadcrumb'}
+            className="flex items-center gap-1.5 text-[12px] text-[var(--color-text-muted)]"
+          >
+            <span>{isArabic ? 'الرئيسية' : 'Home'}</span>
+            <span aria-hidden="true">&gt;</span>
+            <span className="text-[var(--color-text-secondary)] font-medium">
+              {isArabic ? 'نظرة عامة' : 'Overview'}
+            </span>
+          </nav>
+
+          <h1 className="font-display text-[28px] sm:text-[32px] leading-tight font-bold tracking-tight text-[var(--color-text-primary)]">
+            {isArabic ? 'مركز القيادة المالية والضريبية' : 'Finance & Tax Command Center'}
+          </h1>
+
+          <p className="text-[14px] text-[var(--color-text-secondary)]">
+            {isAuthenticated
+              ? selectedEntity
+                ? `${isArabic ? 'الكيان النشط:' : 'Active entity:'} ${isArabic && selectedEntity.legalNameAr ? selectedEntity.legalNameAr : selectedEntity.legalNameEn} (${selectedEntity.countryCode} · ${selectedEntity.functionalCurrency || 'AED'})`
+                : isArabic
+                  ? `عرض موحد للمؤسسة (${liveSummary?.scopedEntityCount ?? entities.length} كيانات مصرح بها)`
+                  : `Tenant-wide view across ${liveSummary?.scopedEntityCount ?? entities.length} authorized legal entity(ies)`
+              : isArabic
+                ? 'رؤى فورية. امتثال متكامل. ثقة أكبر.'
+                : 'Real-time insights. Complete compliance. Greater confidence.'}
+            {isAuthenticated && liveSummary?.generatedAt && (
+              <span className="ms-2 font-mono text-[11px] text-[var(--color-text-muted)]">
+                · {financialPeriod ? `${financialPeriod} · ` : ''}
+                {isArabic ? 'تم التحديث:' : 'As of'} {liveSummary.generatedAt.slice(0, 19).replace('T', ' ')}Z
+                {Date.now() - Date.parse(liveSummary.generatedAt) > 15 * 60_000
+                  ? isArabic
+                    ? ' (بيانات قديمة)'
+                    : ' (Stale)'
+                  : ''}
+              </span>
+            )}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          {isAuthenticated && (
+            <button
+              type="button"
+              onClick={() => setReloadSeq((n) => n + 1)}
+              disabled={summaryLoading}
+              className="inline-flex items-center gap-1.5 h-10 px-3 rounded-[8px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-muted)] text-[var(--color-text-secondary)] text-[12.5px] font-medium cursor-pointer disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${summaryLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+              <span>{isArabic ? 'تحديث' : 'Refresh'}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              if (isAuthenticated) {
+                onNavigate('live-workflow');
+              } else {
+                setIsCreateTaskModalOpen(true);
+              }
+            }}
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-[8px] bg-[var(--accent)] hover:bg-[var(--accent-hover)] text-[var(--accent-foreground)] text-[13px] font-semibold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" aria-hidden="true" />
+            <span>
+              {isAuthenticated
+                ? isArabic
+                  ? 'فتح سير العمل المباشر'
+                  : 'Open live workflow'
+                : isArabic
+                  ? 'إنشاء مهمة ضريبية'
+                  : 'Create tax task'}
+            </span>
+          </button>
+        </div>
+      </div>
+
+      {/* Band 1: 4 Executive KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {/* KPI 1: Tax Exposure */}
+        <button
+          type="button"
+          onClick={() => openDrillDown('DD-EXP-001', 'Consolidated Tax Exposure')}
+          className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3.5"
+        >
+          <div className="w-12 h-12 rounded-full bg-[var(--accent-soft)] text-[var(--brand-gold-text)] flex items-center justify-center shrink-0">
+            <Scale className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-[var(--color-text-secondary)] truncate">
+              {isArabic ? 'التعرض الضريبي' : 'Tax exposure'}
+            </div>
+            <div className="font-display text-[20px] font-bold text-[var(--color-text-primary)] tabular-nums leading-snug tracking-tight truncate">
+              {kpiTaxExposureValue}
+            </div>
+            <div className="text-[11.5px] mt-0.5 text-[var(--color-text-muted)] truncate">
+              {kpiTaxExposureSub}
+            </div>
+          </div>
+        </button>
+
+        {/* KPI 2: Pending Approvals */}
+        <button
+          type="button"
+          onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'workflows')}
+          className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
+        >
+          <div className="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center shrink-0">
+            <CheckCircle2 className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-[var(--color-text-secondary)] truncate">
+              {isArabic ? 'الموافقات المعلقة' : 'Pending approvals'}
+            </div>
+            <div className="flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums leading-snug truncate">
+                  {kpiPendingValue}
+                </div>
+                <div className="text-[11.5px] mt-0.5 text-[var(--color-text-muted)] truncate">
+                  {isAuthenticated
+                    ? liveSummary?.pendingApprovalsCount === null
+                      ? isArabic
+                        ? 'يتطلب صلاحية سير العمل'
+                        : 'Requires workflow.read'
+                      : isArabic
+                        ? 'من جدول سير العمل'
+                        : 'From persisted workflows'
+                    : isArabic
+                      ? 'بيانات معاينة'
+                      : 'Preview reference'}
+                </div>
+              </div>
+              {isRestrictedPreview && <Sparkline color={chartTokens.green} variant="green" />}
+            </div>
+          </div>
+        </button>
+
+        {/* KPI 3: Due in 7 days */}
+        <button
+          type="button"
+          onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'compliance')}
+          className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
+        >
+          <div className="w-12 h-12 rounded-full bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)] flex items-center justify-center shrink-0">
+            <Calendar className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-[var(--color-text-secondary)] truncate">
+              {isArabic ? 'مستحق خلال ٧ أيام' : 'Due in 7 days'}
+            </div>
+            <div className="flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums leading-snug truncate">
+                  {kpiDueSoonValue}
+                </div>
+                <div className="text-[11.5px] mt-0.5 text-[var(--color-text-muted)] truncate">
+                  {isAuthenticated
+                    ? liveSummary?.overdueObligationsCount !== null && liveSummary?.overdueObligationsCount !== undefined
+                      ? `${liveSummary.overdueObligationsCount} ${isArabic ? 'متأخر' : 'overdue'} · ${liveSummary.openObligationsCount ?? 0} ${isArabic ? 'مفتوح' : 'open'}`
+                      : isArabic
+                        ? 'غير متاح لهذا الدور'
+                        : 'Unavailable for role'
+                    : isArabic
+                      ? 'بيانات معاينة'
+                      : 'Preview reference'}
+                </div>
+              </div>
+              {isRestrictedPreview && <Sparkline color={paletteTokens.warning} variant="amber" />}
+            </div>
+          </div>
+        </button>
+
+        {/* KPI 4: Reconciliation */}
+        <button
+          type="button"
+          onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'accounting')}
+          className="text-start bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] rounded-xl px-4 py-4 shadow-[var(--shadow-small)] transition-all cursor-pointer flex items-center gap-3"
+        >
+          <div className="w-12 h-12 rounded-full bg-[var(--status-success-bg)] text-[var(--status-success-fg)] flex items-center justify-center shrink-0">
+            <TrendingUp className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="text-[13px] font-medium text-[var(--color-text-secondary)] truncate">
+              {isArabic ? 'المطابقة' : 'Reconciliation'}
+            </div>
+            <div className="flex items-end justify-between gap-2">
+              <div className="min-w-0">
+                <div className="font-display text-[22px] font-bold text-[var(--color-text-primary)] tabular-nums leading-snug truncate">
+                  {kpiReconValue}
+                </div>
+                <div className="flex items-center gap-1 text-[11.5px] mt-0.5 text-[var(--color-text-muted)] truncate">
+                  {isRestrictedPreview && <ArrowUp className="w-3 h-3 text-[var(--status-success-fg)]" aria-hidden="true" />}
+                  <span>{kpiReconSub}</span>
+                </div>
+              </div>
+              {isRestrictedPreview && <Sparkline color={chartTokens.green} variant="teal" />}
+            </div>
+          </div>
+        </button>
+      </div>
+
+      {/* Band 2: Tax Exposure Trend (65%) + Jurisdiction Exposure (35%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-4 items-stretch">
+        {/* Left Card: Live Persisted Activity Summary OR Preview Historical Trend Chart */}
+        <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+            <div className="flex items-center gap-2">
+              <BarChart3 className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+              <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
+                {isAuthenticated
+                  ? isArabic
+                    ? 'ملخص النشاط المحاسبي والضريبي'
+                    : 'Persisted Ledger & Tax Activity'
+                  : isArabic
+                    ? 'اتجاه التعرض الضريبي (معاينة)'
+                    : 'Tax Exposure Trend (Preview)'}
+              </h2>
+            </div>
+
+            {isRestrictedPreview && (
+              <div className="flex items-center gap-2">
+                <div
+                  role="tablist"
+                  aria-label={isArabic ? 'الفترة الزمنية للرسم' : 'Chart range filter'}
+                  className="inline-flex items-center rounded-lg border border-[var(--border)] bg-[var(--surface-elevated)] p-0.5"
+                >
+                  {(['6M', '12M', 'YTD', 'FY'] as TrendRange[]).map((rng) => {
+                    const active = trendRange === rng;
+                    return (
+                      <button
+                        key={rng}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setTrendRange(rng)}
+                        className={`px-3 py-1 rounded-md text-[12px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                          active
+                            ? 'bg-[var(--accent)] text-[var(--accent-foreground)] shadow-xs'
+                            : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                        }`}
+                      >
+                        {rng}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="text-[11px] font-mono text-[var(--color-text-muted)]">{financialPeriod}</span>
+              </div>
+            )}
+          </div>
+
+          {isAuthenticated ? (
+            <LiveAnalyticsBand
+              summary={liveSummary}
+              loading={summaryLoading}
+              isArabic={isArabic}
+              rangeFilter={liveRange}
+              onRangeChange={setLiveRange}
+            />
+          ) : (
+            <div className="flex-1 min-h-[260px]">
+              <EChartsWrapper
+                option={taxExposureTrendOption}
+                height={264}
+                ariaLabel="Tax Exposure Trend preview multi-line chart"
+                isRTL={isArabic}
+              />
+            </div>
+          )}
+        </section>
+
+        {/* Right Card: Jurisdiction Exposure */}
+        <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
+          <div className="flex items-center justify-between gap-2 mb-5">
+            <div className="flex items-center gap-2">
+              <MapPin className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+              <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
+                {isArabic ? 'التعرض حسب الدولة' : 'Jurisdiction Exposure'}
+              </h2>
+            </div>
+            {selectedCountry !== 'ALL' && onSelectCountry && (
+              <button
+                type="button"
+                onClick={() => onSelectCountry('ALL')}
+                className="text-[11px] font-medium text-[var(--brand-gold-text)] hover:underline cursor-pointer"
+              >
+                {isArabic ? 'عرض الكل' : 'Show all'}
+              </button>
+            )}
+          </div>
+
+          {isAuthenticated ? (
+            <div className="flex-1 flex flex-col justify-start gap-3 py-1">
+              {summaryLoading ? (
+                <div className="text-xs text-[var(--color-text-muted)] py-6 text-center">
+                  {isArabic ? 'جارٍ تحميل بيانات الدول...' : 'Loading jurisdiction breakdown...'}
+                </div>
+              ) : !liveSummary || liveSummary.jurisdictionBreakdown.length === 0 ? (
+                <div className="text-xs text-[var(--color-text-muted)] py-8 text-center border border-dashed border-[var(--border)] rounded-lg px-4">
+                  {isArabic
+                    ? 'لا توجد كيانات أو بيانات ضريبية ضمن هذا النطاق.'
+                    : 'No authorized entities or calculated exposures match this scope.'}
+                </div>
+              ) : (
+                liveSummary.jurisdictionBreakdown.map((jur) => {
+                  const val = Number(jur.taxExposure) || 0;
+                  const pct = val > 0 ? Math.max(4, Math.min(100, Math.round((val / maxLiveExposure) * 100))) : 0;
+                  const code = jur.countryCode as GCCCountry;
+                  const meta = JURISDICTION_NAME[jur.countryCode] || { en: jur.countryCode, ar: jur.countryCode };
+                  const color = jurisdictionColors[jur.countryCode] || chartTokens.primary;
+                  const isSelected = selectedCountry === code;
+
+                  return (
+                    <button
+                      key={`${jur.countryCode}-${jur.currency}`}
+                      type="button"
+                      onClick={() => onSelectCountry?.(isSelected ? 'ALL' : code)}
+                      className="w-full flex flex-col gap-1 text-start rounded-md py-1 cursor-pointer group"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                        <span className="inline-flex items-center gap-2 font-medium text-[var(--color-text-primary)] truncate">
+                          <CountryFlagIcon code={code} size="xs" decorative />
+                          <span>{isArabic ? meta.ar : meta.en}</span>
+                          <span className="text-[11px] text-[var(--color-text-muted)] font-mono">
+                            ({jur.entityCount})
+                          </span>
+                        </span>
+                        <span className="font-mono text-[12px] font-semibold text-[var(--color-text-primary)] tabular-nums shrink-0">
+                          {jur.currency} {jur.taxExposure}
+                        </span>
+                      </div>
+                      <div className="w-full h-[10px] rounded-[4px] bg-[var(--surface-muted)] overflow-hidden">
+                        <div
+                          className="h-full rounded-[4px] transition-all duration-300"
+                          style={{ width: `${pct}%`, backgroundColor: color }}
+                        />
+                      </div>
+                      <div className="text-[10.5px] text-[var(--color-text-muted)] font-mono">
+                        {jur.transactionCount} tx · {jur.openObligations} {isArabic ? 'التزام مفتوح' : 'open obligation(s)'}
+                      </div>
+                    </button>
+                  );
+                })
+              )}
+            </div>
+          ) : (
+            <div className="flex-1 flex flex-col items-center justify-center gap-2 py-8 text-center text-xs text-[var(--color-text-muted)]">
+              <Lock className="w-8 h-8 opacity-50" />
+              <p>{isArabic ? 'سجل الدخول لعرض التعرض حسب الدولة' : 'Sign in to view jurisdiction exposure'}</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Band 3: Priority Actions (65%) + Control Health (35%) */}
+      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(0,35fr)] gap-4 items-stretch">
+        {/* Priority Actions Table */}
+        <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl shadow-[var(--shadow-small)] overflow-hidden flex flex-col">
+          <div className="px-5 pt-4 pb-3 flex flex-wrap items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2">
+              <Zap className="w-4 h-4 text-[var(--accent)] fill-[var(--accent)]" aria-hidden="true" />
+              <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
+                {isArabic ? 'الإجراءات ذات الأولوية' : 'Priority Actions'}
+              </h2>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="relative">
+                <Search
+                  className="w-3.5 h-3.5 text-[var(--color-text-muted)] absolute start-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="text"
+                  value={actionSearch}
+                  onChange={(e) => setActionSearch(e.target.value)}
+                  placeholder={isArabic ? 'بحث بالإجراء أو الكيان...' : 'Search action, entity...'}
+                  aria-label={isArabic ? 'بحث في الإجراءات ذات الأولوية' : 'Search priority actions'}
+                  className="h-7 w-44 sm:w-48 ps-7 pe-6 rounded-md border border-[var(--border)] bg-[var(--surface-elevated)] text-[11.5px] text-[var(--color-text-primary)] placeholder:text-[var(--color-text-muted)] focus:outline-none focus:border-[var(--focus-outline)]"
+                />
+                {actionSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setActionSearch('')}
+                    aria-label={isArabic ? 'مسح البحث' : 'Clear search'}
+                    className="absolute end-1.5 top-1/2 -translate-y-1/2 p-0.5 text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer"
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                )}
+              </div>
+
+              <div className="hidden sm:inline-flex items-center rounded-md bg-[var(--surface-elevated)] border border-[var(--border)] p-0.5 text-[11px]">
+                {(
+                  [
+                    { id: 'ALL', en: 'All', ar: 'الكل' },
+                    { id: 'PENDING', en: 'Pending', ar: 'معلق' },
+                    { id: 'HIGH_PRIORITY', en: 'High', ar: 'عاجل' },
+                  ] as const
+                ).map((f) => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    aria-pressed={actionFilter === f.id}
+                    onClick={() => setActionFilter(f.id)}
+                    className={`px-2 py-0.5 rounded-[4px] font-medium cursor-pointer transition-colors ${
+                      actionFilter === f.id
+                        ? 'bg-[var(--surface)] text-[var(--color-text-primary)] shadow-2xs'
+                        : 'text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]'
+                    }`}
+                  >
+                    {isArabic ? f.ar : f.en}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigate(isAuthenticated ? 'live-workflow' : 'workflows')}
+                className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--brand-primary)] hover:text-[var(--brand-gold-text)] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>{isArabic ? 'عرض الكل' : 'View all'}</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto flex-1">
+            <table className="w-full text-start border-collapse text-[13px]">
+              <thead>
+                <tr className="border-y border-[var(--border)] bg-[var(--surface-elevated)]/70 text-[12px] font-semibold text-[var(--color-text-secondary)]">
+                  <th className="ps-5 pe-3 py-2.5 text-start font-semibold">{isArabic ? 'الإجراء' : 'Action'}</th>
+                  <th className="px-3 py-2.5 text-start font-semibold" aria-sort={sortKey === 'entity' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                    <button type="button" onClick={() => toggleSort('entity')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
+                      <span>{isArabic ? 'الكيان' : 'Entity'}</span>
+                      <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-start font-semibold whitespace-nowrap" aria-sort={sortKey === 'dueDate' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                    <button type="button" onClick={() => toggleSort('dueDate')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
+                      <span>{isArabic ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
+                      <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                    </button>
+                  </th>
+                  <th className="px-3 py-2.5 text-start font-semibold">{isArabic ? 'المسؤول' : 'Queue'}</th>
+                  <th className="ps-3 pe-5 py-2.5 text-start font-semibold whitespace-nowrap" aria-sort={sortKey === 'status' ? (sortAsc ? 'ascending' : 'descending') : 'none'}>
+                    <button type="button" onClick={() => toggleSort('status')} className="inline-flex items-center gap-1 hover:text-[var(--color-text-primary)] cursor-pointer">
+                      <span>{isArabic ? 'الحالة' : 'Status'}</span>
+                      <ArrowUpDown className="w-3 h-3 opacity-50" aria-hidden="true" />
+                    </button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {visibleActions.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-5 py-8 text-center text-xs text-[var(--color-text-muted)]">
+                      {isAuthenticated && summaryLoading
+                        ? isArabic
+                          ? 'جارٍ تحميل الإجراءات...'
+                          : 'Loading persisted approvals and compliance obligations...'
+                        : isArabic
+                          ? 'لا توجد إجراءات معلقة أو مطابقة للتصفية حالياً.'
+                          : 'No pending approvals or open compliance obligations match the current filter.'}
+                    </td>
+                  </tr>
+                ) : (
+                  visibleActions.map((row) => (
+                    <tr
+                      key={row.id}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${isArabic ? row.actionAr : row.actionEn} — ${isArabic ? row.entityAr : row.entityEn}`}
+                      onClick={() => setSelectedAction(row)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                          e.preventDefault();
+                          setSelectedAction(row);
+                        }
+                      }}
+                      className="hover:bg-[var(--surface-elevated)]/80 transition-colors cursor-pointer focus:outline-none focus-visible:bg-[var(--surface-elevated)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--focus-ring)]"
+                    >
+                      <td className="ps-5 pe-3 py-3 font-semibold text-[var(--color-text-primary)]">
+                        <div className="flex items-center gap-3">
+                          <span className="w-[3px] h-7 rounded-full shrink-0" style={{ backgroundColor: row.accentColor }} aria-hidden="true" />
+                          <span className="truncate max-w-[220px]">{isArabic ? row.actionAr : row.actionEn}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 text-[var(--color-text-secondary)] whitespace-nowrap">
+                        {isArabic ? row.entityAr : row.entityEn}
+                      </td>
+                      <td className="px-3 py-3 text-[var(--color-text-secondary)] whitespace-nowrap tabular-nums">
+                        {isArabic ? row.dueDateDisplayAr : row.dueDateDisplayEn}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span className="w-6 h-6 rounded-full text-white text-[10px] font-semibold flex items-center justify-center shrink-0" style={{ backgroundColor: row.avatarBg }}>
+                            {row.ownerInitials}
+                          </span>
+                          <span className="text-[var(--color-text-primary)]">{row.ownerName}</span>
+                        </div>
+                      </td>
+                      <td className="ps-3 pe-5 py-3 whitespace-nowrap">
+                        {row.status === 'HIGH_PRIORITY' ? (
+                          <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-md text-[11.5px] font-semibold bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)]">
+                            {isArabic ? 'أولوية قصوى' : 'High Priority'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center justify-center px-3 py-1 rounded-md text-[11.5px] font-semibold bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]">
+                            {isArabic ? 'معلق' : 'Pending'}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {/* Control Health Panel */}
+        <section className="min-w-0 bg-[var(--surface)] border border-[var(--border)] rounded-xl p-5 shadow-[var(--shadow-small)] flex flex-col">
+          <div className="flex items-center gap-2 mb-4">
+            <ShieldCheck className="w-4 h-4 text-[var(--brand-primary)]" aria-hidden="true" />
+            <h2 className="font-display text-[16px] font-bold text-[var(--color-text-primary)]">
+              {isArabic ? 'سلامة الضوابط والرقابة' : 'Control Health'}
+            </h2>
+          </div>
+
+          <div className="flex-1 divide-y divide-[var(--border)]">
+            {controlHealth.map((ctrl) => {
+              const isHealthy = ctrl.status === 'healthy';
+              const isWarn = ctrl.status === 'warning';
+              return (
+                <div
+                  key={ctrl.id}
+                  title={isArabic ? ctrl.detailAr : ctrl.detailEn}
+                  className="py-3 first:pt-1 last:pb-1 flex items-center justify-between gap-2.5"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    {isHealthy ? (
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-success)] text-white flex items-center justify-center shrink-0">
+                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </span>
+                    ) : isWarn ? (
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-warning)] text-white flex items-center justify-center shrink-0">
+                        <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                      </span>
+                    ) : (
+                      <span className="w-5 h-5 rounded-full bg-[var(--color-text-muted)] text-white flex items-center justify-center shrink-0">
+                        <Lock className="w-3 h-3" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className="text-[13px] font-medium text-[var(--color-text-primary)] truncate">
+                      {isArabic ? ctrl.labelAr : ctrl.labelEn}
+                    </span>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold shrink-0 whitespace-nowrap ${
+                      isHealthy
+                        ? 'bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
+                        : isWarn
+                          ? 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+                          : 'bg-[var(--status-neutral-bg)] text-[var(--status-neutral-fg)]'
+                    }`}
+                  >
+                    {isArabic ? ctrl.badgeAr : ctrl.badgeEn}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
+
+      {/* Honest Data Disclosure Footer */}
+      <div className="text-[11px] text-[var(--color-text-muted)] flex flex-wrap items-center justify-between gap-2 pt-0.5">
+        <span>
+          {isAuthenticated
+            ? isDemoSession
+              ? isArabic
+                ? 'المصدر: قاعدة SQLite التجريبية المعزولة (بيانات افتراضية ضمن جلسة تجريبية موثقة). الاتجاه الشهري التاريخي غير متوفر بعد.'
+                : 'Source: SQLite persisted synthetic demo tenant. Historical monthly trend snapshots and period deltas are unavailable.'
+              : isArabic
+                ? 'المصدر: بيانات SQLite المحفوظة للمؤسسة والكيان المحدد. الاتجاه الشهري التاريخي غير متوفر بعد.'
+                : 'Source: Persisted SQLite API scoped to your authenticated tenant and authorized entity. Historical monthly trend snapshots are unavailable.'
+            : isArabic
+              ? 'وضع المعاينة: الأرقام المعروضة مرجعية افتراضية لأغراض العرض فقط.'
+              : 'Preview Mode: headline KPIs, trend chart, and jurisdiction bars reflect synthetic reference data only.'}
+        </span>
+        <span className="font-mono">
+          {isAuthenticated
+            ? isDemoSession
+              ? `DEMO_SESSION · ${workspace.role}`
+              : `SQLITE_PERSISTED · ${workspace.role}`
+            : 'READ_ONLY_PREVIEW'}
+        </span>
+      </div>
+
+      {/* Priority Action Detail Drawer */}
+      {selectedAction && (
+        <DrawerPanel
+          isOpen
+          onClose={() => setSelectedAction(null)}
+          title={isArabic ? selectedAction.actionAr : selectedAction.actionEn}
+          subtitle={`${isArabic ? selectedAction.entityAr : selectedAction.entityEn} · ${isArabic ? selectedAction.dueDateDisplayAr : selectedAction.dueDateDisplayEn}`}
+          closeLabel={isArabic ? 'إغلاق تفاصيل الإجراء' : 'Close action details'}
+          widthClass="max-w-md"
+          footer={
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const dest = selectedAction.targetRoute;
+                  setSelectedAction(null);
+                  onNavigate(dest);
+                }}
+                className="flex-1 h-10 rounded-lg bg-[var(--primary)] hover:bg-[var(--primary-hover)] text-[var(--primary-foreground)] text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <span>{isArabic ? 'فتح سير العمل' : 'Open Workflow'}</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setSelectedAction(null)}
+                className="h-10 px-4 rounded-lg border border-[var(--border)] text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--surface-muted)] cursor-pointer"
+              >
+                {isArabic ? 'إغلاق' : 'Close'}
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-5">
+            <span
+              className={`inline-flex px-2.5 py-0.5 rounded-md text-[11px] font-semibold ${
+                selectedAction.status === 'HIGH_PRIORITY'
+                  ? 'bg-[var(--status-critical-bg)] text-[var(--status-critical-fg)]'
+                  : 'bg-[var(--status-warning-bg)] text-[var(--status-warning-fg)]'
+              }`}
+            >
+              {selectedAction.status === 'HIGH_PRIORITY'
+                ? isArabic ? 'أولوية قصوى' : 'High Priority'
+                : isArabic ? 'معلق' : 'Pending'}
+            </span>
+
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-elevated)] p-4 space-y-2.5 text-xs">
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'المصدر' : 'Queue'}</span>
+                <span className="font-semibold text-[var(--color-text-primary)] text-end">{selectedAction.ownerName}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'تاريخ الاستحقاق' : 'Due Date'}</span>
+                <span className="font-mono text-[var(--color-text-primary)] text-end">
+                  {isArabic ? selectedAction.dueDateDisplayAr : selectedAction.dueDateDisplayEn}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[var(--color-text-muted)]">{isArabic ? 'الولاية القضائية' : 'Jurisdiction'}</span>
+                <CountryDisplay
+                  code={selectedAction.jurisdiction}
+                  variant="code-name"
+                  size="xs"
+                  currentLang={currentLang}
+                  className="text-[var(--color-text-primary)]"
+                />
+              </div>
+            </div>
+
+            <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
+              {isArabic ? selectedAction.summaryAr : selectedAction.summaryEn}
+            </p>
+          </div>
+        </DrawerPanel>
+      )}
+
+      {/* Preview-only Create Tax Task Modal */}
+      {isRestrictedPreview && (
+        <CreateTaxTaskModal
+          isOpen={isCreateTaskModalOpen}
+          onClose={() => setIsCreateTaskModalOpen(false)}
+          onCreate={handleCreateTask}
+          onNavigate={onNavigate}
+          currentLang={currentLang}
+          defaultJurisdiction={selectedCountry === 'ALL' ? 'AE' : selectedCountry}
+        />
+      )}
+
+      {/* Preview-only 4-Tier Metric Drill-Down Modal */}
+      {isRestrictedPreview && (
+        <MetricDrillDownModal
+          isOpen={isDrillDownOpen}
+          onClose={() => setIsDrillDownOpen(false)}
+          record={activeDrillDownRecord}
+          metricLabel={activeMetricLabel}
+          onNavigate={onNavigate}
+          currentLang={currentLang}
+        />
+      )}
+    </div>
+  );
+};

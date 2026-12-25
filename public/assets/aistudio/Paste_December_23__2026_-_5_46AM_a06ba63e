@@ -1,0 +1,912 @@
+# **Day 4–Day 7 execution plan — GCC Tax & Compliance Platform**
+
+**Target:** Final controlled-delivery decision at the end of Day 7\
+**Repository assessed:** `Faizur2480/Taxation`, current `main` branch\
+**Planning basis:** The reported Day 4 baseline, Day 5 controlled-pilot findings, and the repository structure and migration artifacts currently visible.
+
+## **1. Delivery objective and operating rules**
+
+The four-day effort should move the platform from **commercial-demo readiness** to a defensible, evidence-backed delivery decision. It must not treat passing application tests as proof of production readiness.
+
+The Day 7 outcome should be one of two explicit decisions:
+
+- **Controlled pilot approved:** only if all mandatory security, database, identity, workflow, and operational gates pass for the approved jurisdictions and customer scope.
+- **Controlled pilot withheld:** if a P0/P1 issue, statutory approval, or required infrastructure validation remains unresolved. The team can still deliver a verified demo release and a documented remediation backlog.
+
+The Day 4 Finance & Tax Command Center UI is frozen. No broad redesign, unrelated refactoring, or expansion of product scope is included. Each day's work must end with evidence, a test result, an owner, and a go/no-go decision for the next day's dependencies.
+
+## **2. Repository investigation and module assessment**
+
+The current repository contains 548 tree entries. The assessment identified a substantial application foundation, but also a number of gaps between implemented functionality and a deployable enterprise service.
+
+| Module                          | Existing implementation                                                    | Main delivery concern                                                                                       | Priority |
+| ------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------- |
+| Web application and navigation  | React/Vite application, multiple workspaces and domain views               | Some views use mock or derived data; browser QA remains unverified                                          | P1       |
+| Authentication and RBAC         | AuthGate, RS256 workflow authentication, role and permission controls      | Bootstrap, persistent credentials, MFA enforcement and tenant-bound authorization need final verification   | P0       |
+| Database and persistence        | SQLite WAL store and PostgreSQL adapter                                    | PostgreSQL migrations are not live-certified; legacy controllers still use in-memory persistence            | P0       |
+| Tenant isolation                | SQLite tenant checks and PostgreSQL RLS migrations                         | Migration 002 bypass remediation and live PG16 negative testing remain outstanding                          | P0       |
+| Tax engine                      | Six GCC jurisdiction rule packs and deterministic calculations             | Only AE and SA are identified as certified launch jurisdictions; remaining jurisdictions need legal review  | P0       |
+| Tax rule governance             | Versioning, approval workflow and SoD controls                             | Legacy and governed PostgreSQL tax-rule schemas conflict                                                    | P0       |
+| Accounting and transactions     | Double-entry journals, reversals, reconciliation, effective-dated FX       | Must verify durable persistence and complete transaction lifecycle against the intended production database | P1       |
+| Compliance engine               | Obligations, filing calendar, payment reconciliation                       | Live customer data, statutory accuracy and notification delivery need verification                          | P1       |
+| Document intelligence and vault | Document ingestion, AES-256-GCM encryption, versioning and legal hold      | Production KMS, object storage and malware-scanning integration are incomplete                              | P1       |
+| AI/RAG service                  | FastAPI, tenant-token validation, hybrid retrieval and source verification | Runtime integration and live external AI credentials remain unverified                                      | P1       |
+| Risk and evidence audit         | Risk assessment, evidence graph and audit ledger                           | Verify persistent audit evidence, tamper detection and transaction-to-evidence traceability                 | P1       |
+| Workflow and approvals          | Approval flows and segregation of duties                                   | Validate end-to-end execution and prevent self-approval or bypass                                           | P1       |
+| Mobile application              | Expo application and API client                                            | Secure storage implementation and dependency lock/audit need correction                                     | P1       |
+| Notifications                   | Notification queue and compliance reminders                                | Verify durable scheduling, retry and delivery behavior                                                      | P2       |
+| Reporting and analytics         | Executive reporting and financial dashboards                               | Validate calculations against persisted source data                                                         | P1       |
+| Enterprise integrations         | `packages/enterprise-integrations`                                         | Basic mapping/orchestration exists, but no complete tenant-aware Plugin Manager lifecycle                   | P1       |
+
+### **Important findings that determine the execution order**
+
+**1. Database migration chain is not yet safe for a clean deployment.**
+
+The current migration sequence has several independent problems:
+
+- Migration 003 contains 30 invalid UUID seed values.
+- Migration 005 attempts to create a governed `tax_rules` structure that conflicts with the legacy table created in migration 001.
+- Migration 006 contains internal transaction statements that conflict with the PostgreSQL adapter's outer transaction handling.
+- Migration 007 introduces the legacy/governed separation architecture, but cannot repair earlier migrations that prevent execution from reaching it.
+
+The team must approve a clean-install sequencing strategy before declaring PostgreSQL ready.
+
+Relevant artifacts:
+
+- [Migration 006](https://github.com/Faizur2480/Taxation/blob/main/infrastructure/database/migrations/006_secure_tenant_rls.sql?utm_source=chatgpt.com)
+- [Migration 007](https://github.com/Faizur2480/Taxation/blob/main/infrastructure/database/migrations/007_reconcile_tax_rules_separation.sql?utm_source=chatgpt.com)
+- [ADR-013 schema reconciliation](https://github.com/Faizur2480/Taxation/blob/main/docs/architecture/DAY5_TAX_RULE_SCHEMA_RECONCILIATION.md?utm_source=chatgpt.com)
+
+**2. The application has multiple persistence paths.**
+
+The API includes a PostgreSQL adapter, a SQLite persistent workflow implementation and legacy controllers that still instantiate `DatabaseEngine`.
+
+The presence of a PostgreSQL adapter does not establish that all customer-facing operations use PostgreSQL. The team must trace the actual runtime wiring and select one authoritative persistence path for the pilot.
+
+**3. The existing Plugin Manager is not a complete product module.**
+
+The existing `packages/enterprise-integrations` contains:
+
+- `IntegrationOrchestratorService.ts`
+- Integration type definitions
+- ERP payload mapping
+- A basic integration batch-processing workflow
+
+However, the current service stores synchronization history in memory, uses a placeholder audit hash and catches tax evaluation errors without failing the overall batch. It is not yet a secure, durable connector-management platform.
+
+**4. CI configuration needs alignment.**
+
+The current workflow invokes `npm ci`, but the repository contains a Bun lockfile rather than the required root `package-lock.json`. The workflow also references workspace commands that need to be reconciled with the actual package structure.
+
+**5. Mobile secure storage requires correction.**
+
+The current `MobileSecureStorage` implementation uses browser `localStorage` or an in-memory fallback rather than demonstrating native Expo SecureStore usage. Authentication tokens must not silently fall back to insecure persistence.
+
+Repository references:
+
+- [Implementation inventory](https://github.com/Faizur2480/Taxation/blob/main/IMPLEMENTATION_INVENTORY.md?utm_source=chatgpt.com)
+- [Commercial release backlog](https://github.com/Faizur2480/Taxation/blob/main/COMMERCIAL_RELEASE_BACKLOG.md?utm_source=chatgpt.com)
+- [UI implementation status](https://github.com/Faizur2480/Taxation/blob/main/UI_IMPLEMENTATION_STATUS.md?utm_source=chatgpt.com)
+
+## **3. Day-by-day execution schedule**
+
+## **Four-day delivery sequence**
+
+1. **Day 4 — Baseline and scope freeze**
+
+   Previously reported complete
+
+   Establish the accepted UI, security and regression baseline. Do not redesign the frozen Command Center.
+2. **Day 5 — Database, CI and security closure**
+
+   Carryover closure required
+
+   Resolve migration-chain defects, establish PG16 validation and unblock the automated build.
+3. **Day 6 — Application integration and Plugin Manager**
+
+   Implementation day
+
+   Establish production persistence for the pilot workflow, finish identity and service integration, and implement the Plugin Manager MVP.
+4. **Day 7 — Full regression and final delivery**
+
+   Release gate
+
+   Execute the complete acceptance matrix, produce the evidence pack and issue the final controlled-pilot decision.
+
+## **Day 4 — Baseline, acceptance and scope freeze**
+
+**Objective:** Establish the known-good foundation against which Days 5–7 will be measured.
+
+The Day 4 report already records the four principal regression suites at 324/324 assertions and the Finance & Tax Command Center as accepted. Day 4 is therefore a baseline and control day, not a reason to repeat completed UI work unnecessarily.
+
+### **Workstream D4-A: Security and identity**
+
+| Task  | Execution                                                              | Acceptance evidence                                     |
+| ----- | ---------------------------------------------------------------------- | ------------------------------------------------------- |
+| D4-01 | Reconfirm AuthGate is the entry point for protected application routes | Unauthenticated user cannot access privileged workspace |
+| D4-02 | Verify least-privilege preview persona and role switching              | No implicit SUPER_ADMIN escalation                      |
+| D4-03 | Recheck refresh rotation, logout and session revocation                | Invalid/replayed tokens rejected                        |
+| D4-04 | Inspect bootstrap and initial administrator workflow                   | No shared default credentials or unprotected bootstrap  |
+| D4-05 | Verify tenant context and permission enforcement                       | Negative authorization tests pass                       |
+
+### **Workstream D4-B: Application module freeze**
+
+- Preserve the Finance & Tax Command Center.
+- Preserve existing navigation and workspace switching.
+- Preserve English and Arabic layouts.
+- Preserve the five Enterprise Control tabs.
+- Preserve Live Workflow authentication and data flow.
+- Correct only demonstrable critical regressions; do not add visual scope.
+
+### **Workstream D4-C: Regression baseline**
+
+Record the following as the accepted historical baseline:
+
+| Suite             | Reported result |
+| ----------------- | --------------- |
+| Day 2 security    | 20/20           |
+| Day 3 operational | 20/20           |
+| Core regression   | 255/255         |
+| E2E regression    | 29/29           |
+| Total             | **324/324**     |
+
+The 12/14 result in the environment-dependent G3–G7 suite must remain separately classified. It must not be represented as a complete pass.
+
+**Day 4 deliverables**
+
+1. Frozen UI acceptance checklist.
+2. Security baseline.
+3. Module inventory.
+4. Open P0/P1 defect register.
+5. Day 5 execution handover.
+
+**Exit gate:** No unresolved Day 4 regression is allowed to become an assumed success merely because the historical suites passed.
+
+## **Day 5 — Database, tenant security and CI closure**
+
+Critical path
+
+**Objective:** Establish whether the platform can safely initialize, persist and isolate customer data in its intended database environment.
+
+### **Workstream D5-A: PostgreSQL migration reconciliation**
+
+**Responsible:** Database engineer, backend lead and DBA.
+
+| Sequence | Task                                                    | Expected result                               |
+| -------- | ------------------------------------------------------- | --------------------------------------------- |
+| 1        | Review migrations 001–007 and their dependencies        | Approved migration execution order            |
+| 2        | Resolve the 30 malformed UUID literals in migration 003 | Valid PostgreSQL UUID seed data               |
+| 3        | Resolve the migration 001/005 `tax_rules` collision     | Consistent legacy/governed schema strategy    |
+| 4        | Resolve migration 006 nested transaction behavior       | Compatible atomic migration execution         |
+| 5        | Review migration 007 and ADR-013                        | Approved legacy/governed separation           |
+| 6        | Provision isolated PostgreSQL 16 + pgvector             | Reproducible test environment                 |
+| 7        | Execute the approved clean-install sequence             | All migrations complete successfully          |
+| 8        | Verify migration history and rerun behavior             | No duplicate or partial migration application |
+
+**Important decision:** Do not blindly edit previously applied migration history. First establish whether the affected migrations have ever been applied in a persistent environment. DBA and architecture approval must determine whether an unapplied migration can be corrected or whether a separately controlled installation/recovery strategy is necessary.
+
+### **Workstream D5-B: RLS and tenant isolation**
+
+Execute the prepared `scripts/verify-pg16-rls.sql` against real PostgreSQL 16.
+
+Required tests:
+
+- Tenant A cannot read Tenant B records.
+- Tenant A cannot update or delete Tenant B records.
+- Missing tenant context fails closed.
+- Malformed tenant UUID fails closed.
+- Application-controlled `app.is_superadmin` cannot bypass RLS.
+- `FORCE ROW LEVEL SECURITY` applies to required tables.
+- Application database role is non-owner and `NOBYPASSRLS`.
+- Audit log mutation is rejected.
+- Shared statutory reference data is read-only to tenant application roles.
+- Tenant and role access is constrained correctly.
+
+**Acceptance:** 12/12 required PG16 RLS checks pass, with raw SQL evidence retained.
+
+A passing SQLite isolation test is not a substitute for this result.
+
+### **Workstream D5-C: CI and dependency management**
+
+**Responsible:** DevOps and application lead.
+
+1. Select the authoritative root package manager.
+2. Align `package.json`, lockfile and CI installation command.
+3. Correct the missing lockfile failure.
+4. Correct workspace package references.
+5. Add Python dependency lock and `pip-audit`.
+6. Add mobile lockfile and Expo compatibility checks.
+7. Run JavaScript/TypeScript dependency audit.
+8. Ensure build, typecheck, lint and test stages execute independently.
+
+The CI pipeline must fail if any mandatory step is skipped or silently marked successful.
+
+### **Workstream D5-D: Identity and secret provisioning**
+
+- Verify persistent RS256 signing keys.
+- Verify `JWT_SECRET` and rotation behavior.
+- Provision `VAULT_ENCRYPTION_KEY` through an approved secret manager.
+- Verify one-time bootstrap using `BOOTSTRAP_SECRET`.
+- Enforce administrator MFA.
+- Confirm password reset and credential rotation workflows.
+- Confirm that no shared default administrator password is distributed.
+
+### **Workstream D5 deliverables**
+
+| Deliverable                | Required evidence                                     |
+| -------------------------- | ----------------------------------------------------- |
+| Migration reconciliation   | DBA-approved sequencing decision                      |
+| PostgreSQL installation    | Successful clean-install log                          |
+| RLS verification           | 12/12 PG16 checks                                     |
+| CI stabilization           | Successful complete workflow                          |
+| Python security            | Lock and vulnerability audit                          |
+| Mobile dependency security | Lock and compatibility audit                          |
+| Secret readiness           | Configuration evidence without exposing secret values |
+
+**Day 5 exit gate:** The database chain and CI pipeline must be usable for the pilot build. If PG16 remains unavailable or migrations fail, controlled pilot remains blocked.
+
+## **Day 6 — Application integration, enterprise workflows and Plugin Manager**
+
+Primary implementation day
+
+**Objective:** Connect the verified infrastructure to the actual application workflows and implement a usable, secure integration-management capability.
+
+### **Workstream D6-A: Persistence and API consistency**
+
+**Responsible:** Backend lead.
+
+Examine the following areas:
+
+| Component                    | Required action                                                    |
+| ---------------------------- | ------------------------------------------------------------------ |
+| `apps/api/src/main.ts`       | Trace actual route registration and runtime persistence selection  |
+| `PostgresPlatformAdapter.ts` | Verify transaction and migration execution                         |
+| `SqlitePlatformStore.ts`     | Preserve validated isolated-demo workflows                         |
+| `controllers.ts`             | Identify remaining `DatabaseEngine`-backed endpoints               |
+| `enterprise.router.ts`       | Validate Live Workflow API authorization and persistence           |
+| Health controller            | Ensure readiness reflects actual database and service availability |
+
+The critical requirement is to identify the database that handles every workflow included in the pilot.
+
+Do not claim that the application is PostgreSQL-backed simply because the adapter exists.
+
+For the agreed pilot scope, verify:
+
+1. Customer login.
+2. Tenant and legal-entity selection.
+3. Document upload.
+4. Tax extraction and deterministic calculation.
+5. Risk assessment.
+6. Journal preparation.
+7. Approval and SoD enforcement.
+8. Audit evidence generation.
+9. Reporting and export.
+10. Logout and session revocation.
+
+Any endpoint that still depends on process-local state must either be migrated, excluded from the pilot, or explicitly documented as a limitation.
+
+### **Workstream D6-B: Tax and statutory governance**
+
+**Responsible:** Tax engineering lead and jurisdiction SMEs.
+
+- Validate all six rule-pack registrations.
+- Run golden vectors.
+- Verify effective-date boundaries.
+- Verify currency precision and rounding.
+- Verify tax calculation reproducibility.
+- Verify rule version and approval traceability.
+- Confirm no rule can be published without the required approval workflow.
+- Verify that an author cannot approve their own rule.
+- Validate the tax rule reconciliation approach introduced in ADR-013.
+
+Jurisdiction scope:
+
+| Jurisdiction | Day 6 action                                                 | Pilot treatment |
+| ------------ | ------------------------------------------------------------ | --------------- |
+| UAE          | Verify authoritative rule sources and certification evidence | Candidate       |
+| Saudi Arabia | Verify authoritative rule sources and certification evidence | Candidate       |
+| Qatar        | SME review and unresolved-rule register                      | Restricted      |
+| Bahrain      | SME review and unresolved-rule register                      | Restricted      |
+| Oman         | SME review and unresolved-rule register                      | Restricted      |
+| Kuwait       | SME review and unresolved-rule register                      | Restricted      |
+
+No jurisdiction should be promoted based solely on seeded certification status.
+
+### **Workstream D6-C: Accounting and compliance**
+
+**Accounting**
+
+- Journal debit/credit balancing.
+- Posting authorization.
+- Duplicate transaction prevention.
+- Idempotency replay.
+- Reversal workflow.
+- Accounting period lock.
+- General ledger reconciliation.
+- Tax-to-ledger reconciliation.
+
+**Compliance**
+
+- Obligation creation.
+- Filing due-date management.
+- Approval and filing workflow.
+- Filing reference validation.
+- Payment reference validation.
+- Payment reconciliation.
+- Reminder and escalation behavior.
+
+**Acceptance:** Each workflow must be traceable to a persistent transaction and an auditable decision.
+
+### **Workstream D6-D: Document vault and AI**
+
+**Document intelligence**
+
+- Validate upload restrictions and document classification.
+- Verify AES-256-GCM encryption.
+- Verify integrity hash and version history.
+- Verify legal hold enforcement.
+- Validate object-storage integration or formally exclude it from the pilot.
+- Verify malware scanning or exclude unscanned file processing from customer use.
+
+**AI/RAG**
+
+- Start the actual FastAPI runtime.
+- Verify internal service-token authentication.
+- Verify tenant isolation.
+- Verify jurisdiction filtering.
+- Verify source citation provenance.
+- Verify unsupported questions are escalated.
+- Verify deterministic fallback when Gemini is unavailable.
+- Confirm live external AI is not accidentally enabled.
+
+### **Workstream D6-E: Mobile readiness**
+
+- Replace browser `localStorage` token handling with actual Expo SecureStore on native devices.
+- Do not silently persist authentication tokens through an insecure fallback.
+- Verify biometric authentication integration.
+- Verify API tenant context.
+- Verify logout clears credentials.
+- Verify offline data handling and synchronization boundaries.
+- Run Expo compatibility and dependency audits.
+
+Mobile can be excluded from the controlled pilot if native-device security validation is not complete.
+
+# **4. Tailored Plugin Manager implementation plan**
+
+## **4.1 Existing implementation and required target**
+
+**Current module**
+
+`packages/enterprise-integrations`
+
+Existing service: `IntegrationOrchestratorService.ts`
+
+**Current capabilities**
+
+- ERP payload mapping.
+- Canonical transaction structure.
+- Basic deterministic tax pre-check.
+- In-memory synchronization history.
+
+**Missing enterprise capabilities**
+
+- Connector registry and versioned manifests.
+- Tenant-level installation and configuration.
+- Secure credential references.
+- Permission-based enablement.
+- Connection testing and health monitoring.
+- Durable synchronization records.
+- Retry and failure handling.
+- Webhook verification.
+- Audit trail and administrative controls.
+
+The recommended solution is a **governed Integration Plugin Manager**, not an unrestricted third-party code marketplace.
+
+For the four-day delivery window, implement the management foundation and a sandbox connector. Do not attempt to build complete SAP, Oracle, Dynamics and ZATCA production connectors simultaneously.
+
+## **4.2 Target architecture**
+
+**Plugin Manager UI**
+
+Integrations catalogue · Configuration · Health · Sync history
+
+**Plugin Management API**
+
+RBAC · Tenant scope · Approval · Lifecycle management
+
+**Connector Registry**
+
+Manifests · Versions · Allowlist
+
+**Credential Vault**
+
+Secret references · Rotation
+
+**Execution Engine**
+
+Mapping · Validation · Sync
+
+**Audit and Monitoring**
+
+Runs · Errors · Integrity
+
+**Canonical Integration Layer**
+
+ERP payload → canonical transaction → deterministic tax engine → persisted record → audit evidence
+
+## **4.3 Plugin catalogue and initial providers**
+
+These are the intended integration targets, not claims that live connectors already exist.
+
+[Escubedo](https://images.openai.com/static-rsc-4/5zIVUJWJqzm45pzdpY1pfVIjUg9awbRXOnSuym_95u26pKTafc0bVlE1REi6X4chHnJq4aMFs-ZhUpyXKo0nUxpQ2GGhhw_mnqXY3SryP5Ar9EuSkjBCTN9_c6UvtLbT-a6nGoMuESaEldJ2LkXZXjf1LIxw1QOPOZ9tXIQ_L6s?purpose=inline)
+
+**SAP S/4HANA**
+
+ERP financial transactions, company codes, vendors and general ledger.
+
+Sandbox connector first
+
+[Oracle ERP Cloud Logo PNG Vector (PDF) Free Download](https://images.openai.com/static-rsc-4/WaDQcQBE7Lm9gQD6eNlALePewXuJPD_E_7SNYiiTi7TEB_o2G0vb8XDR-w1JQMglfmebmmVcNVwTdD3d7daZOwouAAYDgOH1bS9GvQ9ZTxYo5lfCjoEI13OVxqgoeRoyorf7J-t-nRooaktG9JWr0u4J9bht7M_EQxRdt_yu0Hs?purpose=inline)
+
+**Oracle ERP Cloud**
+
+Payables, receivables, journal entries and entity data.
+
+Connector contract
+
+[API og integration - Dun & Bradstreet](https://images.openai.com/static-rsc-4/nhI2N3YlQGL2kbeCQudVfa1_cncx32ekwT45spPJ-4TF_VBdj9s_NxjZP3hU4dCasiadeFIuri7g7-QRDAdA81xZW5wki9IiindrfGRLS2VW0Lm57-LG0UQaVuDVAV1TxJOKzAookk27vD7vJ-oGQ2tKrbMYdMkBwZ4IYCnLyCE?purpose=inline)
+
+**Microsoft Dynamics 365**
+
+Business transactions and finance data.
+
+Connector contract
+
+[Juleb Connect | The best app for sales, payments & distribution management](https://images.openai.com/static-rsc-4/WBDyqVex4BcHRC4gHKdu-ts8dYpQrTfIEqCgKrCdqSWZbGX9YOsPm22c9YlC5FKKr8OPimeYtCL48EkL5XT3fxTk_1KF4wJQQchIpZTngXpj5LqUNLQ1nfSYRHgHKjC-j8dgK4gB-32enJg166irwz3X78BJQABmgyWblMLyn6E?purpose=inline)
+
+**ZATCA FATOORA**
+
+Saudi e-invoicing integration and invoice compliance.
+
+Separate statutory validation
+
+[Web APIs - BMC Documentation](https://images.openai.com/static-rsc-4/9rl2uld29kMzOxEaA2inBoi1vA6pSwDXUsBTMJMktngBdEQBvw5rYTv4HsKnhy0paPboQfljl89SfeFWtTWdDfsQllN36702stgSEx7KC4xiyIQqzSZW-H-H3GuYiL6K3hDfI-JPEJDDqYlm2bRZVeKRe3FFdgQKB6zUPHx6YQY?purpose=inline)
+
+**Custom REST / Webhooks**
+
+Tenant-specific integration through controlled API contracts.
+
+Initial generic adapter
+
+## **4.4 Required plugin lifecycle**
+
+Every connector must follow this lifecycle:
+
+1. **Discover** — Display approved connectors and supported capabilities.
+2. **Install** — Register the connector against the selected tenant.
+3. **Configure** — Enter endpoint, environment and required settings.
+4. **Authenticate** — Store credentials in the approved vault; persist only secret references.
+5. **Validate** — Test connection, required permissions and provider compatibility.
+6. **Approve** — Authorize activation according to RBAC and segregation of duties.
+7. **Activate** — Enable permitted operations for that tenant.
+8. **Synchronize** — Import/export data through validated canonical contracts.
+9. **Monitor** — Show run history, failures, latency and connection health.
+10. **Suspend or uninstall** — Stop execution, revoke credentials and retain audit history.
+
+## **4.5 Recommended implementation structure**
+
+Keep the existing integration package as the foundation. Extend it with clearly separated responsibilities.
+
+| Proposed component                           | Responsibility                                            |
+| -------------------------------------------- | --------------------------------------------------------- |
+| `types/PluginManifest.ts`                    | Connector identity, version, permissions and capabilities |
+| `registry/PluginRegistry.ts`                 | Approved connector catalogue and version registration     |
+| `registry/PluginValidator.ts`                | Manifest validation and connector allowlisting            |
+| `services/PluginLifecycleService.ts`         | Install, configure, activate, suspend and uninstall       |
+| `services/PluginConnectionService.ts`        | Connection validation and health checks                   |
+| `services/PluginExecutionService.ts`         | Controlled connector execution                            |
+| `services/IntegrationOrchestratorService.ts` | Existing canonical mapping and orchestration              |
+| `services/IntegrationAuditService.ts`        | Durable run records and evidence integrity                |
+| `adapters/ErpConnectorAdapter.ts`            | Common ERP connector interface                            |
+| `adapters/RestWebhookAdapter.ts`             | Initial generic REST/webhook adapter                      |
+
+### **Plugin manifest contract**
+
+Each connector should declare:
+
+- Unique plugin ID and version.
+- Provider and connector category.
+- Supported GCC jurisdictions.
+- Supported data objects.
+- Read/write capabilities.
+- Required permissions and OAuth scopes.
+- Authentication mechanism.
+- API version compatibility.
+- Webhook event types.
+- Data classification.
+- Health-check behavior.
+- Retry and rate-limit requirements.
+
+Only trusted, reviewed connector implementations should execute. Do not dynamically execute uploaded JavaScript or arbitrary third-party code.
+
+### **Required persistent data model**
+
+| Table                         | Purpose                                              |
+| ----------------------------- | ---------------------------------------------------- |
+| `integration_plugins`         | Approved plugin catalogue and versions               |
+| `tenant_plugin_installations` | Tenant-specific installations and activation state   |
+| `integration_credentials`     | Vault secret references, never plaintext credentials |
+| `integration_connections`     | Provider connection details and health               |
+| `integration_sync_runs`       | Durable execution history                            |
+| `integration_sync_records`    | Per-record outcomes and errors                       |
+| `integration_webhook_events`  | Verified event receipt and replay protection         |
+| `integration_audit_logs`      | Administrative changes and execution evidence        |
+
+Every tenant-owned table must include tenant isolation, appropriate indexes and RLS policies.
+
+### **Plugin Manager security rules**
+
+1. `integration.read` — view catalogue and status.
+2. `integration.install` — install approved integrations.
+3. `integration.configure` — configure connections.
+4. `integration.approve` — approve sensitive activation.
+5. `integration.execute` — execute permitted synchronization.
+6. `integration.disable` — suspend integrations.
+7. `integration.audit.read` — inspect execution and administrative history.
+
+Additional requirements:
+
+- Tenant A must never access Tenant B's plugin installation.
+- Credentials must be encrypted and represented by vault references.
+- API endpoints must be validated against an outbound allowlist to prevent SSRF.
+- Webhooks must validate signatures and timestamps and reject replayed events.
+- Every sync must support idempotency.
+- Failures must be visible and retryable.
+- Tax pre-check failures must not silently result in successful synchronization.
+- Audit hashes must be computed from actual execution evidence, not placeholder strings.
+- Sensitive activation and credential rotation must be auditable.
+
+## **4.6 Day-specific Plugin Manager execution**
+
+| Day   | Implementation activity                                                                                                 | Deliverable                           |
+| ----- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Day 4 | Inspect existing integrations package and freeze its existing contracts                                                 | Baseline and defect list              |
+| Day 5 | Approve schema, permissions, RLS and vault references                                                                   | Approved technical design             |
+| Day 6 | Implement registry, manifest validation, lifecycle service, REST sandbox adapter, connection testing and management API | Working Plugin Manager vertical slice |
+| Day 7 | Connect UI, run tenant-isolation/security tests, validate synchronization and audit history                             | Tested Plugin Manager MVP             |
+
+### **Day 6 UI scope**
+
+The existing `integrations` navigation route is currently backed by `GenericModuleView`. Replace that presentation with a dedicated Plugin Manager view without changing unrelated navigation.
+
+**Plugin Manager**
+
+Proposed MVP screen
+
+# **5**
+
+Available connectors
+
+# **1**
+
+Sandbox enabled
+
+# **0**
+
+Failed syncs
+
+**SAP S/4HANA**
+
+Sandbox
+
+Enabled
+
+**Oracle ERP Cloud**
+
+Catalogue
+
+Not installed
+
+**Dynamics 365**
+
+Catalogue
+
+Not installed
+
+**ZATCA FATOORA**
+
+Catalogue
+
+Not installed
+
+**Custom REST API**
+
+Sandbox
+
+Available
+
+Illustrative screen content only. Actual connector states must come from persisted backend records.
+
+The finished interface should contain:
+
+- Connector catalogue.
+- Installed integrations.
+- Connection status.
+- Tenant and jurisdiction filters.
+- Setup/configuration wizard.
+- Credential-reference status.
+- Test connection action.
+- Enable/disable controls.
+- Synchronization history.
+- Error and retry details.
+- Audit history.
+
+**Day 7 Plugin Manager acceptance tests**
+
+| Test                        | Expected result                               |
+| --------------------------- | --------------------------------------------- |
+| Install approved connector  | Installation persisted                        |
+| Invalid manifest            | Rejected                                      |
+| Unauthorized installation   | 403                                           |
+| Cross-tenant access         | Denied                                        |
+| Invalid credentials         | Connection marked failed                      |
+| Secret retrieval through UI | Never exposed                                 |
+| Disabled plugin execution   | Rejected                                      |
+| Replayed webhook            | Rejected                                      |
+| Duplicate sync request      | Idempotent result                             |
+| Invalid tax pre-check       | Failed/quarantined record, not silent success |
+| Plugin suspension           | Further execution blocked                     |
+| Audit verification          | Actual execution evidence validated           |
+
+**Scope boundary:** Day 7 delivers a controlled management foundation and tested sandbox integration. Real provider integrations require actual provider credentials, API access, certification and provider-specific testing.
+
+## **Day 7 — Final regression, customer acceptance and delivery**
+
+Final delivery target
+
+**Objective:** Deliver a verified release candidate and an evidence-backed decision on controlled pilot eligibility.
+
+### **Workstream D7-A: Full application regression**
+
+Run the complete regression sequence against the final candidate.
+
+| Test category      | Required validation                                              |
+| ------------------ | ---------------------------------------------------------------- |
+| Build              | Production build succeeds                                        |
+| TypeScript         | Zero errors                                                      |
+| Lint               | No unresolved critical findings                                  |
+| Core regression    | 255/255 historical baseline preserved                            |
+| Day 2 security     | 20/20                                                            |
+| Day 3 operational  | 20/20                                                            |
+| E2E                | 29/29                                                            |
+| PG16 RLS           | 12/12 live database checks                                       |
+| Tax golden vectors | All approved expected results                                    |
+| Accounting         | Double-entry and reconciliation                                  |
+| Compliance         | Filing and payment lifecycle                                     |
+| Document vault     | Encryption, integrity, legal hold                                |
+| AI service         | Runtime authentication and tenant isolation                      |
+| Plugin Manager     | All MVP acceptance tests                                         |
+| Mobile             | Native secure storage and device validation, or formal exclusion |
+| Browser QA         | Desktop, tablet, mobile and Arabic RTL                           |
+
+Historical test results must not be added to fresh results and reported as if they were one new execution.
+
+### **Workstream D7-B: Browser and UI acceptance**
+
+**Responsible:** Frontend and QA.
+
+Verify the frozen Day 4 interface:
+
+- Login and restricted preview.
+- Finance & Tax Command Center.
+- Workspace and jurisdiction switching.
+- Transaction and accounting screens.
+- Tax and compliance workflows.
+- Document intelligence.
+- Approval controls.
+- Plugin Manager.
+- Arabic RTL.
+- Dark mode.
+- Responsive layouts.
+- Loading, error and empty states.
+
+Use Playwright or an equivalent real browser environment. Retain screenshots and execution logs.
+
+### **Workstream D7-C: Security and operations acceptance**
+
+- Confirm persistent secrets and signing keys.
+- Verify bootstrap is disabled after initialization.
+- Verify administrator MFA.
+- Verify tenant isolation in the actual deployment database.
+- Verify audit evidence integrity.
+- Verify backup and restore.
+- Verify health, readiness and graceful shutdown.
+- Verify production configuration fails closed when mandatory secrets are missing.
+- Verify no demo tenant or demo credentials are exposed as a customer environment.
+- Complete external security assurance where required, or record it as a production-release blocker.
+
+### **Workstream D7-D: Customer acceptance and statutory sign-off**
+
+The tax lead must produce a signed jurisdiction certification register.
+
+The pilot scope must list:
+
+- Enabled jurisdictions.
+- Disabled jurisdictions.
+- Supported tax types.
+- Unsupported scenarios.
+- Known statutory limitations.
+- Data residency assumptions.
+- Customer UAT evidence.
+- Named customer acceptance owner.
+
+AE and SA may be considered for the initial pilot only after their actual certification evidence is checked. QA, BH, OM and KW remain excluded until their relevant SME reviews are approved.
+
+### **Workstream D7-E: Final release package**
+
+The release package must include:
+
+1. Final architecture and deployment diagram.
+2. Approved database migration sequence.
+3. PG16 RLS test results.
+4. CI execution report.
+5. Security and dependency audit.
+6. API and integration documentation.
+7. Plugin Manager operating guide.
+8. Backup and disaster recovery procedure.
+9. Monitoring and incident response runbook.
+10. Statutory certification register.
+11. Known limitations and exclusions.
+12. Customer UAT report.
+13. Final release decision and sign-off.
+
+## **5. Critical dependencies and ownership**
+
+| Workstream             | Accountable role           | Key dependency                                  |
+| ---------------------- | -------------------------- | ----------------------------------------------- |
+| Database and migration | DBA / backend lead         | PostgreSQL 16 staging                           |
+| Tenant security        | Security lead              | Database role and RLS validation                |
+| Identity               | Backend / security         | Vault, signing keys and bootstrap configuration |
+| Tax engine             | Tax engineering lead       | Statutory source and SME approvals              |
+| Accounting             | Finance domain lead        | Persisted transaction and ledger data           |
+| Compliance             | Tax domain lead            | Approved jurisdiction rules                     |
+| AI and documents       | AI/backend lead            | Python runtime, vault and service credentials   |
+| Plugin Manager         | Integration lead           | Approved schema, permissions and secret storage |
+| Web application        | Frontend lead              | Stable API contracts                            |
+| Mobile                 | Mobile lead                | Expo native build environment                   |
+| Quality assurance      | QA lead                    | CI, PostgreSQL and browser infrastructure       |
+| Final release          | Product owner / management | All release gates and evidence                  |
+
+## **6. Day 7 release gates**
+
+A delivery decision should be based on five separate gates.
+
+## **Final acceptance scorecard**
+
+**Engineering**
+
+Pending evidence
+
+Build, CI, migrations and runtime integration
+
+Required: PASS
+
+**Security**
+
+Pending evidence
+
+Authentication, RLS, tenant isolation and audit integrity
+
+Required: PASS
+
+**Tax and legal**
+
+Pending evidence
+
+Approved jurisdictions and authoritative rule evidence
+
+Required: PASS
+
+**Operations**
+
+Pending evidence
+
+Secrets, backups, monitoring and recovery
+
+Required: PASS
+
+**Commercial**
+
+Pending evidence
+
+Customer UAT, support, scope and release approval
+
+Required: PASS
+
+### **Release decision matrix**
+
+| Day 7 condition                                            | Decision                                          |
+| ---------------------------------------------------------- | ------------------------------------------------- |
+| All five gates pass                                        | Controlled pilot approval                         |
+| Database or RLS fails                                      | No customer-data pilot                            |
+| Authentication or tenant isolation fails                   | No release                                        |
+| Jurisdiction SME approval missing                          | Exclude affected jurisdiction                     |
+| AI or mobile integration incomplete                        | Exclude affected capability if independently safe |
+| Plugin Manager sandbox passes, live ERP access unavailable | Deliver sandbox-tested MVP; defer live connector  |
+| Browser QA incomplete                                      | No full UI acceptance claim                       |
+| External penetration testing outstanding                   | Production release remains withheld               |
+
+**Important distinction:** Passing the Day 7 controlled-pilot gates does not automatically mean the platform is fully production certified.
+
+## **7. Recommended daily management reporting**
+
+At the end of each day, the engineering leads should submit the same concise report.
+
+| Report field           | Required content                         |
+| ---------------------- | ---------------------------------------- |
+| Tasks assigned         | Task IDs and acceptance criteria         |
+| Completed              | Actual changes and deliverables          |
+| Files/modules modified | Exact repository paths                   |
+| Validation             | Commands, environment and test results   |
+| Failed tests           | Exact failures and severity              |
+| Blockers               | External dependencies and decisions      |
+| Carryovers             | Incomplete work moved to the next day    |
+| Risk                   | Impact on Day 7 delivery                 |
+| Approval               | Technical owner and accountable reviewer |
+
+### **Suggested task identifiers**
+
+| Day   | Workstream IDs                                                               |
+| ----- | ---------------------------------------------------------------------------- |
+| Day 4 | D4-BASE-01 to D4-BASE-05                                                     |
+| Day 5 | D5-DB-01 to D5-DB-08; D5-CI-01 to D5-CI-05                                   |
+| Day 6 | D6-API-01 to D6-API-06; D6-PLUGIN-01 to D6-PLUGIN-10; D6-TAX-01 to D6-TAX-05 |
+| Day 7 | D7-REG-01 to D7-REG-08; D7-UAT-01 to D7-UAT-05; D7-REL-01 to D7-REL-05       |
+
+## **8. Final delivery recommendation**
+
+The four-day schedule is achievable only if scope is controlled.
+
+The critical path is:
+
+**Database and CI stabilization**
+
+**Verified tenant security and persistence**
+
+**Application workflow integration**
+
+**Plugin Manager MVP and browser QA**
+
+**Final regression and statutory/customer acceptance**
+
+**Day 7: Controlled pilot decision and release package**
+
+My recommendation is to prioritize these five deliverables over additional features:
+
+1. PostgreSQL 16 migration and RLS certification.
+2. Production-safe identity, secrets and tenant persistence.
+3. Verified AE/SA tax and accounting workflows.
+4. Plugin Manager MVP with a secure sandbox connector.
+5. Complete Day 7 regression, UAT and release evidence.
+
+Do not spend these four days building multiple live ERP connectors, adding new dashboards or redesigning the accepted Command Center.
+
+## **Management execution report**
+
+**TASK:** Develop the Day 4–Day 7 execution plan.
+
+**OBJECTIVE:** Define a controlled path to final delivery, including module-specific work and a Plugin Manager implementation strategy.
+
+**INVESTIGATION:** Reviewed the current repository structure, migration artifacts, application entry points, API and persistence components, tax engine, enterprise integration package, mobile services, test suites and delivery documentation.
+
+**EXECUTION:** Produced the four-day schedule, module assessment, dependencies, acceptance criteria, Plugin Manager architecture and final release gates.
+
+**FILES / MODULES MODIFIED:** None. This assignment produced a plan only.
+
+**VALIDATION:** Repository findings were checked against the currently accessible `main` branch source and project reports. No code changes or test executions were performed as part of this planning assignment.
+
+**RESULT:** Execution plan prepared. Day 7 is the final delivery target, with controlled pilot approval conditional on passing all mandatory gates.
+
+**BLOCKERS:** Live PostgreSQL 16 environment, DBA migration approval, CI lockfile alignment, production credentials, external statutory reviews and browser infrastructure.
+
+**PENDING ACTIONS:** Assign owners and begin Day 5 carryover closure. Obtain DBA approval before applying migrations and preserve the Day 4 UI freeze.

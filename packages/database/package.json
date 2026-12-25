@@ -1,0 +1,11 @@
+{
+  "name": "@gcc-tax/database",
+  "version": "1.0.0",
+  "description": "PostgreSQL schema migrations, RLS policies, and seed data for GCC Tax Platform",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "private": true,
+  "dependencies": {
+    "@gcc-tax/types": "*"
+  }
+}

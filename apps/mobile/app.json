@@ -1,0 +1,33 @@
+{
+  "expo": {
+    "name": "GCC Business Tax & Compliance",
+    "slug": "gcc-tax-compliance",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "dark",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0b0f17"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.gcctax.compliance",
+      "infoPlist": {
+        "NSFaceIDUsageDescription": "Use Face ID / Touch ID for fast and secure enterprise tax approvals."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0b0f17"
+      },
+      "package": "com.gcctax.compliance"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "myapp"
+  }
+}

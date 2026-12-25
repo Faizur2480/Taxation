@@ -1,0 +1,8 @@
+{
+  "name": "@gcc-tax/design-system",
+  "version": "1.0.0",
+  "description": "Enterprise GCC Design System for Business Tax & Compliance Intelligence",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "private": true
+}

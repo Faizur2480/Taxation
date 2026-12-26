@@ -930,6 +930,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
               permissions: serverPermissions,
             };
 
+      const initialCountry = session.demoCountryCode || 'ALL';
       setCurrentPersona(matchedPersona);
       setWorkspace(
         buildAuthenticatedWorkspace(
@@ -937,14 +938,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
           serverTenantId,
           serverRole,
           serverPermissions,
-          'ALL',
+          initialCountry,
           []
         )
       );
 
       void refreshOrganizations(token);
       void refreshEntities(token, serverTenantId);
-      void refreshEffectiveAccess(token, 'ALL');
+      void refreshEffectiveAccess(token, initialCountry);
     },
     [clearAllSessionState, refreshOrganizations, refreshEntities, refreshEffectiveAccess]
   );
@@ -1128,8 +1129,14 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     [workspace.defaultCurrency.isoCode, currentLang]
   );
 
-  // Restore authenticated session on initial mount via HttpOnly refresh cookie (no localStorage tokens)
+  // Restore authenticated session strictly once on initial mount via HttpOnly refresh cookie
+  const completeSignInRef = useRef(completeSignIn);
+  completeSignInRef.current = completeSignIn;
+  const hasRestoredRef = useRef(false);
+
   useEffect(() => {
+    if (hasRestoredRef.current) return;
+    hasRestoredRef.current = true;
     let active = true;
     (async () => {
       try {
@@ -1145,7 +1152,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const refresh = body?.data?.refreshToken as string | undefined;
         const user = body?.data?.user;
         if (token && user?.tenantId) {
-          completeSignIn({
+          completeSignInRef.current({
             accessToken: token,
             refreshToken: refresh,
             isDemoSession: Boolean(body?.data?.isDemoSession),
@@ -1163,7 +1170,7 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => {
       active = false;
     };
-  }, [completeSignIn]);
+  }, []);
 
   const activeOrganization = useMemo(() => {
     if (!workspace.tenantId) return null;

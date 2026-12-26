@@ -1,0 +1,8 @@
+{
+  "name": "@gcc-tax/stage0-governance",
+  "version": "0.1.0",
+  "description": "Executable Stage 0 governance modules for Decisions 03 & 04 (ADR-014, ADR-015, routing contract, AI isolation, residency matrix, assumptions & risk registers)",
+  "main": "src/index.ts",
+  "types": "src/index.ts",
+  "private": true
+}

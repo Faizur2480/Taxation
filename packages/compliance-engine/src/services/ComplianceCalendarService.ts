@@ -169,6 +169,7 @@ export class ComplianceCalendarService {
     tenantId?: string;
     jurisdiction?: GCCJurisdiction | 'ALL';
     month?: string; // YYYY-MM
+    referenceDateUtc?: string; // Optional YYYY-MM-DD for deterministic overdue evaluation
   }): ComplianceCalendarSummary {
     let items = Array.from(this.obligationsStore.values());
 
@@ -182,11 +183,16 @@ export class ComplianceCalendarService {
       items = items.filter((o) => o.statutoryDeadline.startsWith(filters.month!));
     }
 
-    const todayUtcMs = Date.UTC(
-      new Date().getUTCFullYear(),
-      new Date().getUTCMonth(),
-      new Date().getUTCDate()
-    );
+    const refParsed = filters?.referenceDateUtc
+      ? Date.parse(`${filters.referenceDateUtc}T00:00:00Z`)
+      : Number.NaN;
+    const todayUtcMs = Number.isNaN(refParsed)
+      ? Date.UTC(
+          new Date().getUTCFullYear(),
+          new Date().getUTCMonth(),
+          new Date().getUTCDate()
+        )
+      : refParsed;
     const enriched = items.map((o) => {
       const parsed = Date.parse(`${o.statutoryDeadline}T00:00:00Z`);
       const daysRemaining = Number.isNaN(parsed)
@@ -234,16 +240,21 @@ export class ComplianceCalendarService {
     };
   }
 
-  public getMobileCalendarView(jurisdiction?: GCCJurisdiction | 'ALL'): {
+  public getMobileCalendarView(
+    jurisdiction?: GCCJurisdiction | 'ALL',
+    referenceDateUtc?: string
+  ): {
+    overdue: ComplianceObligationItem[];
     today: ComplianceObligationItem[];
     thisWeek: ComplianceObligationItem[];
     thisMonth: ComplianceObligationItem[];
     upcoming: ComplianceObligationItem[];
   } {
-    const all = this.getCalendarSummary({ jurisdiction }).obligations;
+    const all = this.getCalendarSummary({ jurisdiction, referenceDateUtc }).obligations;
 
     return {
-      today: all.filter((o) => o.daysRemaining === 0),
+      overdue: all.filter((o) => o.status === 'OVERDUE'),
+      today: all.filter((o) => o.status !== 'FILED' && o.daysRemaining === 0),
       thisWeek: all.filter((o) => o.daysRemaining > 0 && o.daysRemaining <= 7),
       thisMonth: all.filter((o) => o.daysRemaining > 7 && o.daysRemaining <= 30),
       upcoming: all.filter((o) => o.daysRemaining > 30),

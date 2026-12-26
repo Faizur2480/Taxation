@@ -19,6 +19,7 @@ import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceServ
 import { registerEnterpriseRoutes } from './enterprise.router';
 import { registerOperationsRoutes } from './operations.router';
 import { registerRbacRoutes } from './rbac.router';
+import { registerDemo96Routes } from '../demo-personas/demo96.router';
 import {
   registerPublicOrganizationRoutes,
   registerOrganizationRoutes,
@@ -1048,6 +1049,10 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
       handleError(res, err);
     }
   });
+
+  // TEMPORARY ISOLATED DEMO LAYER: 96-Persona GCC Demonstration Orchestration (16 roles x 6 countries)
+  // Registered before router.use(requireE2EAuth) because matrix & activate are demo entrypoints (context & decommission enforce requireE2EAuth internally).
+  registerDemo96Routes(router, store, requireE2EAuth);
 
   // Protected routes below
   router.use(requireE2EAuth);

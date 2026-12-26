@@ -263,15 +263,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     SECONDARY_MODULES.some((m) => m.id === currentRoute) || Boolean(effectiveAccess?.isPlatformSuperAdmin)
   );
 
-  // Auto-expand parent group when navigating via Command Palette or direct hash link
+  // Auto-expand parent group when navigating via Command Palette or direct hash link,
+  // and show segregated domain modules when authenticated effectiveAccess is active
   useEffect(() => {
     if (TAX_ROUTE_IDS.includes(currentRoute)) {
       setTaxExpanded(true);
     }
-    if (SECONDARY_MODULES.some((m) => m.id === currentRoute)) {
+    if (SECONDARY_MODULES.some((m) => m.id === currentRoute) || (isAuthenticated && effectiveAccess)) {
       setMoreExpanded(true);
     }
-  }, [currentRoute]);
+  }, [currentRoute, isAuthenticated, effectiveAccess]);
 
   // Derive active RBAC role scope badge cleanly from authoritative backend effectiveAccess
   const scopeMeta = (() => {
@@ -578,7 +579,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
         className="relative z-10 flex-1 overflow-y-auto px-2.5 py-2 space-y-1"
       >
         {PRIMARY_NAV.filter((item) => {
-          if (!isAuthenticated || !effectiveAccess) return true;
+          if (!isAuthenticated) return true;
+          if (!effectiveAccess) return item.id === 'dashboard';
           if (item.children && item.children.length > 0) {
             return canAccessRoute(item.id) || item.children.some((c) => canAccessRoute(c.id));
           }
@@ -692,7 +694,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {SECONDARY_GROUPS.map((group) => {
                   const visibleMods = group.modules.filter((mod) => {
                     if (mod.id === 'scenarios' && !scenarioModelerEnabled) return false;
-                    if (!isAuthenticated || !effectiveAccess) return true;
+                    if (!isAuthenticated) return true;
+                    if (!effectiveAccess) return false;
                     return canAccessRoute(mod.id);
                   });
                   if (visibleMods.length === 0) return null;
@@ -738,7 +741,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <div className="pt-3 mt-3 border-t border-white/10 space-y-1" aria-label={isArabic ? 'وحدات المنصة' : 'Platform Modules'}>
             {SECONDARY_MODULES.filter((mod) => {
               if (mod.id === 'scenarios' && !scenarioModelerEnabled) return false;
-              if (!isAuthenticated || !effectiveAccess) return true;
+              if (!isAuthenticated) return true;
+              if (!effectiveAccess) return false;
               return canAccessRoute(mod.id);
             }).map((mod) => {
               const isActive = currentRoute === mod.id;

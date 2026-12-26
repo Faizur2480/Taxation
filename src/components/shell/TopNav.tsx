@@ -37,6 +37,7 @@ interface TopNavProps {
   onSelectCountry: (country: GCCCountry | 'ALL') => void;
   currentPersona: ConsultancyUserPersona;
   onOpenPersonaModal: () => void;
+  onOpenDemo96Modal?: () => void;
   allowedJurisdictions?: (GCCCountry | 'ALL')[];
   currentRoute: AppRoute;
   onNavigate: (route: AppRoute) => void;
@@ -57,6 +58,7 @@ export const TopNav: React.FC<TopNavProps> = ({
   onSelectCountry,
   currentPersona,
   onOpenPersonaModal,
+  onOpenDemo96Modal,
   allowedJurisdictions,
   onNavigate,
   currentLang,
@@ -282,14 +284,16 @@ export const TopNav: React.FC<TopNavProps> = ({
         {/* End: Environment Badge, Global Search, Lang Toggle, Notifications, User Profile */}
         <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {isDemoSession && isAuthenticated && (
-            <span
+            <button
+              type="button"
               data-testid="demo-session-badge"
-              title={isArabic ? 'جلسة تجريبية ببيانات افتراضية' : 'Authenticated synthetic demo session'}
-              className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[11px] font-medium text-[var(--status-warning-fg)] whitespace-nowrap"
+              onClick={onOpenDemo96Modal}
+              title={isArabic ? 'فتح لوحة العرض التجريبي (96 شخصية)' : 'Open 96-Persona GCC Demo Control Panel'}
+              className="hidden lg:inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] text-[11px] font-medium text-[var(--status-warning-fg)] hover:brightness-95 transition cursor-pointer whitespace-nowrap"
             >
               <FlaskConical className="w-3 h-3" aria-hidden="true" />
-              <span>{isArabic ? 'جلسة تجريبية' : 'Demo Session'}</span>
-            </span>
+              <span>{isArabic ? 'جلسة تجريبية · 96 شخصية' : 'Demo Session · 96 Personas'}</span>
+            </button>
           )}
 
           {isRestrictedPreview && (

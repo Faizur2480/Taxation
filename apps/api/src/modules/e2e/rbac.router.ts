@@ -15,6 +15,7 @@ import {
   moduleIdToPermissionPrefix,
   permissionCodeToModuleId,
 } from './rbac.engine';
+import { EntitlementService } from '../../services/EntitlementService';
 
 interface E2EAuthUser {
   id: string;
@@ -40,6 +41,7 @@ export function registerRbacRoutes(
   requireE2EAuth: (req: E2ERequest, res: Response, next: NextFunction) => any
 ): void {
   const engine = new RbacPermissionEngine(store);
+  const entitlements = new EntitlementService(store);
 
   const authOr401 = (req: E2ERequest, res: Response): E2EAuthUser | null => {
     const u = req.e2eUser;
@@ -1107,15 +1109,8 @@ export function registerRbacRoutes(
     if (!['STARTER', 'GROWTH', 'ENTERPRISE', 'HOLDING_GROUP'].includes(tier)) {
       return res.status(400).json({ success: false, error: { code: 'INVALID_TIER', message: 'tier must be STARTER, GROWTH, ENTERPRISE, or HOLDING_GROUP.' } });
     }
-    const now = new Date().toISOString();
-    store.db
-      .prepare(
-        `INSERT INTO rbac_tenant_module_subscriptions (id, tenant_id, module_id, is_subscribed, tier, updated_by, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(tenant_id, module_id)
-         DO UPDATE SET is_subscribed = excluded.is_subscribed, tier = excluded.tier, updated_by = excluded.updated_by, updated_at = excluded.updated_at`
-      )
-      .run(`sub-${tenantId}-${moduleId}`, tenantId, moduleId, isSubscribed ? 1 : 0, tier, u.id, now);
+    // Central EntitlementService endpoint (AR-5)
+    entitlements.setModuleSubscription(tenantId, moduleId, isSubscribed, u.id, tier);
 
     engine.logRbacAudit({
       tenantId,

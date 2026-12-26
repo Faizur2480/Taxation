@@ -1,0 +1,14 @@
+# Product Backlog — GCC Business Tax & Compliance Intelligence Platform
+
+| Backlog ID | Requirement | Priority | Business Value | Dependencies | Target Stage | Acceptance Criteria | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| BL-01 | 16-role canonical RBAC unified across frontend, packages, and API | Critical | Foundation for all authorization; enables SoD enforcement | None | Stage 0 | All 16 roles enforceable; `requirePerm` middleware functional; 412/412 regression checks pass | Complete |
+| BL-02 | Multi-tenant isolation via tenant_id scoping | Critical | Data sovereignty per GCC mandates; prevents cross-tenant leakage | BL-01 | Stage 0 | Zero cross-tenant leakage in E2E tests; RLS policies verified | Complete |
+| BL-03 | Deterministic tax calculation with minor-unit integer arithmetic | Critical | Avoids floating-point drift in financial computations | None | Stage 0 | `decimalToMinor` produces consistent results; calculation_hash stored per operation | Complete |
+| BL-04 | Governance lifecycle for tax rules (DRAFT→IN_REVIEW→APPROVED→PUBLISHED) | High | Regulatory compliance; audit trail for rule changes | BL-01, BL-03 | Stage 1 | All 4 states reachable; SOD enforced (author self-approval → 403); certification_status promoted with legalSmeVerified: true | Pending |
+| BL-05 | AI/RAG retrieval with human-review escalation | High | Unverified jurisdictions get `autonomousFilingAllowed: false` | BL-03, AI service | Stage 1 | RAG search sets `autonomousFilingAllowed: false`; unverified jurisdictions flagged with `JURISDICTION_SOURCE_PENDING_LEGAL_SME_VERIFICATION` | Pending |
+| BL-06 | Dashboard without mock financial data | Medium | Authentic UI; no misleading claims | BL-01 | Stage 0 | DashboardView shows `"—"` in unauthenticated/preview mode; no hardcoded reference data | Complete |
+| BL-07 | ErrorBoundary with route-level error boundaries | Medium | Fail-closed error handling; single module failure doesn't take down shell | None | Stage 0 | `ErrorBoundary.tsx` wired into `App.tsx`; all routes protected | Complete |
+| BL-08 | Demo login gating with SUPER_ADMIN denial | Medium | Security hardening; default disabled for demo | None | Stage 0 | `SUPER_ADMIN` removed from demo directory; auth status reports `demoLoginEnabled` boolean correctly | Complete |
+| BL-09 | Vault encryption fail-close without VAULT_ENCRYPTION_KEY | Medium | Production safety; no unencrypted data in production | None | Stage 0 | Vault save fails closed; `encrypted = 0` only in non-production without key | Complete |
+| BL-10 | Release-readiness gate with all verification suites | High | Ensures all quality gates pass before deployment | All prior | Release | `verify-release-readiness.ts` 15/15 passed; regression suite 412/412; typecheck clean; build green | Complete |

@@ -456,10 +456,10 @@ export const LiveAnalyticsBand: React.FC<LiveAnalyticsBandProps> = ({
             {platformStats.countries.map((c) => (
               <span
                 key={c.code}
+                title={`${c.code}: ${c.enabledModuleCount}m / ${c.roleCount}r`}
                 className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-[var(--surface)] border border-[var(--border)] text-[10.5px] font-mono text-[var(--color-text-primary)]"
               >
-                <CountryFlagIcon code={c.code} size="xs" decorative />
-                <span className="font-semibold">{c.code}</span>
+                <CountryFlagIcon code={c.code} size="xs" />
                 <span className="text-[var(--color-text-muted)]">{c.enabledModuleCount}m / {c.roleCount}r</span>
               </span>
             ))}

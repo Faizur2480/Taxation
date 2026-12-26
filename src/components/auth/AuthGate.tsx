@@ -2,12 +2,14 @@ import React, { useState, useEffect } from 'react';
 import { Shield, Lock, Eye, AlertCircle, KeyRound, ArrowRight, CheckCircle2, Building2 } from 'lucide-react';
 import { Language } from '../../i18n/translations';
 import { CountryFlagIcon, CountrySelect, GCC_ACTIVE_COUNTRIES } from '../country';
-import { TemporaryDemoPersonaDirectory } from './TemporaryDemoPersonaDirectory';
+import { DemoPersonaControlPanel } from '../demo/DemoPersonaControlPanel';
 
 export interface AuthSessionPayload {
   accessToken: string;
   refreshToken?: string;
   isDemoSession?: boolean;
+  demoCountryCode?: string;
+  demoPersonaId?: string;
   user: {
     id: string;
     email: string;
@@ -704,14 +706,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
           )}
         </div>
 
-        {/* Temporary Demo Persona Directory placed below the login form */}
+        {/* 96-Persona GCC Demo Control Panel placed below the login form */}
         {!CLIENT_DEMO_DISABLED && statusMeta?.demoLoginEnabled && (
-          <div className="w-full max-w-[780px]">
-            <TemporaryDemoPersonaDirectory
+          <div className="w-full max-w-[960px]">
+            <DemoPersonaControlPanel
               currentLang={currentLang}
-              isLoading={isLoading}
-              activeDemoId={activeDemoId}
-              onSelectPersona={(id) => void handleDemoLogin(id)}
+              onActivated={onAuthenticated}
             />
           </div>
         )}

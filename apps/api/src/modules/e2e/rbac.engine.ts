@@ -1,4 +1,5 @@
 import { SqlitePlatformStore } from '../../persistence/SqlitePlatformStore';
+import { EntitlementService } from '../../services/EntitlementService';
 import {
   ALL_GCC_COUNTRIES,
   GccCountryCode,
@@ -104,7 +105,11 @@ export function isValidCountryCode(code: string): code is GccCountryCode {
 }
 
 export class RbacPermissionEngine {
-  constructor(private readonly store: SqlitePlatformStore) {}
+  private readonly entitlements: EntitlementService;
+
+  constructor(private readonly store: SqlitePlatformStore) {
+    this.entitlements = new EntitlementService(store);
+  }
 
   private get db() {
     return this.store.db;
@@ -112,28 +117,10 @@ export class RbacPermissionEngine {
 
   /**
    * Ensures a tenant created after migration 006 has default subscription rows.
-   * Non-destructive: uses INSERT OR IGNORE so existing toggles are never overwritten.
+   * Delegates to the central EntitlementService (AR-5).
    */
   public ensureTenantSubscriptions(tenantId: string): void {
-    const countRow = this.db
-      .prepare(`SELECT COUNT(*) AS cnt FROM rbac_tenant_module_subscriptions WHERE tenant_id = ?`)
-      .get(tenantId) as { cnt: number } | undefined;
-    if ((countRow?.cnt || 0) >= RBAC_MODULE_CATALOGUE.length) return;
-
-    const tenant = this.db
-      .prepare(`SELECT id, subscription_tier FROM e2e_tenants WHERE id = ?`)
-      .get(tenantId) as { id: string; subscription_tier?: string } | undefined;
-    if (!tenant) return;
-
-    const now = new Date().toISOString();
-    const tier = tenant.subscription_tier || 'ENTERPRISE';
-    const stmt = this.db.prepare(
-      `INSERT OR IGNORE INTO rbac_tenant_module_subscriptions (id, tenant_id, module_id, is_subscribed, tier, updated_by, updated_at)
-       VALUES (?, ?, ?, 1, ?, 'system-lazy-init', ?)`
-    );
-    for (const m of RBAC_MODULE_CATALOGUE) {
-      stmt.run(`sub-${tenantId}-${m.id}`, tenantId, m.id, tier, now);
-    }
+    this.entitlements.ensureTenantSubscriptions(tenantId);
   }
 
   public isConfidentialClientModule(moduleId: string): boolean {
@@ -470,11 +457,8 @@ export class RbacPermissionEngine {
       countryCode === 'ALL' ? undefined : countryCode
     );
 
-    // Load subscribed modules for this tenant
-    const subRows = this.db
-      .prepare(`SELECT module_id, is_subscribed FROM rbac_tenant_module_subscriptions WHERE tenant_id = ?`)
-      .all(tenantId) as Array<{ module_id: string; is_subscribed: number }>;
-    const subscribedSet = new Set(subRows.filter((s) => s.is_subscribed === 1).map((s) => s.module_id));
+    // Load subscribed modules via central EntitlementService (AR-5)
+    const subscribedSet = this.entitlements.getSubscribedModules(tenantId);
 
     // Load country module enablement map
     const cmRows = this.db
@@ -684,11 +668,8 @@ export class RbacPermissionEngine {
       return { allowed: true, reason: 'PLATFORM_ROLE_GRANTED', scopeMode: 'PLATFORM' };
     }
 
-    // 2. Check Tenant Subscription (cannot be overridden by role permissions!)
-    const subRow = this.db
-      .prepare(`SELECT is_subscribed FROM rbac_tenant_module_subscriptions WHERE tenant_id = ? AND module_id = ?`)
-      .get(tenantId, moduleId) as { is_subscribed: number } | undefined;
-    if (!subRow || subRow.is_subscribed !== 1) {
+    // 2. Check Tenant Subscription via central EntitlementService (AR-5 — cannot be overridden by role permissions!)
+    if (!this.entitlements.isModuleSubscribed(tenantId, moduleId)) {
       return { allowed: false, reason: `TENANT_MODULE_NOT_SUBSCRIBED: ${moduleId}`, scopeMode: 'NONE' };
     }
 

@@ -1,0 +1,14 @@
+# Risk Register — GCC Business Tax & Compliance Intelligence Platform
+
+| Risk ID | Description | Probability | Impact | Severity | Mitigation | Contingency | Owner | Status |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| R-01 | PostgreSQL 16 RLS cannot be verified in production (no provisioned instance) | Medium | High | High | Document migration checks; re-run verification on staging PG instance before production | Use disposable pgvector:pg16 instance for verification; document findings | Platform Team | Open |
+| R-02 | External OIDC/SSO provider credentials not available | Medium | Medium | Medium | Document as known gap; defer SSO until credentials available | Proceed with local/authentication-database SSO; external credentials pending | Security Lead | Open |
+| R-03 | External AI/document-intelligence provider credentials not available | Medium | Medium | Medium | Document as known gap; AI service features disabled until credentials configured | Proceed with deterministic engine previews; no external LLM calls | AI Team | Open |
+| R-04 | Bank-feed provider credentials not available | Medium | Medium | Medium | Document as known gap; statement-import only until provider onboarding | Proceed with mock statement imports; real integration pending | Integration Team | Open |
+| R-05 | Live browser visual QA incomplete across all 8 viewports | Low | Low | Low | Document partial coverage; unit/a11y suites cover remaining views | Schedule viewport-specific QA sprint | QA Lead | Open |
+| R-06 | Vault encryption key mismanagement in production | Low | Critical | Critical | Enforce KMS-managed 32-byte key via `REQUIRE_VAULT_ENCRYPTION`; fail-close if omitted | Graceful degradation: unencrypted storage with explicit risk acceptance | DevSecOps | Open |
+| R-07 | Dependency vulnerabilities discovered post-release | Low | High | High | Regular `npm audit --audit-level=high`; update dependencies promptly | Maintain allowlist of approved versions; rollback to previous version if critical | DevTeam | Open |
+| R-08 | Tenant isolation bypass in multi-tenant architecture | Low | Critical | Critical | Server-side RLS enforcement per `tenant_id`; cross-tenant checks return 404/zero hits | Audit trail verification; immediate patch if bypass discovered | Architecture Team | Open |
+| R-09 | Regulatory SME sign-off delay for PENDING_LEGAL_SME_REVIEW jurisdictions | Medium | High | High | Document governance lifecycle; trigger human-review warnings in API/RAG | Proceed with CERTIFIED_LAUNCH jurisdictions only; mark others as pending review | Legal/Compliance | Open |
+| R-10 | Migration from SQLite to PostgreSQL data loss risk | Low | High | High | Automated migration scripts in `infrastructure/database/migrations/`; test on disposable instance | Rollback to SQLite; manual data reconciliation if needed | Platform Team | Open |

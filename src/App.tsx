@@ -15,6 +15,7 @@ import { Sidebar } from './components/shell/Sidebar';
 import { GlobalCommandPalette } from './components/shell/GlobalCommandPalette';
 import { AccessDenied } from './components/shell/AccessDenied';
 import { PersonaSwitcherModal } from './components/shell/PersonaSwitcherModal';
+import { DemoPersonaControlPanel } from './components/demo/DemoPersonaControlPanel';
 import { AuthGate } from './components/auth/AuthGate';
 
 // Views
@@ -117,6 +118,9 @@ function AppContent() {
     isRestoringSession,
     isAuthenticated,
     isRestrictedPreview,
+    isDemoSession,
+    authToken,
+    authUser,
     canSwitchPersonas,
     completeSignIn,
     enterRestrictedPreview,
@@ -137,6 +141,7 @@ function AppContent() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState<boolean>(false);
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isPersonaModalOpen, setIsPersonaModalOpen] = useState<boolean>(false);
+  const [isDemo96ModalOpen, setIsDemo96ModalOpen] = useState<boolean>(false);
   const [scenarioModelerEnabled, setScenarioModelerEnabled] = useState<boolean>(false);
 
   useEffect(() => {
@@ -768,6 +773,7 @@ function AppContent() {
               onSelectCountry={handleSelectCountry}
               currentPersona={currentPersona}
               onOpenPersonaModal={() => setIsPersonaModalOpen(true)}
+              onOpenDemo96Modal={() => setIsDemo96ModalOpen(true)}
               currentRoute={currentRoute}
               onNavigate={(route) => navigate(route)}
               currentLang={currentLang}
@@ -808,6 +814,31 @@ function AppContent() {
             onSelectPersona={switchPersona}
             currentLang={currentLang}
           />
+        )}
+
+        {/* Temporary 96-Persona GCC Demo Control Panel Modal — strictly gated to active demo sessions */}
+        {isDemoSession && isAuthenticated && isDemo96ModalOpen && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={currentLang === 'ar' ? 'لوحة التحكم في شخصيات العرض' : '96-Persona Demo Control Panel'}
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setIsDemo96ModalOpen(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-black/50"
+          >
+            <div className="w-full max-w-5xl max-h-[90vh] overflow-y-auto rounded-2xl">
+              <DemoPersonaControlPanel
+                currentLang={currentLang}
+                isAuthenticated={isAuthenticated}
+                authToken={authToken}
+                activeUserId={authUser?.id || null}
+                activeCountryCode={workspace.jurisdictionCode}
+                onActivated={completeSignIn}
+                onClose={() => setIsDemo96ModalOpen(false)}
+              />
+            </div>
+          </div>
         )}
       </div>
     </ThemeProvider>

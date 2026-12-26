@@ -1,0 +1,39 @@
+# Non-negotiable programme controls.
+#
+# These are enforced in code. A violation raises a hard error and blocks the
+# affected transition; it is never downgraded to a warning.
+
+policies:
+  no_self_certification:
+    description: "The implementation agent cannot approve its own work."
+    enforcement: engine
+  no_uncontrolled_shared_writes:
+    description: "Shared migrations, architecture and security files require designated ownership and integration review."
+    enforcement: engine
+  tests_must_prove_behaviour:
+    description: "Test execution, raw results and reproducible commands are mandatory."
+    enforcement: engine
+  protect_production:
+    description: "Development and sandbox execution only; production deployment, destructive migration and live credential operations require explicit authorisation."
+    enforcement: engine
+  evidence_before_pass:
+    description: "An acceptance criterion without evidence remains NOT VERIFIED."
+    enforcement: engine
+  no_test_weakening:
+    description: "Assertions may not be weakened to obtain passing results; skipped or disabled tests are recorded as failures."
+    enforcement: engine
+  no_hidden_failures:
+    description: "Failed or missing evidence remains visible in the register; it is never removed or overwritten."
+    enforcement: engine
+
+# Evidence artefacts that constitute a PASS. All must be present.
+required_evidence_types:
+  - changed_files
+  - test_output
+  - acceptance_criteria_satisfaction
+  - independent_review_report
+  - reproducible_commands
+
+# Statuses that count as "closed" for a task.
+closed_statuses:
+  - PASS

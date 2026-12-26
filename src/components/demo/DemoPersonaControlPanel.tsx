@@ -14,7 +14,7 @@ import {
   Layers,
 } from 'lucide-react';
 import { Language } from '../../i18n/translations';
-import { CountryFlagIcon } from '../country';
+import { CountryFlagIcon, getCountryMeta } from '../country';
 import type { AuthSessionPayload } from '../auth/AuthGate';
 
 /**
@@ -284,6 +284,14 @@ export const DemoPersonaControlPanel: React.FC<DemoPersonaControlPanelProps> = (
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2" role="group" aria-label="GCC Country Selector">
           {countries.map((c) => {
             const active = selectedCountry === c.code;
+            const meta = getCountryMeta(c.code);
+            const displayName = meta
+              ? isArabic
+                ? meta.shortNameAr
+                : meta.shortNameEn
+              : isArabic
+              ? c.nameAr
+              : c.nameEn;
             return (
               <button
                 key={c.code}
@@ -293,7 +301,7 @@ export const DemoPersonaControlPanel: React.FC<DemoPersonaControlPanelProps> = (
                 aria-label={isArabic ? c.nameAr : c.nameEn}
                 title={isArabic ? c.nameAr : `${c.nameEn} (${c.currency})`}
                 onClick={() => setSelectedCountry(c.code)}
-                className={`flex items-center justify-center px-3 py-2.5 rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
+                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)] ${
                   active
                     ? 'border-[var(--brand-primary)] bg-[var(--brand-primary-soft)] shadow-sm ring-1 ring-[var(--brand-primary)]'
                     : 'border-[var(--color-border)] bg-[var(--color-surface-elevated)] hover:border-[var(--color-border-strong)]'
@@ -304,6 +312,13 @@ export const DemoPersonaControlPanel: React.FC<DemoPersonaControlPanelProps> = (
                   size="md"
                   countryName={isArabic ? c.nameAr : c.nameEn}
                 />
+                <span
+                  className={`text-xs font-semibold whitespace-nowrap ${
+                    active ? 'text-[var(--brand-primary)]' : 'text-[var(--color-text-primary)]'
+                  }`}
+                >
+                  {displayName}
+                </span>
               </button>
             );
           })}

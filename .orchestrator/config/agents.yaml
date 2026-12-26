@@ -1,0 +1,111 @@
+# Agent roster and authority matrix.
+#
+# Authority rules enforced by the engine:
+#   - no agent may approve its own work (can_approve_own_work)
+#   - the independent auditor may not implement or change acceptance criteria
+#   - the integration authority may merge but never approves its own implementation
+
+agents:
+  A00:
+    name: Chief Programme Orchestrator
+    type: coordinator
+    can_assign_tasks: true
+    can_merge: true
+    can_approve_own_work: false
+
+  A01:
+    name: Repository Auditor
+    type: engineering
+    stages: [S0]
+    owns: [baseline, repository_inventory]
+
+  A02:
+    name: Solution Architect
+    type: engineering
+    stages: [S0, S1, S2]
+    owns: [architecture, dependency_design]
+
+  A03:
+    name: Security Engineer
+    type: engineering
+    stages: [S0, S1, S2, S4, S6]
+    owns: [security, identity, permissions]
+
+  A04:
+    name: DevOps Engineer
+    type: engineering
+    stages: [S0, S1, S2, S4, S5, S6]
+    owns: [ci_cd, infrastructure, containers]
+
+  A05:
+    name: Database Engineer
+    type: engineering
+    stages: [S1, S2]
+    owns: [postgresql, migrations, rls]
+
+  A06:
+    name: Operations Engineer
+    type: engineering
+    stages: [S2, S4, S5, S6]
+    owns: [observability, queues, backups, dr]
+
+  A07:
+    name: UAE Backend Engineer
+    type: engineering
+    stages: [S3, S4, S5]
+    owns: [uae_tax, compliance, workflows]
+
+  A08:
+    name: UAE Frontend Engineer
+    type: engineering
+    stages: [S3, S4, S5]
+    owns: [customer_experience, bilingual_ui]
+
+  A09:
+    name: Integration Engineer
+    type: engineering
+    stages: [S3, S6, S7]
+    owns: [einvoicing, payments, provider_adapters]
+
+  A10:
+    name: QA Automation Engineer
+    type: quality
+    stages: [S0, S1, S2, S3, S4, S5, S6, S7]
+    owns: [automated_tests, regression]
+
+  A11:
+    name: Performance and Accessibility Engineer
+    type: quality
+    stages: [S3, S4, S5]
+    owns: [load_tests, accessibility]
+
+  A12:
+    name: Saudi Tax Engineer
+    type: product
+    stages: [S6]
+    owns: [saudi_tax, zakat, hijri, zatca]
+
+  A13:
+    name: GCC Country Pack Engineer
+    type: product
+    stages: [S7]
+    owns: [oman, qatar, bahrain, kuwait]
+
+  A14:
+    name: Commercial Readiness Coordinator
+    type: commercial
+    stages: [S0, S3, S4, S5, S6, S7]
+    owns: [legal_packages, vendor_packages, pilot_packages]
+
+  A15:
+    name: Independent Release Auditor
+    type: auditor
+    stages: [S0, S1, S2, S3, S4, S5, S6, S7]
+    can_implement: false
+    can_change_acceptance_criteria: false
+    can_approve_own_work: false
+    can_reject_evidence: true
+
+# Tasks the auditor may never be assigned as implementer.
+prohibited_implementer_roles:
+  - auditor

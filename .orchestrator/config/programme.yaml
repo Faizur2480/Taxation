@@ -1,0 +1,254 @@
+# Programme configuration for the GCC Taxation Platform orchestration system.
+#
+# This file is the single authoritative definition of:
+#   - the programme identity and execution envelope
+#   - the safety envelope that every task must satisfy
+#   - the status vocabulary and the pass requirements
+#   - the stage graph (dependencies and exit criteria)
+#
+# Policy: this file is data. It is parsed strictly, never executed, and any
+# unknown key or invalid enum value is a hard configuration error.
+
+programme:
+  name: "GCC Taxation Platform"
+  mode: development
+  repository: "D:/AZR/Products/POC/Proto/Taxation"
+
+  orchestration:
+    strategy: dependency_aware_parallel
+    max_parallel_agents: 6
+    integration_authority: A00
+    independent_auditor: A15
+    persistent_state: ".orchestrator/state"
+    evidence_directory: ".orchestrator/evidence"
+    require_task_assignment: true
+    require_test_evidence: true
+    require_independent_review: true
+
+  safety:
+    protect_existing_changes: true
+    allow_production_deployment: false
+    allow_destructive_migrations: false
+    allow_live_secret_rotation: false
+    allow_real_customer_data: false
+    allow_security_test_against_external_targets: false
+    require_approval_for_external_actions: true
+
+  statuses:
+    - NOT_STARTED
+    - READY
+    - IN_PROGRESS
+    - REVIEW
+    - PASS
+    - FAIL
+    - BLOCKED
+    - CONDITIONAL
+    - NOT_VERIFIED
+
+  pass_requirements:
+    implementation_evidence: true
+    test_execution_evidence: true
+    acceptance_criteria_satisfied: true
+    independent_review: true
+    reproducible_commands: true
+
+  stages:
+    - id: S0
+      name: "Governance and containment"
+      depends_on: []
+      exit_criteria:
+        - repository_baseline_verified
+        - assumptions_A1_A7_signed
+        - risk_and_decision_registers
+        - protected_main_branch
+        - ci_passes
+        - tax_director_permissions_verified
+        - overdue_indicators_verified
+        - security_headers_verified
+        - customer_data_exposure_checks_pass
+        - external_engagement_packages
+
+    - id: S1
+      name: "Production foundation"
+      depends_on: [S0]
+      exit_criteria:
+        - infrastructure_as_code
+        - signed_container_configuration
+        - secrets_vault_and_rotation_design
+        - ci_cd_verified
+        - postgresql_baseline_migrations
+        - repository_abstraction
+        - identity_and_tenancy
+        - postgres_rls_tests
+        - object_storage_migration
+        - audit_and_ledger_migration
+        - sqlite_removed_from_production_paths
+
+    - id: S2
+      name: "Operational readiness"
+      depends_on: [S1]
+      exit_criteria:
+        - structured_logging
+        - metrics_and_tracing
+        - dashboards_and_alerting
+        - background_workers
+        - shared_rate_limiting
+        - managed_identity_and_mfa
+        - backup_configuration
+        - dr_exercise_rpo_15m
+        - dr_exercise_rto_4h
+
+    - id: S3
+      name: "UAE commercial product"
+      depends_on: [S1, S2]
+      exit_criteria:
+        - complete_customer_journey
+        - vat_and_corporate_tax_workflows
+        - approval_workflows
+        - einvoicing_sandbox_tests
+        - billing_and_reconciliation
+        - arabic_english
+        - privacy_export_and_deletion
+        - product_owner_signoff_package
+        - tax_adviser_signoff_package
+        - uat_signoff_package
+
+    - id: S4
+      name: "UAE pilot"
+      depends_on: [S3]
+      exit_criteria:
+        - penetration_test_readiness
+        - independent_security_test
+        - three_times_peak_load_test
+        - accessibility_validation
+        - deployment_rollback_rehearsal
+        - pilot_agreement_package
+        - pilot_monitoring
+
+    - id: S5
+      name: "UAE general release"
+      depends_on: [S4]
+      exit_criteria:
+        - support_runbooks
+        - sla_definitions
+        - status_page
+        - controlled_rollout
+        - renewal_tracking
+        - feedback_tracking
+        - four_week_stability
+        - three_paying_firms
+
+    - id: S6
+      name: "Saudi Arabia"
+      depends_on: [S2]
+      exit_criteria:
+        - saudi_hosting_cell
+        - data_residency_controls
+        - vat_income_tax_zakat_pack
+        - zatca_sandbox_tests
+        - hijri_calendar
+        - arabic_first_pdf
+        - mada_integration_tests
+        - saudi_recovery_evidence
+
+    - id: S7
+      name: "Remaining GCC"
+      depends_on: [S2]
+      countries: [OM, QA, BH, KW]
+      exit_criteria:
+        - demand_validation
+        - legal_assessment
+        - country_tax_pack
+        - currency_and_calendar
+        - payment_integration
+        - regression_tests
+        - country_release_approval
+
+  final_release:
+    require_all_applicable_stage_gates: true
+    require_external_evidence: true
+    allow_conditional_commercial_signoff: false
+    require_auditor_approval: true
+
+# Dependency correction recorded from the programme directive:
+# S6 and S7 technical discovery may run alongside UAE development, but their
+# production releases must each carry their own approved country gate. A passing
+# S5 does not release them.
+dependency_notes:
+  - id: DN-001
+    scope: [S6, S7]
+    rule: "production_release_requires_own_country_gate"
+    detail: "S6 and S7 technical discovery may run alongside UAE development; their production releases must have their own approved country gates and are not released merely because S5 passes."
+    enforced_by: gate-control
+
+work_packages:
+  - id: WP-01
+    work: "Repository baseline"
+    lead: A01
+    independent_reviewer: A15
+    priority: P0
+  - id: WP-02
+    work: "Architecture and dependencies"
+    lead: A02
+    independent_reviewer: A15
+    priority: P1
+  - id: WP-03
+    work: "Security and permissions"
+    lead: A03
+    independent_reviewer: A15
+    priority: P0
+  - id: WP-04
+    work: "Infrastructure and CI"
+    lead: A04
+    independent_reviewer: A10
+    priority: P1
+  - id: WP-05
+    work: "PostgreSQL and RLS"
+    lead: A05
+    independent_reviewer: A10
+    priority: P1
+  - id: WP-06
+    work: "Operations and DR"
+    lead: A06
+    independent_reviewer: A15
+    priority: P2
+  - id: WP-07
+    work: "UAE tax backend"
+    lead: A07
+    independent_reviewer: A10
+    priority: P3
+  - id: WP-08
+    work: "UAE frontend"
+    lead: A08
+    independent_reviewer: A10
+    priority: P3
+  - id: WP-09
+    work: "E-invoicing and payments"
+    lead: A09
+    independent_reviewer: A10
+    priority: P3
+  - id: WP-10
+    work: "UAE pilot testing"
+    lead: A10
+    independent_reviewer: A15
+    priority: P4
+  - id: WP-11
+    work: "Saudi tax"
+    lead: A12
+    independent_reviewer: A15
+    priority: P3
+  - id: WP-12
+    work: "GCC country packs"
+    lead: A13
+    independent_reviewer: A15
+    priority: P3
+  - id: WP-13
+    work: "Legal and commercial readiness"
+    lead: A14
+    independent_reviewer: A00
+    priority: P5
+  - id: WP-14
+    work: "Final gate verification"
+    lead: A15
+    independent_reviewer: A00
+    priority: P5

@@ -29,6 +29,7 @@ import { runTaxComplianceAiPersistenceTests } from '../tests/integration/tax-com
 import { runPhase00Tests } from '../tests/phase00-verification.spec';
 import { runCertificateModuleTests } from '../tests/integration/certificates-module.test';
 import { runBrevoEmailTests } from '../apps/api/src/services/__tests__/brevo-email.spec';
+import { runPluginManagerTests } from '../tests/integration/plugin-manager.test';
 
 console.log('================================================================');
 console.log('🚀 GCC BUSINESS TAX & COMPLIANCE PLATFORM — TEST SUITE RUNNER');
@@ -153,6 +154,7 @@ async function main() {
   // 30. Certificate Module & Noto Naskh Arabic Typography
   await executeSuite('Certificate Module: Language Selection, Seal/Signature Gating & Noto Naskh Arabic PDF', runCertificateModuleTests);
   await executeSuite('Brevo Email Integration: SMTP API, Retry, Idempotency & Error Classification', runBrevoEmailTests);
+  await executeSuite('Plugin Manager: Lifecycle, Secret Encryption, HMAC Webhooks & Sandbox Sync', runPluginManagerTests);
 
 
   console.log('================================================================');

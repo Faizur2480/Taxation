@@ -48,11 +48,19 @@ export interface CanonicalTransactionRecord {
   preCheckError?: string;
 }
 
+export interface IntegrationValidationError {
+  index: number;
+  sourceTransactionId?: string;
+  reason: string;
+}
+
 export interface IntegrationSyncResult {
   syncId: string;
   system: IntegrationSystemType;
   recordsReceived: number;
   recordsValidated: number;
+  recordsRejected: number;
+  validationErrors: IntegrationValidationError[];
   transactionsCreated: CanonicalTransactionRecord[];
   taxPreChecksTriggered: number;
   taxPreChecksFailed: number;

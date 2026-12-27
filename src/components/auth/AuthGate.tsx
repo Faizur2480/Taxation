@@ -339,13 +339,13 @@ export const AuthGate: React.FC<AuthGateProps> = ({
 
         {/* Wide panoramic golden GCC skyline exclusively for landing/sign-in page */}
         <div
-          className="flex-1 min-h-0 flex items-end justify-center -mx-7 lg:-mx-10 mt-3 pointer-events-none select-none"
+          className="relative flex-1 min-h-0 flex items-end justify-center -mx-7 lg:-mx-10 mt-3 overflow-hidden pointer-events-none select-none"
           aria-hidden="true"
         >
           <img
             src="/assets/gcc-skyline-landing.png"
             alt=""
-            className="w-full h-full max-h-[255px] object-contain object-bottom block"
+            className="w-full max-w-full max-h-[140px] sm:max-h-[180px] lg:max-h-[240px] h-auto object-contain object-bottom block"
           />
         </div>
       </div>

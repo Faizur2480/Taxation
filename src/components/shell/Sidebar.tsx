@@ -217,7 +217,7 @@ const SECONDARY_GROUPS: SecondaryGroupDef[] = [
     labelAr: 'التكاملات والنظام',
     modules: [
       { id: 'live-workflow', labelEn: 'Live E2E Workflow', labelAr: 'التدفق المباشر', icon: <ShieldCheck className="w-3.5 h-3.5 shrink-0" /> },
-      { id: 'integrations', labelEn: 'ERP Integrations', labelAr: 'ربط الأنظمة', icon: <Network className="w-3.5 h-3.5 shrink-0" /> },
+      { id: 'integrations', labelEn: 'Plugin Manager', labelAr: 'مدير الموصلات', icon: <Network className="w-3.5 h-3.5 shrink-0" /> },
       { id: 'mobile-app', labelEn: 'Mobile Companion', labelAr: 'تطبيق الهاتف', icon: <Smartphone className="w-3.5 h-3.5 shrink-0" /> },
       { id: 'design-system', labelEn: 'Design System', labelAr: 'نظام التصميم', icon: <Palette className="w-3.5 h-3.5 shrink-0" /> },
     ],
@@ -326,6 +326,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     status: 'checking' | 'healthy' | 'degraded' | 'offline';
     updatedAt: string;
   }>({ status: 'checking', updatedAt: '' });
+  const [statusOpen, setStatusOpen] = useState(false);
 
   const mobileRef = useRef<HTMLDivElement>(null);
   const previousActiveElement = useRef<HTMLElement | null>(null);
@@ -775,11 +776,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         )}
       </nav>
 
-      {/* Bottom System Status (live /health probe) & Gulf Skyline Silhouette */}
-      <div className="relative shrink-0 pt-3">
-        {!collapsed && (
-          <div className="relative z-10 px-4 pb-3 space-y-1 text-[11px]">
-            <div className="flex items-center gap-2">
+      {/* Compact Bottom System Status (live /health probe) & Subtle Skyline Accent */}
+      <div className="relative shrink-0 border-t border-white/10">
+        {!collapsed ? (
+          <div className="relative z-10 px-3 py-1.5">
+            <button
+              type="button"
+              onClick={() => setStatusOpen((prev) => !prev)}
+              aria-expanded={statusOpen}
+              className="w-full flex items-center gap-2 rounded-md px-1.5 py-1.5 text-[11px] hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--focus-ring)]"
+            >
               <span
                 className={`w-2 h-2 rounded-full shrink-0 ${
                   healthState.status === 'healthy'
@@ -790,59 +796,128 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 }`}
                 aria-hidden="true"
               />
-              <span className="text-[var(--sidebar-text)] font-medium">
-                {isArabic ? 'حالة النظام' : 'System Status'}
-              </span>
-            </div>
-            <div
-              className={`ps-4 text-[10.5px] font-medium ${
-                healthState.status === 'healthy'
-                  ? 'text-[var(--sidebar-text)]'
+              <span className="flex-1 text-start truncate font-medium text-[var(--sidebar-text)]">
+                {healthState.status === 'healthy'
+                  ? isArabic
+                    ? 'النظام يعمل'
+                    : 'Operational'
                   : healthState.status === 'checking'
-                  ? 'text-[var(--color-gcc-warning)]'
-                  : 'text-[var(--color-error)]'
-              }`}
-            >
-              {healthState.status === 'healthy'
-                ? isArabic
-                  ? 'الخدمات الأساسية تعمل'
-                  : 'Core API operational'
-                : healthState.status === 'checking'
-                ? isArabic
-                  ? 'جاري التحقق...'
-                  : 'Checking /health...'
-                : healthState.status === 'degraded'
-                ? isArabic
-                  ? 'تشغيل محدود'
-                  : 'Degraded — check readiness'
-                : isArabic
-                ? 'تعذر التحقق'
-                : 'Unverified (probe unreachable)'}
-            </div>
-            {healthState.updatedAt && (
-              <div className="pt-1.5 text-[10px] text-[var(--sidebar-text-muted)] leading-tight">
-                <div>{isArabic ? 'آخر تحديث:' : 'Last updated:'}</div>
-                <div className="text-[var(--sidebar-text)]/90 tabular-nums">{healthState.updatedAt}</div>
+                  ? isArabic
+                    ? 'جاري التحقق'
+                    : 'Checking'
+                  : healthState.status === 'degraded'
+                  ? isArabic
+                    ? 'تشغيل محدود'
+                    : 'Degraded'
+                  : isArabic
+                  ? 'غير مؤكد'
+                  : 'Unverified'}
+              </span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 shrink-0 text-[var(--sidebar-text-muted)] transition-transform ${
+                  statusOpen ? 'rotate-180' : ''
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            {statusOpen && (
+              <div className="mt-1 mb-1 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-[10.5px] space-y-1">
+                <div
+                  className={
+                    healthState.status === 'healthy'
+                      ? 'text-[var(--sidebar-text)]'
+                      : healthState.status === 'checking'
+                      ? 'text-[var(--color-gcc-warning)]'
+                      : 'text-[var(--color-error)]'
+                  }
+                >
+                  {healthState.status === 'healthy'
+                    ? isArabic
+                      ? 'الخدمات الأساسية تعمل'
+                      : 'Core API operational'
+                    : healthState.status === 'checking'
+                    ? isArabic
+                      ? 'جاري التحقق من /health...'
+                      : 'Checking /health...'
+                    : healthState.status === 'degraded'
+                    ? isArabic
+                      ? 'تشغيل محدود — تحقق من الجاهزية'
+                      : 'Degraded — check readiness'
+                    : isArabic
+                    ? 'تعذر الوصول إلى فحص الحالة'
+                    : 'Unverified (probe unreachable)'}
+                </div>
+                {healthState.updatedAt && (
+                  <div className="text-[var(--sidebar-text-muted)] leading-tight">
+                    {isArabic ? 'آخر تحديث: ' : 'Last updated: '}
+                    <span className="text-[var(--sidebar-text)]/90 tabular-nums">
+                      {healthState.updatedAt}
+                    </span>
+                  </div>
+                )}
               </div>
             )}
           </div>
+        ) : (
+          <div
+            className="flex justify-center py-2.5"
+            title={`${
+              healthState.status === 'healthy'
+                ? isArabic
+                  ? 'النظام يعمل'
+                  : 'Operational'
+                : healthState.status === 'checking'
+                ? isArabic
+                  ? 'جاري التحقق'
+                  : 'Checking'
+                : healthState.status === 'degraded'
+                ? isArabic
+                  ? 'تشغيل محدود'
+                  : 'Degraded'
+                : isArabic
+                ? 'غير مؤكد'
+                : 'Unverified'
+            }${healthState.updatedAt ? ` · ${healthState.updatedAt}` : ''}`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                healthState.status === 'healthy'
+                  ? 'bg-[var(--color-success)]'
+                  : healthState.status === 'checking'
+                  ? 'bg-[var(--color-gcc-warning)]'
+                  : 'bg-[var(--color-error)]'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="sr-only">
+              {healthState.status === 'healthy'
+                ? isArabic
+                  ? 'النظام يعمل'
+                  : 'Operational'
+                : isArabic
+                ? 'حالة النظام'
+                : 'System status'}
+            </span>
+          </div>
         )}
 
-        {/* Golden GCC Skyline artwork blended into navy rail */}
-        <div
-          className={`w-full pointer-events-none select-none ${
-            collapsed ? 'h-14 overflow-hidden' : 'mt-1'
-          }`}
-          aria-hidden="true"
-        >
-          <img
-            src="/assets/gcc-skyline-gold.png"
-            alt=""
-            className={`w-full block ${
-              collapsed ? 'h-full object-cover object-center' : 'h-auto object-cover object-bottom'
-            }`}
-          />
-        </div>
+        {/* Compact GCC Skyline accent (capped height, hidden on shorter viewports) */}
+        {!collapsed && (
+          <div
+            className="relative w-full h-10 overflow-hidden pointer-events-none select-none hidden [@media(min-height:760px)]:block"
+            aria-hidden="true"
+          >
+            <div
+              className="absolute inset-x-0 top-0 h-4 bg-gradient-to-b from-[var(--sidebar-bg)] to-transparent z-10"
+              aria-hidden="true"
+            />
+            <img
+              src="/assets/gcc-skyline-gold.png"
+              alt=""
+              className="w-full h-full block object-cover object-bottom opacity-80"
+            />
+          </div>
+        )}
       </div>
     </div>
   );

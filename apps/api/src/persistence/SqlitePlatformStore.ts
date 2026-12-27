@@ -402,6 +402,63 @@ export class SqlitePlatformStore {
     return this.getVaultKeyStatus() === 'ENABLED';
   }
 
+  /**
+   * Encrypts a short integration secret (such as an HMAC webhook signing secret) at rest
+   * using AES-256-GCM keyed by VAULT_ENCRYPTION_KEY. Fails closed when the key is missing or invalid.
+   */
+  public encryptSecret(plaintext: string): string {
+    const key = this.getVaultKey();
+    if (!key) {
+      throw {
+        statusCode: 500,
+        code: 'VAULT_KEY_REQUIRED',
+        message: 'VAULT_ENCRYPTION_KEY is required to securely store integration secrets.',
+      };
+    }
+    const iv = crypto.randomBytes(12);
+    const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+    const encrypted = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
+    const tag = cipher.getAuthTag();
+    return `enc:v1:${iv.toString('hex')}:${tag.toString('hex')}:${encrypted.toString('hex')}`;
+  }
+
+  /**
+   * Decrypts an integration secret previously stored by encryptSecret().
+   * Returns null if ciphertext is empty; throws if malformed or authentication tag fails.
+   */
+  public decryptSecret(ciphertext: string | null | undefined): string | null {
+    if (!ciphertext) return null;
+    if (!ciphertext.startsWith('enc:v1:')) {
+      throw {
+        statusCode: 500,
+        code: 'SECRET_FORMAT_INVALID',
+        message: 'Stored integration secret has an unsupported encryption format.',
+      };
+    }
+    const key = this.getVaultKey();
+    if (!key) {
+      throw {
+        statusCode: 500,
+        code: 'VAULT_KEY_REQUIRED',
+        message: 'VAULT_ENCRYPTION_KEY is required to decrypt integration secrets.',
+      };
+    }
+    const parts = ciphertext.split(':');
+    if (parts.length !== 5) {
+      throw {
+        statusCode: 500,
+        code: 'SECRET_FORMAT_INVALID',
+        message: 'Stored integration secret envelope is malformed.',
+      };
+    }
+    const iv = Buffer.from(parts[2], 'hex');
+    const tag = Buffer.from(parts[3], 'hex');
+    const data = Buffer.from(parts[4], 'hex');
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(data), decipher.final()]).toString('utf8');
+  }
+
   constructor(customDbPath?: string, customVaultDir?: string) {
     const defaultDataDir = path.resolve(process.cwd(), 'data');
     this.dbPath = customDbPath || process.env.SQLITE_DB_PATH || path.join(defaultDataDir, 'gcc-tax-platform.db');
@@ -608,10 +665,16 @@ export class SqlitePlatformStore {
         id TEXT PRIMARY KEY,
         tenant_id TEXT NOT NULL REFERENCES e2e_tenants(id),
         plugin_id TEXT NOT NULL,
+        plugin_version TEXT,
         status TEXT NOT NULL DEFAULT 'CONFIGURED',
         config_json TEXT NOT NULL DEFAULT '{}',
         webhook_secret_hash TEXT,
+        webhook_secret_encrypted TEXT,
+        webhook_secret_fingerprint TEXT,
         last_sync_at TEXT,
+        last_health_check_at TEXT,
+        last_health_status TEXT NOT NULL DEFAULT 'UNKNOWN',
+        last_error_message TEXT,
         installed_by TEXT,
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL,
@@ -629,11 +692,17 @@ export class SqlitePlatformStore {
         status TEXT NOT NULL,
         records_received INTEGER NOT NULL DEFAULT 0,
         records_validated INTEGER NOT NULL DEFAULT 0,
+        records_rejected INTEGER NOT NULL DEFAULT 0,
+        validation_errors_json TEXT NOT NULL DEFAULT '[]',
         tax_prechecks_completed INTEGER NOT NULL DEFAULT 0,
         tax_prechecks_failed INTEGER NOT NULL DEFAULT 0,
         audit_hash TEXT NOT NULL,
         duration_ms INTEGER NOT NULL DEFAULT 0,
         payload_summary_json TEXT NOT NULL DEFAULT '[]',
+        idempotency_key TEXT,
+        correlation_id TEXT,
+        error_message TEXT,
+        source_ip TEXT,
         created_by TEXT,
         created_at TEXT NOT NULL
       );
@@ -700,6 +769,41 @@ export class SqlitePlatformStore {
       CREATE INDEX IF NOT EXISTS idx_branches_tenant_entity ON e2e_branches(tenant_id, legal_entity_id, status);
       CREATE INDEX IF NOT EXISTS idx_departments_tenant_entity ON e2e_departments(tenant_id, legal_entity_id, status);
       CREATE INDEX IF NOT EXISTS idx_org_invites_tenant_email ON e2e_organization_invitations(tenant_id, email, status);
+    `);
+
+    const pluginInstallColumns: Array<[string, string]> = [
+      ['plugin_version', 'TEXT'],
+      ['webhook_secret_encrypted', 'TEXT'],
+      ['webhook_secret_fingerprint', 'TEXT'],
+      ['last_health_check_at', 'TEXT'],
+      ['last_health_status', "TEXT NOT NULL DEFAULT 'UNKNOWN'"],
+      ['last_error_message', 'TEXT'],
+    ];
+    for (const [col, def] of pluginInstallColumns) {
+      if (!this.hasColumn('e2e_tenant_plugin_installations', col)) {
+        this.db.exec(`ALTER TABLE e2e_tenant_plugin_installations ADD COLUMN ${col} ${def};`);
+      }
+    }
+
+    const syncLogColumns: Array<[string, string]> = [
+      ['records_rejected', 'INTEGER NOT NULL DEFAULT 0'],
+      ['validation_errors_json', "TEXT NOT NULL DEFAULT '[]'"],
+      ['idempotency_key', 'TEXT'],
+      ['correlation_id', 'TEXT'],
+      ['error_message', 'TEXT'],
+      ['source_ip', 'TEXT'],
+    ];
+    for (const [col, def] of syncLogColumns) {
+      if (!this.hasColumn('e2e_integration_sync_logs', col)) {
+        this.db.exec(`ALTER TABLE e2e_integration_sync_logs ADD COLUMN ${col} ${def};`);
+      }
+    }
+    this.db.exec(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_integration_sync_idempotency
+      ON e2e_integration_sync_logs(tenant_id, plugin_id, idempotency_key)
+      WHERE idempotency_key IS NOT NULL;
+      CREATE INDEX IF NOT EXISTS idx_integration_sync_plugin_status
+      ON e2e_integration_sync_logs(tenant_id, plugin_id, status, created_at);
     `);
 
     const tenantColumns: Array<[string, string]> = [

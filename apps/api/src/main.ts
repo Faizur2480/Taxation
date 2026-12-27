@@ -122,7 +122,16 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   app.get('/health/ready', HealthController.handleReadiness);
   app.get('/readiness', HealthController.handleReadiness);
 
-  app.use(express.json({ limit: '20mb' }));
+  app.use(
+    express.json({
+      limit: '20mb',
+      verify: (req: any, _res, buf) => {
+        if (buf && buf.length > 0) {
+          req.rawBody = buf.toString('utf8');
+        }
+      },
+    })
+  );
   app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
   // Mount durable SQLite + live Gemini E2E workflow router (self-contained RS256 auth)

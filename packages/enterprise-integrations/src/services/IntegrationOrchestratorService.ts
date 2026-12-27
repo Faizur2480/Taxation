@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import {
   ExternalErpPayload,
   CanonicalTransactionRecord,
   IntegrationSyncResult,
+  IntegrationValidationError,
 } from '../types';
 import { GCCJurisdiction } from '../../../types/src';
 import { CryptoUtils } from '../../../types/src/crypto-polyfill';
@@ -43,7 +45,7 @@ export class IntegrationOrchestratorService {
     }
 
     return {
-      canonicalId: `tx-canon-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      canonicalId: `tx-canon-${crypto.randomUUID()}`,
       tenantId,
       entityId: entityId || `ent-${jurisdiction.toLowerCase()}-01`,
       jurisdiction,
@@ -64,7 +66,7 @@ export class IntegrationOrchestratorService {
 
   /**
    * End-to-end integration flow:
-   * Import ERP batch -> Validate -> Map to Canonical -> Execute Deterministic Tax Pre-Check -> Real SHA-256 Digest.
+   * Import ERP batch -> Validate (reporting rejections) -> Map to Canonical -> Execute Deterministic Tax Pre-Check -> Real SHA-256 Digest.
    */
   public ingestErpBatch(
     payloads: ExternalErpPayload[],
@@ -74,17 +76,53 @@ export class IntegrationOrchestratorService {
   ): IntegrationSyncResult {
     const startTime = Date.now();
     const transactionsCreated: CanonicalTransactionRecord[] = [];
+    const validationErrors: IntegrationValidationError[] = [];
     let prechecksCount = 0;
     let prechecksFailed = 0;
 
-    for (const raw of payloads) {
-      // 1. Validation Gate
-      if (!raw.sourceTransactionId || raw.grossAmount <= 0 || !raw.documentCurrency) {
+    for (let i = 0; i < payloads.length; i++) {
+      const raw = payloads[i];
+      // 1. Validation Gate with explicit error reporting
+      const reasons: string[] = [];
+      if (!raw || typeof raw !== 'object') {
+        validationErrors.push({ index: i, reason: 'Payload item must be a non-null object.' });
+        continue;
+      }
+      if (!raw.sourceTransactionId || String(raw.sourceTransactionId).trim().length === 0) {
+        reasons.push('sourceTransactionId is required');
+      }
+      if (typeof raw.grossAmount !== 'number' || !Number.isFinite(raw.grossAmount) || raw.grossAmount <= 0) {
+        reasons.push('grossAmount must be a positive finite number');
+      }
+      if (!raw.documentCurrency || !/^[A-Z]{3}$/i.test(String(raw.documentCurrency).trim())) {
+        reasons.push('documentCurrency must be a 3-letter ISO currency code');
+      }
+      if (!raw.vendorCountryCode || !/^[A-Z]{2}$/i.test(String(raw.vendorCountryCode).trim())) {
+        reasons.push('vendorCountryCode must be a 2-letter ISO country code');
+      }
+      if (!raw.lineItemDescription || String(raw.lineItemDescription).trim().length === 0) {
+        reasons.push('lineItemDescription is required');
+      }
+      if (reasons.length > 0) {
+        validationErrors.push({
+          index: i,
+          sourceTransactionId: raw.sourceTransactionId ? String(raw.sourceTransactionId) : undefined,
+          reason: reasons.join('; '),
+        });
         continue;
       }
 
       // 2. Canonical Data Mapping
-      const canonical = this.mapToCanonical(raw, tenantId, jurisdiction, options?.entityId);
+      const canonical = this.mapToCanonical(
+        {
+          ...raw,
+          documentCurrency: String(raw.documentCurrency).trim().toUpperCase(),
+          vendorCountryCode: String(raw.vendorCountryCode).trim().toUpperCase(),
+        },
+        tenantId,
+        jurisdiction,
+        options?.entityId
+      );
 
       // 3. Automated Deterministic Tax Pre-Check (errors explicitly captured, never silently swallowed)
       try {
@@ -100,7 +138,7 @@ export class IntegrationOrchestratorService {
           transactionDate: canonical.importedAt.substring(0, 10),
         });
 
-        canonical.preCheckExecutionId = `prechk-auto-${Date.now()}-${prechecksCount + 1}`;
+        canonical.preCheckExecutionId = `prechk-auto-${crypto.randomUUID()}`;
         canonical.preCheckStatus = 'COMPLETED';
         prechecksCount++;
       } catch (err: any) {
@@ -118,6 +156,7 @@ export class IntegrationOrchestratorService {
       system: payloads[0]?.externalSystem || 'SAP_S4HANA',
       recordsReceived: payloads.length,
       recordsValidated: transactionsCreated.length,
+      recordsRejected: validationErrors.length,
       prechecksCount,
       prechecksFailed,
       sourceRefs: transactionsCreated.map((t) => ({
@@ -130,10 +169,12 @@ export class IntegrationOrchestratorService {
     const auditTrailHash = CryptoUtils.sha256(digestInput);
 
     const syncResult: IntegrationSyncResult = {
-      syncId: `sync-${jurisdiction.toLowerCase()}-${Date.now()}`,
+      syncId: `sync-${jurisdiction.toLowerCase()}-${crypto.randomUUID()}`,
       system: payloads[0]?.externalSystem || 'SAP_S4HANA',
       recordsReceived: payloads.length,
       recordsValidated: transactionsCreated.length,
+      recordsRejected: validationErrors.length,
+      validationErrors,
       transactionsCreated,
       taxPreChecksTriggered: prechecksCount,
       taxPreChecksFailed: prechecksFailed,

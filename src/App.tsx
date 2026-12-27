@@ -825,8 +825,11 @@ function AppContent() {
           />
         )}
 
-        {/* Temporary 96-Persona GCC Demo Control Panel Modal — strictly gated to active demo sessions */}
-        {isDemoSession && isAuthenticated && isDemo96ModalOpen && (
+        {/* Temporary 96-Persona GCC Demo Control Panel Modal — gated to dev/demo mode only */}
+        {(import.meta.env.DEV || import.meta.env.VITE_DEMO_MODE === 'true') &&
+          isDemoSession &&
+          isAuthenticated &&
+          isDemo96ModalOpen && (
           <div
             role="dialog"
             aria-modal="true"

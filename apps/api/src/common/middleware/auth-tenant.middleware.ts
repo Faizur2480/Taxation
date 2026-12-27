@@ -1,8 +1,19 @@
 import type { Request, Response, NextFunction } from 'express';
 import { JwtService } from '../../../../../packages/auth/src/jwt/JwtService';
 import { DatabaseEngine } from '../../../../../packages/database/src/engine/DatabaseEngine';
-import { TenantContext, AppRole, PermissionCode, WorkspaceContext } from '../../../../../packages/types/src';
+import { TenantContext, AppRole, PermissionCode, WorkspaceContext, GCCJurisdiction } from '../../../../../packages/types/src';
 import { AuthorizationService } from '../../../../../packages/auth/src/rbac/AuthorizationService';
+import type {
+  GlobalCoreConfig,
+  ResolvedTenantConfig,
+  CountryPack,
+} from '../../../../../packages/config/src';
+import {
+  resolveTenantConfig,
+  isFeatureEnabled,
+  getAIProviderForTenant,
+  jurisdictionCode3ToCode2,
+} from '../../../../../packages/config/src';
 
 const jwtService = new JwtService();
 const db = DatabaseEngine.getInstance();
@@ -24,6 +35,13 @@ export interface AuthenticatedRequest extends Request {
   requestId?: string;
   correlationId?: string;
   locale?: 'en' | 'ar';
+  tenantConfig?: {
+    countryPack: CountryPack;
+    global: GlobalCoreConfig;
+    enabledFeatures: Record<string, boolean>;
+    aiProvider: ReturnType<typeof getAIProviderForTenant>;
+    primaryCountry: GCCJurisdiction;
+  };
 }
 
 /**
@@ -88,6 +106,19 @@ export function authenticateAndResolveTenantContext(req: AuthenticatedRequest, r
     const workspaceCtx = authService.resolveWorkspaceContext(user.id, payload.tenantId, requestedJurisdiction);
 
     req.workspaceContext = workspaceCtx;
+
+    // Resolve tenant configuration (country pack + feature flags + AI provider)
+    // Precedence: tenant override > country pack > global core.
+    const primaryCountry = jurisdictionCode3ToCode2(workspaceCtx.jurisdictionCode);
+    const tenantConfig = resolveTenantConfig(payload.tenantId, primaryCountry);
+
+    req.tenantConfig = {
+      countryPack: tenantConfig.countryPack,
+      global: tenantConfig.global,
+      enabledFeatures: tenantConfig.enabledFeatures,
+      aiProvider: getAIProviderForTenant(payload.tenantId, primaryCountry, tenantConfig.aiProvider),
+      primaryCountry,
+    };
 
     req.user = {
       id: user.id,

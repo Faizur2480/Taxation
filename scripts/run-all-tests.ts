@@ -14,6 +14,7 @@ import { runSegments25To36Tests } from '../packages/gcc-tax-passport/src/__tests
 import { runAllTaxGoldenTests } from '../tests/tax-golden/index';
 import { runUnitTaxRulesTests } from '../tests/unit/tax-rules.spec';
 import { runIntegrationTenantIsolationTests } from '../tests/integration/tenant-isolation.spec';
+import { runTenantConfigTests } from '../tests/integration/tenant-config.spec';
 import { runSecurityAuthTests } from '../tests/security/security-auth.spec';
 import { runE2ECfoJourneyTests } from '../tests/e2e/e2e-cfo-journey.spec';
 import { runAccountingCoreTests } from '../packages/accounting-core/src/__tests__/accounting-core.spec';
@@ -111,6 +112,9 @@ async function main() {
 
   // 16. Integration Tests: Tenant Isolation & Boundary Security
   await executeSuite('Section 42: Integration Tests (Tenant Isolation)', runIntegrationTenantIsolationTests);
+
+  // 17. Integration Tests: Tenant Configuration (Country Packs, Overrides, Feature Flags)
+  await executeSuite('Section 42: Integration Tests (Tenant Configuration)', runTenantConfigTests);
 
   // 17. Security Tests: JWT Verification & Jurisdiction Boundary Enforcement
   await executeSuite('Section 43: Security Tests (JWT & Jurisdiction Guard)', runSecurityAuthTests);

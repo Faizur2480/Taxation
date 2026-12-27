@@ -16,6 +16,16 @@ import { DatabaseEngine, DbUserRoleAssignment } from '../../../../packages/datab
 import { MfaService } from '../../../../packages/auth/src/mfa/mfaService';
 import { GCCJurisdiction, TransactionPayloadDTO, DashboardMetricsDTO, AppRole, ScopeType, CryptoUtils } from '../../../../packages/types/src';
 import { AuthenticatedRequest } from '../common/middleware/auth-tenant.middleware';
+import {
+  setTenantOverride,
+  getTenantOverride,
+  resolveTenantConfig,
+  COUNTRY_PACKS,
+  getCountryPack,
+  isCountryCertified,
+  jurisdictionCode3ToCode2,
+  type TenantConfigOverride,
+} from '../../../../packages/config/src';
 
 import { RuleRegistry } from '../../../../packages/rules-engine/src/registry/RuleRegistry';
 import { DeterministicRulesEngine } from '../../../../packages/rules-engine/src/engine/DeterministicRulesEngine';
@@ -1733,6 +1743,115 @@ export class AccountingController {
     } catch (e: any) {
       GlobalHttpExceptionFilter.handle(e, req, res);
     }
+  }
+}
+
+// ==============================================================================
+// 21. TENANT CONFIG CONTROLLER (Country Packs & Tenant Overrides)
+// ==============================================================================
+export class TenantConfigController {
+  static getCountryPacks(_req: Request, res: Response) {
+    const packs = Object.entries(COUNTRY_PACKS).map(([code, pack]) => ({
+      code,
+      name: pack.taxAuthorityName,
+      taxAuthorityCode: pack.taxAuthorityCode,
+      defaultCurrency: pack.defaultCurrency,
+      enabledTaxRegimes: pack.enabledTaxRegimes,
+      eInvoicingEnabled: pack.eInvoicingEnabled,
+      eInvoicingStandard: pack.eInvoicingStandard,
+      dataResidencyRegion: pack.dataResidencyRegion,
+      requireInCountryResidency: pack.requireInCountryResidency,
+      isCertified: isCountryCertified(code as GCCJurisdiction),
+      version: pack.version,
+    }));
+    res.json(ApiResponseBuilder.success(packs, undefined, undefined, undefined));
+  }
+
+  static getTenantConfig(req: AuthenticatedRequest, res: Response) {
+    const tenantId = requireTenantId(req);
+    const primaryCountry = jurisdictionCode3ToCode2(req.user?.effectiveJurisdiction || 'AE');
+    const config = resolveTenantConfig(tenantId, primaryCountry);
+    const override = getTenantOverride(tenantId);
+
+    res.json(
+      ApiResponseBuilder.success(
+        {
+          tenantId,
+          primaryCountry,
+          countryPack: config.countryPack,
+          global: config.global,
+          override: override || null,
+          resolved: {
+            locale: config.locale,
+            timezone: config.timezone,
+            defaultCurrency: config.defaultCurrency,
+            enabledFeatures: config.enabledFeatures,
+            enabledPaymentRails: config.enabledPaymentRails,
+            aiProvider: config.aiProvider,
+            aiModel: config.aiModel,
+            adminTier: config.adminTier,
+            allowedJurisdictions: config.allowedJurisdictions,
+            isCountryCertified: config.isCountryCertified,
+          },
+        },
+        req.requestId,
+        req.correlationId,
+        req.locale
+      )
+    );
+  }
+
+  static setTenantConfig(req: AuthenticatedRequest, res: Response) {
+    const tenantId = requireTenantId(req);
+    const payload = req.body || {};
+    const primaryCountry =
+      (payload.primaryCountry as GCCJurisdiction) || jurisdictionCode3ToCode2(req.user?.effectiveJurisdiction || 'AE');
+
+    const override: TenantConfigOverride = {
+      tenantId,
+      primaryCountry,
+      locale: payload.locale,
+      timezone: payload.timezone,
+      defaultCurrency: payload.defaultCurrency,
+      enabledTaxRegimes: payload.enabledTaxRegimes,
+      enabledFeatures: payload.enabledFeatures,
+      enabledPaymentRails: payload.enabledPaymentRails,
+      complianceRules: payload.complianceRules,
+      aiProvider: payload.aiProvider,
+      aiModel: payload.aiModel,
+      adminTier: payload.adminTier,
+      customBranding: payload.customBranding,
+      allowedJurisdictions: payload.allowedJurisdictions ?? [primaryCountry],
+      updatedAt: new Date().toISOString(),
+      updatedBy: req.user?.id,
+    };
+
+    setTenantOverride(override);
+
+    const config = resolveTenantConfig(tenantId, primaryCountry);
+    res.status(201).json(
+      ApiResponseBuilder.success(
+        {
+          tenantId,
+          primaryCountry,
+          resolved: {
+            locale: config.locale,
+            timezone: config.timezone,
+            defaultCurrency: config.defaultCurrency,
+            enabledFeatures: config.enabledFeatures,
+            enabledPaymentRails: config.enabledPaymentRails,
+            aiProvider: config.aiProvider,
+            aiModel: config.aiModel,
+            adminTier: config.adminTier,
+            allowedJurisdictions: config.allowedJurisdictions,
+            isCountryCertified: config.isCountryCertified,
+          },
+        },
+        req.requestId,
+        req.correlationId,
+        req.locale
+      )
+    );
   }
 }
 

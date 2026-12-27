@@ -1,48 +1,70 @@
 /**
  * @gcc-tax/config
- * Centralized Environment Configuration & Validation Schema for Dev, Staging, and Production.
+ * Centralized Environment Configuration, Country Packs, Tenant Configuration,
+ * Feature Flags, and Swappable AI Provider Abstraction.
  */
 
-export interface AppEnvironmentConfig {
-  NODE_ENV: 'development' | 'staging' | 'production' | 'test';
-  PORT: number;
-  DATABASE_URL: string;
-  REDIS_URL: string;
-  OBJECT_STORAGE: {
-    endpoint: string;
-    bucketName: string;
-    region: string;
-    useSSL: boolean;
-  };
-  OPENSEARCH_URL: string;
-  AI_SERVICE_URL: string;
-  OTEL_EXPORTER_OTLP_ENDPOINT: string;
-  SENTRY_DSN?: string;
-  AUTH: {
-    issuerUrl: string;
-    audience: string;
-    jwtSecret?: string;
-  };
-  PUSH_NOTIFICATIONS: {
-    fcmEnabled: boolean;
-    apnsEnabled: boolean;
-  };
-}
+export * from './environment';
 
-export function validateEnvironment(env: Record<string, string | undefined>): { isValid: boolean; missingVars: string[] } {
-  const required = [
-    'DATABASE_URL',
-    'REDIS_URL',
-    'OBJECT_STORAGE_ENDPOINT',
-    'OBJECT_STORAGE_BUCKET',
-    'OPENSEARCH_URL',
-    'AI_SERVICE_URL',
-    'AUTH_ISSUER_URL',
-  ];
+export {
+  UAE_COUNTRY_PACK,
+  SA_COUNTRY_PACK,
+  QA_COUNTRY_PACK,
+  BH_COUNTRY_PACK,
+  OM_COUNTRY_PACK,
+  KW_COUNTRY_PACK,
+  UNSUPPORTED_COUNTRY_PACK,
+  COUNTRY_PACKS,
+  getCountryPack,
+  isCountryCertified,
+  jurisdictionCode3ToCode2,
+  jurisdictionCode2ToCode3,
+} from './country-pack';
 
-  const missing = required.filter(v => !env[v]);
-  return {
-    isValid: missing.length === 0,
-    missingVars: missing,
-  };
-}
+export {
+  GLOBAL_CORE,
+  setTenantOverride,
+  getTenantOverride,
+  resolveTenantConfig,
+} from './tenant-config';
+
+export {
+  flagService,
+  isFeatureEnabled,
+  resolveFeature,
+} from './feature-flags';
+
+export {
+  aiProviderRegistry,
+  getAIProviderForTenant,
+  LocalStubAIProvider,
+  GeminiAIProvider,
+  AzureOpenAIProvider,
+  AnthropicAIProvider,
+  AIProviderRegistry,
+} from './ai-provider';
+
+export type {
+  CountryPack,
+  CountryPaymentRail,
+  CountryComplianceRule,
+  EInvoicingStandard,
+  TaxRegime,
+} from './country-pack';
+
+export type {
+  GlobalCoreConfig,
+  TenantConfigOverride,
+  ResolvedTenantConfig,
+} from './tenant-config';
+
+export type { FlagSource, FlagResolution } from './feature-flags';
+
+export type {
+  AIProviderName,
+  AICompletionRequest,
+  AICompletionResponse,
+  AIStreamRequest,
+  AIProvider,
+  AIStreamHandler,
+} from './ai-provider';

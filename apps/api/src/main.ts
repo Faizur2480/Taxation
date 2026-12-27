@@ -26,6 +26,7 @@ import {
   WorkflowEngineController,
   VerticalSliceController,
   AccountingController,
+  TenantConfigController,
 } from './modules/controllers';
 import {
   authenticateAndResolveTenantContext,
@@ -320,6 +321,11 @@ export function createApiApp(options: ApiAppOptions = {}): Express {
   v1Router.post('/accounting/journals/:id/approve', requirePermission('transaction.approve'), AccountingController.approveJournal);
   v1Router.post('/accounting/journals/:id/post', requirePermission('transaction.approve'), AccountingController.postJournal);
   v1Router.get('/accounting/trial-balance', requirePermission('report.generate'), AccountingController.trialBalance);
+
+  // Tenant Configuration (Country Packs & Tenant Overrides)
+  v1Router.get('/country-packs', TenantConfigController.getCountryPacks);
+  v1Router.get('/tenants/:id/config', requirePermission('jurisdiction_config.view'), TenantConfigController.getTenantConfig);
+  v1Router.post('/tenants/:id/config', requirePermission('jurisdiction_config.manage'), TenantConfigController.setTenantConfig);
 
   app.use('/api/v1', v1Router);
 

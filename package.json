@@ -31,14 +31,17 @@
     "clean": "rm -rf dist server.js"
   },
   "dependencies": {
+    "@fontsource/noto-naskh-arabic": "^6.0.0",
     "@google/genai": "^2.4.0",
     "@tailwindcss/vite": "^4.3.3",
     "@types/pg": "^8.23.1",
     "@vitejs/plugin-react": "^6.1.1",
+    "arabic-reshaper": "^1.1.0",
     "country-flag-icons": "^1.6.20",
     "dotenv": "^17.2.3",
     "echarts": "^6.1.0",
     "express": "^4.21.2",
+    "jspdf": "^4.2.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",
     "pg": "^8.23.1",

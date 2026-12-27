@@ -27,6 +27,8 @@ import { runPracticeOperationsPersistenceTests } from '../tests/integration/prac
 import { runFinanceOperationsPersistenceTests } from '../tests/integration/finance-operations-persistence.test';
 import { runTaxComplianceAiPersistenceTests } from '../tests/integration/tax-compliance-ai-persistence.test';
 import { runPhase00Tests } from '../tests/phase00-verification.spec';
+import { runCertificateModuleTests } from '../tests/integration/certificates-module.test';
+import { runBrevoEmailTests } from '../apps/api/src/services/__tests__/brevo-email.spec';
 
 console.log('================================================================');
 console.log('🚀 GCC BUSINESS TAX & COMPLIANCE PLATFORM — TEST SUITE RUNNER');
@@ -147,6 +149,10 @@ async function main() {
 
   // 29. Phase 00 Security Containment & Stabilisation
   await executeSuite('Phase 00: Security Containment & Stabilisation Verification', runPhase00Tests);
+
+  // 30. Certificate Module & Noto Naskh Arabic Typography
+  await executeSuite('Certificate Module: Language Selection, Seal/Signature Gating & Noto Naskh Arabic PDF', runCertificateModuleTests);
+  await executeSuite('Brevo Email Integration: SMTP API, Retry, Idempotency & Error Classification', runBrevoEmailTests);
 
 
   console.log('================================================================');

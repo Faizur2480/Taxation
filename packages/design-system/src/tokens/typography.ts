@@ -1,13 +1,13 @@
 /**
  * Enterprise GCC Design System — Typography Tokens & Scale Definitions
- * Display & Body: Inter | Arabic: IBM Plex Sans Arabic | Monospace: JetBrains Mono
+ * Display & Body: Inter | Arabic: Noto Naskh Arabic | Monospace: JetBrains Mono
  */
 
 export const TYPOGRAPHY_TOKENS = {
   fontFamilies: {
-    display: "'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+    display: "'Inter', 'Noto Naskh Arabic', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
     primary: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-    arabic: "'IBM Plex Sans Arabic', 'Inter', sans-serif",
+    arabic: "'Noto Naskh Arabic', 'Inter', serif",
     mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
   },
 

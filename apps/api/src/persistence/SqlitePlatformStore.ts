@@ -30,7 +30,7 @@ export const ROLE_PERMISSIONS_MAP: Record<E2ERole, string[]> = {
     'accounting.je.draft', 'accounting.je.post',
     'tax.read', 'tax.calculate', 'tax.precheck', 'tax.review', 'tax.override', 'admin.tax_rules.manage',
     'risk.read', 'risk.evaluate', 'risk.assign', 'risk.resolve',
-    'document.read', 'document.upload', 'invoice.read', 'invoice.create',
+    'document.read', 'document.upload', 'certificates.read', 'certificates.create', 'certificates.update', 'certificates.approve', 'certificates.export', 'invoice.read', 'invoice.create',
     'workflow.read', 'workflow.approve', 'task.write', 'timesheet.write', 'approval.create', 'approval.approve', 'approval.reject',
     'report.read', 'report.generate', 'report.export', 'audit.read', 'audit.export',
     'integration.read', 'integration.manage',

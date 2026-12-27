@@ -23,6 +23,7 @@ import { DocumentProcessingResult, DocumentType, IngestionSource } from '../../.
 import { GCCCountry } from '../../types/architecture';
 import { Language } from '../../i18n/translations';
 import { useWorkspace } from '../../context/WorkspaceContext';
+import { CertificateManagerPanel } from '../certificates/CertificateManagerPanel';
 
 interface DocumentIntelligenceViewProps {
   selectedCountry?: GCCCountry | 'ALL';
@@ -44,7 +45,7 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
   const [persistedDocs, setPersistedDocs] = useState<any[]>([]);
   const [uploadNotice, setUploadNotice] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<'PIPELINE' | 'DOCUMENTS' | 'OCR_CONFIG'>('PIPELINE');
+  const [activeTab, setActiveTab] = useState<'PIPELINE' | 'DOCUMENTS' | 'OCR_CONFIG' | 'CERTIFICATES'>('PIPELINE');
 
   const fetchPersistedDocs = useCallback(async () => {
     if (!isAuthenticated) return;
@@ -164,51 +165,116 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
       <div className="p-4 bg-[var(--color-surface)] rounded-lg border border-[var(--color-border)] flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-semibold text-[var(--color-text-primary)] flex items-center gap-2">
-            <FileText className="w-4 h-4 text-[var(--color-accent-primary)]" />
-            <span>{isArabic ? 'معالجة المستندات واستخراج البيانات' : 'Document Processing & OCR Verification'}</span>
+            {activeTab === 'CERTIFICATES' ? (
+              <FileBadge className="w-4 h-4 text-[var(--brand-gold)]" />
+            ) : (
+              <FileText className="w-4 h-4 text-[var(--color-accent-primary)]" />
+            )}
+            <span>
+              {activeTab === 'CERTIFICATES'
+                ? isArabic
+                  ? 'إدارة الشهادات الرسمية والتصديق'
+                  : 'Official Certificate Manager & Attestation'
+                : isArabic
+                ? 'معالجة المستندات واستخراج البيانات'
+                : 'Document Processing & OCR Verification'}
+            </span>
           </h2>
           <p className="text-xs text-[var(--color-text-muted)] mt-0.5">
-            {isArabic
+            {activeTab === 'CERTIFICATES'
+              ? isArabic
+                ? 'إنشاء وتنزيل الشهادات الرسمية باللغتين العربية والإنجليزية مع ختم الشركة والتوقيع المعتمد'
+                : 'Select English or Arabic templates, upload company seal & signature, and generate official certificates'
+              : isArabic
               ? 'فحص الفواتير والعقود والشهادات الضريبية واستخراج الحقول المنظمة'
               : 'Upload validation, classification, structured field extraction, and evidence linking'}
           </p>
         </div>
 
-        <div className="flex flex-col items-end gap-1 self-start md:self-auto">
-          <div className="flex items-center gap-1.5 p-1 bg-[var(--color-surface-elevated)] rounded-md border border-[var(--color-border)] opacity-75">
-            <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] font-medium ps-1.5">OCR</span>
+        <div className="flex flex-wrap items-center gap-2 self-start md:self-auto">
+          <div
+            role="tablist"
+            aria-label={isArabic ? 'أقسام المستندات والشهادات' : 'Documents and Certificates Tabs'}
+            className="flex items-center gap-1 p-1 bg-[var(--color-surface-elevated)] rounded-md border border-[var(--color-border)]"
+          >
             <button
               type="button"
-              onClick={() => setOcrProvider('AZURE_DOC_INTEL')}
-              title="External Azure OCR adapter is not wired to the backend in this build"
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-                ocrProvider === 'AZURE_DOC_INTEL'
-                  ? 'bg-[var(--color-accent-primary)] text-white'
+              role="tab"
+              aria-selected={activeTab !== 'CERTIFICATES'}
+              data-testid="tab-documents-pipeline"
+              onClick={() => setActiveTab('PIPELINE')}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                activeTab !== 'CERTIFICATES'
+                  ? 'bg-[var(--brand-primary)] text-white'
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              Azure Doc Intel
+              <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isArabic ? 'المستندات و OCR' : 'Documents & OCR'}</span>
             </button>
             <button
               type="button"
-              onClick={() => setOcrProvider('AWS_TEXTRACT')}
-              title="External AWS Textract adapter is not wired to the backend in this build"
-              className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
-                ocrProvider === 'AWS_TEXTRACT'
-                  ? 'bg-[var(--color-accent-primary)] text-white'
+              role="tab"
+              aria-selected={activeTab === 'CERTIFICATES'}
+              data-testid="tab-official-certificates"
+              onClick={() => setActiveTab('CERTIFICATES')}
+              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                activeTab === 'CERTIFICATES'
+                  ? 'bg-[var(--brand-primary)] text-white'
                   : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`}
             >
-              AWS Textract
+              <FileBadge className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>{isArabic ? 'الشهادات الرسمية' : 'Certificates'}</span>
             </button>
           </div>
-          <span className="text-[10px] text-[var(--color-text-muted)]">
-            {isArabic
-              ? 'خيار عرض فقط — المحول الخارجي غير متصل حالياً'
-              : 'Display selector only — external OCR switching unavailable'}
-          </span>
+
+          {activeTab !== 'CERTIFICATES' && (
+            <div className="flex flex-col items-end gap-1">
+              <div className="flex items-center gap-1.5 p-1 bg-[var(--color-surface-elevated)] rounded-md border border-[var(--color-border)] opacity-75">
+                <span className="text-[10px] uppercase tracking-wider text-[var(--color-text-muted)] font-medium ps-1.5">OCR</span>
+                <button
+                  type="button"
+                  onClick={() => setOcrProvider('AZURE_DOC_INTEL')}
+                  title="External Azure OCR adapter is not wired to the backend in this build"
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    ocrProvider === 'AZURE_DOC_INTEL'
+                      ? 'bg-[var(--color-accent-primary)] text-white'
+                      : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                  }`}
+                >
+                  Azure Doc Intel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOcrProvider('AWS_TEXTRACT')}
+                  title="External AWS Textract adapter is not wired to the backend in this build"
+                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors cursor-pointer ${
+                    ocrProvider === 'AWS_TEXTRACT'
+                      ? 'bg-[var(--color-accent-primary)] text-white'
+                      : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                  }`}
+                >
+                  AWS Textract
+                </button>
+              </div>
+              <span className="text-[10px] text-[var(--color-text-muted)]">
+                {isArabic
+                  ? 'خيار عرض فقط — المحول الخارجي غير متصل حالياً'
+                  : 'Display selector only — external OCR switching unavailable'}
+              </span>
+            </div>
+          )}
         </div>
       </div>
+
+      {activeTab === 'CERTIFICATES' ? (
+        <CertificateManagerPanel
+          selectedCountry={selectedCountry}
+          currentLang={currentLang}
+        />
+      ) : (
+        <>
 
       {/* 9-Stage Ingestion Flow Diagram Card */}
       <Card title={isArabic ? 'مراحل خط معالجة المستندات (Ingestion Pipeline)' : 'Canonical 9-Stage Document Processing Pipeline'}>
@@ -384,6 +450,8 @@ export const DocumentIntelligenceView: React.FC<DocumentIntelligenceViewProps> =
           </Card>
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

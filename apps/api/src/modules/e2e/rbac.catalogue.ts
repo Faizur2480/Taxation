@@ -228,6 +228,7 @@ export const RBAC_MODULE_CATALOGUE: ModuleSeed[] = [
 
   // Documents
   { id: 'documents', groupName: 'Documents', groupLabelAr: 'المستندات', nameEn: 'Document Management', nameAr: 'إدارة المستندات', description: 'Encrypted document vault, uploads, and OCR ingestion.', actions: ['read', 'create', 'update', 'delete', 'approve', 'export'], sidebarRoutes: ['documents'], defaultCountries: ALL_GCC_COUNTRIES },
+  { id: 'certificates', groupName: 'Documents', groupLabelAr: 'المستندات', nameEn: 'Official Certificates', nameAr: 'الشهادات الرسمية', description: 'Official bilingual (EN/AR) tax certificates with company seal and signature attestation.', actions: ['read', 'create', 'update', 'approve', 'export'], sidebarRoutes: ['certificates'], defaultCountries: ALL_GCC_COUNTRIES },
   { id: 'evidence', groupName: 'Documents', groupLabelAr: 'المستندات', nameEn: 'Evidence', nameAr: 'الأدلة', description: 'SHA-256 linked audit evidence packs and legal holds.', actions: ['read', 'create', 'review', 'approve', 'export'], sidebarRoutes: ['documents', 'live-workflow'], defaultCountries: ALL_GCC_COUNTRIES },
   { id: 'doc_approvals', groupName: 'Documents', groupLabelAr: 'المستندات', nameEn: 'Approvals', nameAr: 'اعتماد المستندات', description: 'Sign-off workflows for finalized tax documents.', actions: ['read', 'review', 'approve'], sidebarRoutes: ['workflows'], defaultCountries: ALL_GCC_COUNTRIES },
   { id: 'templates', groupName: 'Documents', groupLabelAr: 'المستندات', nameEn: 'Templates', nameAr: 'القوالب', description: 'Standardized filing templates and correspondence packs.', actions: ['read', 'create', 'update', 'delete'], sidebarRoutes: ['documents'], defaultCountries: ALL_GCC_COUNTRIES },
@@ -276,7 +277,7 @@ const FIRM_ADMIN_PERMS = [
   'tasks.read', 'tasks.create', 'tasks.update',
   'billing.read', 'billing.create', 'billing.update', 'billing.approve', 'billing.export',
   'invoices.read', 'payments.read', 'expenses.read', 'receivables.read',
-  'documents.read', 'evidence.read', 'doc_approvals.read', 'templates.read', 'templates.create', 'templates.update',
+  'documents.read', 'certificates.read', 'certificates.create', 'certificates.update', 'certificates.approve', 'certificates.export', 'evidence.read', 'doc_approvals.read', 'templates.read', 'templates.create', 'templates.update',
   'tax_calendar.read', 'returns.read', 'filing.read', 'assessments.read', 'penalties.read',
   'client_reports.read', 'tax_reports.read', 'management_reports.read', 'management_reports.export',
   'erp_connections.read', 'erp_connections.update', 'accounting_integrations.read', 'accounting_integrations.update', 'gov_integrations.read',
@@ -304,7 +305,7 @@ const TAX_PARTNER_PERMS = [
   'assessments.read', 'assessments.review', 'assessments.submit', 'assessments.export',
   'penalties.read', 'penalties.review', 'penalties.approve', 'penalties.export',
   'billing.read', 'billing.approve', 'invoices.read', 'receivables.read',
-  'documents.read', 'documents.approve', 'evidence.read', 'evidence.approve', 'doc_approvals.read', 'doc_approvals.approve',
+  'documents.read', 'documents.approve', 'certificates.read', 'certificates.approve', 'certificates.export', 'evidence.read', 'evidence.approve', 'doc_approvals.read', 'doc_approvals.approve',
   'advisory_requests.read', 'cases.read', 'cases.review', 'cases.approve', 'recommendations.read', 'recommendations.approve', 'correspondence.read',
   'client_reports.read', 'client_reports.export', 'tax_reports.read', 'tax_reports.approve', 'tax_reports.export', 'management_reports.read', 'management_reports.export',
   'audit_logs.read', 'approval_workflows.read', 'approval_workflows.review', 'approval_workflows.approve',
@@ -325,7 +326,7 @@ const TAX_MANAGER_PERMS = [
   'filing.read', 'filing.prepare', 'filing.review', 'filing.export',
   'assessments.read', 'assessments.create', 'assessments.update', 'assessments.review',
   'penalties.read', 'penalties.review',
-  'documents.read', 'documents.create', 'documents.update', 'evidence.read', 'evidence.create', 'evidence.review', 'doc_approvals.read', 'doc_approvals.review',
+  'documents.read', 'documents.create', 'documents.update', 'certificates.read', 'certificates.create', 'certificates.update', 'certificates.export', 'evidence.read', 'evidence.create', 'evidence.review', 'doc_approvals.read', 'doc_approvals.review',
   'advisory_requests.read', 'cases.read', 'cases.update', 'cases.review', 'recommendations.read', 'recommendations.create', 'recommendations.review', 'correspondence.read',
   'client_reports.read', 'client_reports.create', 'client_reports.export', 'tax_reports.read', 'tax_reports.create', 'tax_reports.review', 'tax_reports.export',
   'approval_workflows.read', 'approval_workflows.review', 'risk_monitoring.read', 'risk_monitoring.review',
@@ -335,7 +336,7 @@ const TAX_ADVISOR_PERMS = [
   'clients.read', 'engagements.read', 'service_requests.read', 'tasks.read', 'tasks.update',
   'vat.read', 'vat.prepare', 'vat.update', 'cit.read', 'cit.prepare', 'cit.update', 'zakat.read', 'zakat.prepare', 'tp.read', 'tp.prepare',
   'tax_calendar.read', 'returns.read', 'returns.prepare',
-  'documents.read', 'documents.create', 'evidence.read', 'evidence.create',
+  'documents.read', 'documents.create', 'certificates.read', 'certificates.export', 'evidence.read', 'evidence.create',
   'advisory_requests.read', 'advisory_requests.create', 'advisory_requests.update',
   'cases.read', 'cases.create', 'cases.update',
   'recommendations.read', 'recommendations.create', 'recommendations.update',
@@ -347,7 +348,7 @@ const TAX_ANALYST_PERMS = [
   'clients.read', 'engagements.read', 'tasks.read', 'tasks.update',
   'vat.read', 'vat.prepare', 'cit.read', 'cit.prepare', 'zakat.read', 'zakat.prepare',
   'tax_calendar.read', 'returns.read', 'returns.prepare',
-  'documents.read', 'documents.create', 'evidence.read', 'evidence.create',
+  'documents.read', 'documents.create', 'certificates.read', 'certificates.export', 'evidence.read', 'evidence.create',
   'invoices.read', 'expenses.read', 'tax_reports.read',
 ];
 
@@ -358,7 +359,7 @@ const FILING_OFFICER_PERMS = [
   'returns.read', 'returns.prepare', 'returns.submit', 'returns.export',
   'filing.read', 'filing.prepare', 'filing.submit', 'filing.export',
   'assessments.read', 'assessments.submit', 'penalties.read',
-  'documents.read', 'documents.create', 'evidence.read', 'evidence.create',
+  'documents.read', 'documents.create', 'certificates.read', 'certificates.create', 'certificates.export', 'evidence.read', 'evidence.create',
   'gov_integrations.read', 'gov_integrations.submit',
   'correspondence.read', 'correspondence.create',
   'tax_reports.read', 'tax_reports.export',
@@ -371,12 +372,13 @@ const CRM_PERMS = [
   'client_groups.read', 'client_groups.create', 'client_groups.update',
   'engagements.read', 'engagements.create', 'service_requests.read', 'service_requests.create',
   'billing.read', 'invoices.read', 'receivables.read',
-  'correspondence.read', 'correspondence.create', 'client_reports.read', 'documents.read',
+  'correspondence.read', 'correspondence.create', 'client_reports.read', 'documents.read', 'certificates.read', 'certificates.export',
 ];
 
 const DOC_CONTROLLER_PERMS = [
   'clients.read', 'engagements.read', 'tasks.read',
   'documents.read', 'documents.create', 'documents.update', 'documents.delete', 'documents.export',
+  'certificates.read', 'certificates.create', 'certificates.update', 'certificates.export',
   'evidence.read', 'evidence.create', 'evidence.export',
   'doc_approvals.read', 'templates.read', 'templates.create', 'templates.update', 'templates.delete',
   'correspondence.read', 'correspondence.create',
@@ -387,7 +389,7 @@ const INTERNAL_AUDITOR_PERMS = [
   'vat.read', 'vat.review', 'cit.read', 'cit.review', 'zakat.read', 'zakat.review', 'excise.read', 'tp.read',
   'tax_calendar.read', 'returns.read', 'returns.review', 'filing.read', 'assessments.read', 'penalties.read',
   'invoices.read', 'payments.read', 'expenses.read', 'receivables.read',
-  'documents.read', 'evidence.read', 'evidence.review', 'doc_approvals.read',
+  'documents.read', 'certificates.read', 'certificates.export', 'evidence.read', 'evidence.review', 'doc_approvals.read',
   'client_reports.read', 'tax_reports.read', 'tax_reports.export', 'management_reports.read',
   'audit_logs.read', 'audit_logs.export',
   'approval_workflows.read', 'approval_workflows.review',
@@ -399,7 +401,7 @@ const CLIENT_ADMIN_PERMS = [
   'engagements.read', 'service_requests.read', 'service_requests.create',
   'vat.read', 'cit.read', 'zakat.read', 'tax_calendar.read', 'returns.read', 'filing.read',
   'invoices.read', 'payments.read', 'expenses.read', 'receivables.read',
-  'documents.read', 'documents.create', 'documents.update', 'evidence.read', 'doc_approvals.read', 'doc_approvals.approve',
+  'documents.read', 'documents.create', 'documents.update', 'certificates.read', 'certificates.export', 'evidence.read', 'doc_approvals.read', 'doc_approvals.approve',
   'advisory_requests.read', 'advisory_requests.create', 'correspondence.read',
   'client_reports.read', 'client_reports.export', 'tax_reports.read', 'tax_reports.export',
   'approval_workflows.read', 'approval_workflows.approve',
@@ -408,20 +410,20 @@ const CLIENT_ADMIN_PERMS = [
 const CLIENT_FINANCE_PERMS = [
   'engagements.read', 'vat.read', 'cit.read', 'zakat.read', 'tax_calendar.read', 'returns.read', 'filing.read',
   'invoices.read', 'invoices.create', 'payments.read', 'expenses.read', 'receivables.read',
-  'documents.read', 'documents.create', 'evidence.read',
+  'documents.read', 'documents.create', 'certificates.read', 'certificates.export', 'evidence.read',
   'client_reports.read', 'tax_reports.read', 'tax_reports.export',
 ];
 
 const CLIENT_VIEWER_PERMS = [
   'engagements.read', 'vat.read', 'cit.read', 'zakat.read', 'tax_calendar.read', 'returns.read', 'filing.read',
-  'documents.read', 'client_reports.read', 'tax_reports.read',
+  'documents.read', 'certificates.read', 'certificates.export', 'client_reports.read', 'tax_reports.read',
 ];
 
 const CLIENT_APPROVER_PERMS = [
   'engagements.read', 'vat.read', 'vat.review', 'vat.approve', 'cit.read', 'cit.review', 'cit.approve',
   'zakat.read', 'zakat.review', 'zakat.approve',
   'tax_calendar.read', 'returns.read', 'returns.review', 'returns.approve', 'filing.read',
-  'documents.read', 'doc_approvals.read', 'doc_approvals.approve',
+  'documents.read', 'certificates.read', 'certificates.approve', 'certificates.export', 'doc_approvals.read', 'doc_approvals.approve',
   'approval_workflows.read', 'approval_workflows.approve',
   'client_reports.read', 'tax_reports.read',
 ];

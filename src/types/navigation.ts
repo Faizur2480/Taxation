@@ -31,6 +31,7 @@ export type AppRoute =
   | 'contracts'
   | 'invoices'
   | 'documents'
+  | 'certificates'
   | 'scenarios'
   | 'regulatory'
   | 'ai-copilot'
@@ -396,6 +397,15 @@ export const NAV_ITEMS: NavItemConfig[] = [
     iconName: 'Archive',
     descriptionEn: 'Audit trails, tax certificates & financial declarations',
     descriptionAr: 'الأدلة الثبوتية، الشهادات الضريبية والقوائم المالية المدققة',
+  },
+  {
+    id: 'certificates',
+    labelEn: 'Official Certificates',
+    labelAr: 'الشهادات الرسمية',
+    category: 'documents-scenarios',
+    iconName: 'FileBadge',
+    descriptionEn: 'Bilingual (EN/AR) official certificates attested with company seal & signature',
+    descriptionAr: 'شهادات رسمية ثنائية اللغة موثقة بختم الشركة والتوقيع المعتمد',
   },
   {
     id: 'scenarios',

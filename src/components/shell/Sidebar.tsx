@@ -6,6 +6,7 @@ import {
   Calculator,
   Calendar,
   FileText,
+  FileBadge,
   CheckCircle2,
   ShieldCheck,
   BarChart3,
@@ -122,6 +123,12 @@ const PRIMARY_NAV: PrimaryNavDef[] = [
     labelEn: 'Documents',
     labelAr: 'المستندات والأدلة',
     icon: <FileText className="w-[17px] h-[17px] shrink-0" aria-hidden="true" />,
+  },
+  {
+    id: 'certificates',
+    labelEn: 'Certificates',
+    labelAr: 'الشهادات الرسمية',
+    icon: <FileBadge className="w-[17px] h-[17px] shrink-0" aria-hidden="true" />,
   },
   {
     id: 'workflows',
@@ -406,7 +413,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       }
     };
 
-    const mediaQuery = window.matchMedia('(min-width: 768px)');
+    const mediaQuery = window.matchMedia('(min-width: 1024px)');
     const handleResize = (e: MediaQueryListEvent) => {
       if (e.matches) onCloseMobile();
     };

@@ -19,6 +19,7 @@ import { GeminiIntelligenceService } from '../../services/GeminiIntelligenceServ
 import { registerEnterpriseRoutes } from './enterprise.router';
 import { registerOperationsRoutes } from './operations.router';
 import { registerRbacRoutes } from './rbac.router';
+import { registerCertificateRoutes } from './certificates.router';
 import { registerDemo96Routes } from '../demo-personas/demo96.router';
 import {
   registerPublicOrganizationRoutes,
@@ -3199,6 +3200,9 @@ export function createE2ERouter(customStore?: SqlitePlatformStore): Router {
 
   // Register Global & Country-Wise RBAC & Module Visibility Management routes
   registerRbacRoutes(router, store, requireE2EAuth);
+
+  // Register Certificate Management & Company Seal/Signature Branding routes
+  registerCertificateRoutes(router, store, requirePerm);
 
   // Exposed for automated test inspection only via explicit reference
   void currencyDecimals;

@@ -31,6 +31,7 @@ import { MobileSimulatorView } from './components/views/MobileSimulatorView';
 import { ComplianceCalendarView } from './components/views/ComplianceCalendarView';
 import { AiTaxCopilotView } from './components/views/AiTaxCopilotView';
 import { DocumentIntelligenceView } from './components/views/DocumentIntelligenceView';
+import { CertificateManagerPanel } from './components/certificates/CertificateManagerPanel';
 import { ScenarioModelerView } from './components/views/ScenarioModelerView';
 import { RegulatoryEngineView } from './components/views/RegulatoryEngineView';
 import { NotificationQueueView } from './components/views/NotificationQueueView';
@@ -86,6 +87,7 @@ const VALID_ROUTES = new Set<AppRoute>([
   'contracts',
   'invoices',
   'documents',
+  'certificates',
   'scenarios',
   'regulatory',
   'ai-copilot',
@@ -525,6 +527,13 @@ function AppContent() {
       case 'documents':
         return (
           <DocumentIntelligenceView
+            selectedCountry={selectedCountry}
+            currentLang={currentLang}
+          />
+        );
+      case 'certificates':
+        return (
+          <CertificateManagerPanel
             selectedCountry={selectedCountry}
             currentLang={currentLang}
           />

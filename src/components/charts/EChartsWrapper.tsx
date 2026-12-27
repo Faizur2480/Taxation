@@ -45,7 +45,7 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
       textStyle: {
         color: tokens.tooltipText,
         fontSize: 12,
-        fontFamily: isRTL ? "'Noto Sans Arabic', 'JetBrains Mono', monospace" : "'Public Sans', 'JetBrains Mono', sans-serif",
+        fontFamily: isRTL ? "'Noto Naskh Arabic', 'JetBrains Mono', serif" : "'Public Sans', 'JetBrains Mono', sans-serif",
       },
       padding: [10, 12],
       extraCssText: 'box-shadow: var(--shadow-elevated); border-radius: var(--radius-small);',
@@ -61,7 +61,7 @@ export const EChartsWrapper: React.FC<EChartsWrapperProps> = ({
       backgroundColor: 'transparent',
       textStyle: {
         fontFamily: isRTL
-          ? "'Noto Sans Arabic', 'Public Sans', sans-serif"
+          ? "'Noto Naskh Arabic', 'Public Sans', serif"
           : "'Public Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif",
         color: tokens.axis,
       },

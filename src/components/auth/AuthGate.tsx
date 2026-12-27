@@ -162,7 +162,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       if (!res.ok) {
         setError(
           body?.error?.message ||
-            (isArabic ? 'الدخول التجريبي غير متاح حالياً.' : 'Demo login is currently unavailable.')
+          (isArabic ? 'الدخول التجريبي غير متاح حالياً.' : 'Demo login is currently unavailable.')
         );
         if (body?.error?.code === 'DEMO_LOGIN_DISABLED') {
           setStatusMeta((prev) => ({ ...prev, demoLoginEnabled: false }));
@@ -248,7 +248,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
       if (!res.ok) {
         setError(
           body?.error?.message ||
-            (isArabic ? 'تعذر إنشاء المؤسسة.' : 'Organization registration failed.')
+          (isArabic ? 'تعذر إنشاء المؤسسة.' : 'Organization registration failed.')
         );
         return;
       }
@@ -360,12 +360,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   ? 'تهيئة مساحة العمل لأول مرة'
                   : 'Initialize Workspace'
                 : showRegister
-                ? isArabic
-                  ? 'تسجيل مؤسسة جديدة'
-                  : 'Register New Organization'
-                : isArabic
-                ? 'تسجيل الدخول الآمن'
-                : 'Sign in to your workspace'}
+                  ? isArabic
+                    ? 'تسجيل مؤسسة جديدة'
+                    : 'Register New Organization'
+                  : isArabic
+                    ? 'تسجيل الدخول الآمن'
+                    : 'Sign in to your workspace'}
             </h2>
             <p className="text-sm text-[var(--text-secondary)]">
               {showBootstrap
@@ -373,12 +373,12 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                   ? 'أدخل مفتاح التهيئة المعتمد من الخادم وكلمة مرور قوية.'
                   : 'Provide the server-configured bootstrap secret and a strong password.'
                 : showRegister
-                ? isArabic
-                  ? 'أنشئ مساحة عمل مستقلة لمستأجر جديد مع حساب مسؤول المؤسسة.'
-                  : 'Provision an isolated tenant workspace with a dedicated company administrator account.'
-                : isArabic
-                ? 'استخدم بيانات حساب المؤسسة للوصول إلى الوحدات المحمية.'
-                : 'Enter your enterprise credentials to access protected modules.'}
+                  ? isArabic
+                    ? 'أنشئ مساحة عمل مستقلة لمستأجر جديد مع حساب مسؤول المؤسسة.'
+                    : 'Provision an isolated tenant workspace with a dedicated company administrator account.'
+                  : isArabic
+                    ? 'استخدم بيانات حساب المؤسسة للوصول إلى الوحدات المحمية.'
+                    : 'Enter your enterprise credentials to access protected modules.'}
             </p>
           </div>
 
@@ -577,8 +577,8 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                         ? 'جاري إنشاء المؤسسة...'
                         : 'Creating Organization...'
                       : isArabic
-                      ? 'إنشاء مساحة العمل'
-                      : 'Create Organization Workspace'}
+                        ? 'إنشاء مساحة العمل'
+                        : 'Create Organization Workspace'}
                   </span>
                 </button>
                 <button
@@ -605,7 +605,7 @@ export const AuthGate: React.FC<AuthGateProps> = ({
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="name@company.com"
+                    placeholder="Enter your username or email"
                     className="w-full h-10 px-3 rounded-lg border border-[var(--border-strong)] bg-[var(--surface-nested)] text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--focus-outline)] focus:ring-2 focus:ring-[var(--focus-ring)]"
                   />
                 </div>

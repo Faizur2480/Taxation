@@ -13,12 +13,73 @@ import {
  * - Never deletes or modifies existing users, roles, memberships, or business records.
  * - Reuses existing e2e_tenants, e2e_users, e2e_clients, e2e_client_cases, and immutable e2e_audit_logs.
  */
+function syncMissingCatalogueModules(db: DatabaseSync): void {
+  const existingRows = db
+    .prepare(`SELECT id FROM rbac_module_catalogue`)
+    .all() as Array<{ id: string }>;
+  const existingIds = new Set(existingRows.map((r) => r.id));
+  const missing = RBAC_MODULE_CATALOGUE.filter((m) => !existingIds.has(m.id));
+  if (missing.length === 0) {
+    return;
+  }
+
+  const now = new Date().toISOString();
+  const insertMod = db.prepare(
+    `INSERT OR IGNORE INTO rbac_module_catalogue (id, group_name, group_label_ar, name_en, name_ar, description, actions_json, sidebar_routes_json, is_platform_only, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+  );
+  const insertPerm = db.prepare(
+    `INSERT OR IGNORE INTO rbac_permissions (id, code, module_id, action, description, is_active, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, ?)`
+  );
+  const insertCountryMod = db.prepare(
+    `INSERT OR IGNORE INTO rbac_country_module_config (id, country_code, module_id, is_enabled, updated_by, updated_at)
+     VALUES (?, ?, ?, ?, 'system-migration', ?)`
+  );
+
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    for (const m of missing) {
+      insertMod.run(
+        m.id,
+        m.groupName,
+        m.groupLabelAr,
+        m.nameEn,
+        m.nameAr,
+        m.description,
+        JSON.stringify(m.actions),
+        JSON.stringify(m.sidebarRoutes),
+        m.isPlatformOnly ? 1 : 0,
+        now,
+        now
+      );
+
+      const codePrefix = m.id.startsWith('platform_') ? `platform.${m.id.slice('platform_'.length)}` : m.id;
+      for (const act of m.actions) {
+        const code = `${codePrefix}.${act}`;
+        insertPerm.run(`prm-${code.replace(/[^a-z0-9_]/gi, '-')}`, code, m.id, act, `${m.nameEn} — ${act}`, now);
+      }
+
+      for (const cc of ALL_GCC_COUNTRIES) {
+        const enabled = m.defaultCountries.includes(cc) ? 1 : 0;
+        insertCountryMod.run(`cmc-${cc}-${m.id}`, cc, m.id, enabled, now);
+      }
+    }
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
 export function runRbacMigration(db: DatabaseSync): void {
-  // Fast-path: skip thousands of seed checks on subsequent server startups (< 1ms)
+  // Fast-path: skip full seed checks on subsequent server startups (< 1ms),
+  // while still syncing any newly added catalogue modules to avoid FK errors.
   const applied = db
     .prepare(`SELECT 1 AS ok FROM schema_migrations WHERE version = '006_global_country_rbac' LIMIT 1`)
     .get() as { ok?: number } | undefined;
   if (applied?.ok) {
+    syncMissingCatalogueModules(db);
     return;
   }
 
